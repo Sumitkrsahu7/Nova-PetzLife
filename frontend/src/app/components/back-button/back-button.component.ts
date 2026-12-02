@@ -37,25 +37,13 @@ import { Router } from '@angular/router';
       }
 
       @media (max-width: 768px) {
-        min-width: 38px;
-        min-height: 38px;
-        width: 38px;
-        height: 38px;
-        padding: 0;
-        border-radius: 50%;
-        justify-content: center;
-        background: #F4F7F5;
-        border: 1px solid #DDE7DF;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+        display: none !important;
+      }
+    }
 
-        .back-label {
-          display: none !important;
-        }
-
-        .back-icon {
-          font-size: 1.15rem;
-          line-height: 1;
-        }
+    @media (max-width: 768px) {
+      :host {
+        display: none !important;
       }
     }
   `]

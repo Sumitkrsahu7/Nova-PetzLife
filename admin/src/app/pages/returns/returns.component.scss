@@ -1,5 +1,7 @@
 .returns-page {
-  padding: 1.5rem 2rem;
+  width: 100%;
+  max-width: 100%;
+  padding: 0.75rem 0 2rem;
 
   .page-header {
     display: flex;
@@ -59,6 +61,7 @@
   }
 
   .table-card {
+    width: 100%;
     background: #fff;
     border: 1px solid #eaecf0;
     border-radius: 12px;
@@ -172,14 +175,14 @@
 .modal-card {
   background: #fff;
   border-radius: 16px;
-  max-width: 650px;
-  width: 90%;
+  max-width: 780px;
+  width: 94%;
   max-height: 90vh;
   overflow-y: auto;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
 
   &.inspect-modal {
-    max-width: 580px;
+    max-width: 680px;
   }
 
   .modal-header {
@@ -324,7 +327,7 @@
   }
 
   @media (max-width: 768px) {
-    padding: 0.75rem;
+    padding: 0.5rem 0 1.5rem;
 
     .page-header {
       flex-direction: column;
@@ -337,9 +340,18 @@
     }
 
     .modal-card {
-      width: 95%;
-      margin: 1rem;
-      padding: 1.25rem;
+      width: 96%;
+      max-width: 100%;
+      margin: 0.5rem;
+
+      .modal-header,
+      .modal-body {
+        padding: 1rem;
+      }
+
+      .modal-body .meta-section {
+        grid-template-columns: 1fr;
+      }
 
       .modal-actions {
         flex-direction: column;

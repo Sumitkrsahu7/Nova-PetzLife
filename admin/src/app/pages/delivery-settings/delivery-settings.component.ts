@@ -77,6 +77,62 @@ export class DeliverySettingsComponent implements OnInit, AfterViewInit, OnDestr
     return this.slots.reduce((sum, s) => sum + (s.maxOrders || 0), 0);
   }
 
+  private static readonly ORDERED_SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+  private static readonly DAY_SHORT_MAP: Record<string, string> = {
+    mon: 'Mon', monday: 'Mon',
+    tue: 'Tue', tues: 'Tue', tuesday: 'Tue',
+    wed: 'Wed', wednesday: 'Wed',
+    thu: 'Thu', thur: 'Thu', thurs: 'Thu', thursday: 'Thu',
+    fri: 'Fri', friday: 'Fri',
+    sat: 'Sat', saturday: 'Sat',
+    sun: 'Sun', sunday: 'Sun'
+  };
+
+  formatAvailableDays(days?: string): string {
+    if (!days || !days.trim()) {
+      return 'Mon - Sun';
+    }
+
+    const normalized = days.trim().toLowerCase();
+    if (
+      normalized === 'all' ||
+      normalized === 'all days' ||
+      normalized === 'mon-sun' ||
+      normalized === 'mon - sun' ||
+      normalized === 'mon – sun' ||
+      normalized === 'monday-sunday' ||
+      normalized === 'monday - sunday' ||
+      normalized === 'monday – sunday'
+    ) {
+      return 'Mon - Sun';
+    }
+
+    const matched = new Set<string>();
+    const extras: string[] = [];
+
+    for (const rawPart of days.split(/[,/]+/)) {
+      const token = rawPart.trim();
+      if (!token) continue;
+      const mapped = DeliverySettingsComponent.DAY_SHORT_MAP[token.toLowerCase()];
+      if (mapped) {
+        matched.add(mapped);
+      } else {
+        extras.push(token);
+      }
+    }
+
+    if (matched.size === 7 && extras.length === 0) {
+      return 'Mon - Sun';
+    }
+
+    if (matched.size > 0) {
+      const ordered = DeliverySettingsComponent.ORDERED_SHORT_DAYS.filter(d => matched.has(d));
+      return [...ordered, ...extras].join(', ');
+    }
+
+    return days.trim();
+  }
+
   onSlotPageChange(page: number): void {
     this.slotPage = page;
   }
@@ -615,7 +671,7 @@ export class DeliverySettingsComponent implements OnInit, AfterViewInit, OnDestr
     cutoffMinutes: 60,
     maxOrders: 20,
     isActive: true,
-    availableDays: 'Monday,Tuesday,Wednesday,Thursday,Friday,Saturday'
+    availableDays: 'Mon,Tue,Wed,Thu,Fri,Sat,Sun'
   };
 
   fetchSlots(): void {
@@ -646,7 +702,7 @@ export class DeliverySettingsComponent implements OnInit, AfterViewInit, OnDestr
       cutoffMinutes: 60,
       maxOrders: 20,
       isActive: true,
-      availableDays: 'Monday,Tuesday,Wednesday,Thursday,Friday,Saturday'
+      availableDays: 'Mon,Tue,Wed,Thu,Fri,Sat,Sun'
     };
     this.slotModalError = '';
     this.showSlotModal = true;
@@ -662,7 +718,7 @@ export class DeliverySettingsComponent implements OnInit, AfterViewInit, OnDestr
       cutoffMinutes: slot.cutoffMinutes,
       maxOrders: slot.maxOrders,
       isActive: slot.isActive,
-      availableDays: slot.availableDays || 'Monday,Tuesday,Wednesday,Thursday,Friday,Saturday'
+      availableDays: this.formatAvailableDays(slot.availableDays)
     };
     this.slotModalError = '';
     this.showSlotModal = true;

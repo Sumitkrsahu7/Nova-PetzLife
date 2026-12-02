@@ -1,7 +1,7 @@
 .pets-container {
-  max-width: 1200px;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 2rem 1.5rem 4rem;
+  padding: 2rem 3% 4rem;
 }
 
 .pets-header {
@@ -528,7 +528,7 @@
 
 @media (max-width: 600px) {
   .pets-container {
-    padding: 1.25rem 0.85rem 3rem;
+    padding: 1.25rem 3% 3rem;
   }
 
   .pets-header {
