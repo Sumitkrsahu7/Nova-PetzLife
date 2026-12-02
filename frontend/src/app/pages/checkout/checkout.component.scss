@@ -1,7 +1,7 @@
 .checkout-container {
-  max-width: 1350px;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 2rem 1.5rem 4rem;
+  padding: 2rem 3% 4rem;
 }
 
 .checkout-header {
@@ -657,7 +657,7 @@
 
 @media (max-width: 600px) {
   .checkout-container {
-    padding: 1rem 0.75rem 3rem;
+    padding: 1rem 3% 3rem;
   }
 
   .checkout-header h1 {

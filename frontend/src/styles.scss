@@ -110,23 +110,23 @@ a:hover {
 }
 
 .container {
-  width: 90%;
-  max-width: 1600px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 0 1.25rem;
+  padding: 0 3%;
 }
 
 @media (max-width: 768px) {
   .container {
     width: 100%;
-    padding: 0 1rem;
+    padding: 0 3%;
   }
 }
 
 @media (max-width: 480px) {
   .container {
     width: 100%;
-    padding: 0 0.85rem;
+    padding: 0 3%;
   }
 }
 

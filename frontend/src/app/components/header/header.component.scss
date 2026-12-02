@@ -61,12 +61,21 @@
   .brand-badge {
     width: 42px;
     height: 42px;
-    background-color: #E7F5E9;
+    background-color: #000000;
     border-radius: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.5rem;
+    overflow: hidden;
+    flex-shrink: 0;
+
+    .brand-logo-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+    }
   }
 
   .brand-details {

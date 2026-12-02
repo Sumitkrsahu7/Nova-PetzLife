@@ -76,7 +76,7 @@ import { filter } from 'rxjs/operators';
       overflow-x: hidden;
     }
     .admin-main-viewport {
-      padding: 1.25rem;
+      padding: 1.25rem 3%;
       flex: 1;
       min-width: 0;
       max-width: 100%;
@@ -85,7 +85,7 @@ import { filter } from 'rxjs/operators';
     }
     @media (max-width: 768px) {
       .admin-main-viewport {
-        padding: 0.75rem 0.5rem;
+        padding: 0.75rem 3%;
       }
     }
   `]

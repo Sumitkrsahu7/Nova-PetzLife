@@ -1,9 +1,9 @@
 @use 'sass:color';
 
 .invoice-page-container {
-  max-width: 1050px;
+  max-width: 100%;
   margin: 1.1rem auto;
-  padding: 0 1rem;
+  padding: 0 3%;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   color: #26352D;
 }
@@ -425,7 +425,7 @@
 
 @media (max-width: 768px) {
   .invoice-page-container {
-    padding: 0 0.5rem;
+    padding: 0 3%;
     margin: 1rem auto;
   }
 

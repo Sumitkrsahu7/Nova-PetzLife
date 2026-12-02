@@ -1,7 +1,7 @@
 .tracking-container {
-  max-width: 900px;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 2rem 1.5rem 4rem;
+  padding: 2rem 3% 4rem;
 }
 
 .tracking-header {
@@ -609,7 +609,7 @@
 
 @media (max-width: 600px) {
   .tracking-container {
-    padding: 1rem 0.75rem 3rem;
+    padding: 1rem 3% 3rem;
   }
 
   .tracking-header h1 {

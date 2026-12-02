@@ -5,12 +5,12 @@
 }
 
 .container {
-  max-width: 1000px;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 0 1.25rem;
+  padding: 0 3%;
 
   @media (max-width: 600px) {
-    padding: 0 0.85rem;
+    padding: 0 3%;
   }
 }
 

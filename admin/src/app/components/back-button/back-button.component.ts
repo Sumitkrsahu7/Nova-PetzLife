@@ -54,6 +54,11 @@ import { Router } from '@angular/router';
         transform: translateX(-2px);
       }
     }
+    @media (max-width: 768px) {
+      :host {
+        display: none !important;
+      }
+    }
   `]
 })
 export class BackButtonComponent {

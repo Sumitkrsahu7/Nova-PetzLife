@@ -1,7 +1,7 @@
 .account-container {
-  max-width: 1300px;
+  max-width: 100%;
   margin: 2rem auto;
-  padding: 0 1rem;
+  padding: 0 3%;
 }
 
 .account-header {
@@ -417,7 +417,7 @@
 @media (max-width: 600px) {
   .account-container {
     margin: 1rem auto;
-    padding: 0 0.75rem;
+    padding: 0 3%;
   }
 
   .account-header {

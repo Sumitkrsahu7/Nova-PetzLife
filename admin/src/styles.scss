@@ -78,8 +78,8 @@ body {
 @media (max-width: 768px) {
   .table-card {
     border-radius: 8px;
-    margin-left: -0.25rem;
-    margin-right: -0.25rem;
+    margin-left: 0;
+    margin-right: 0;
     scrollbar-width: thin;
     scrollbar-color: #CBD5E1 transparent;
 
@@ -168,17 +168,17 @@ body {
   background-color: var(--admin-primary);
 }
 
-/* Global 90% Desktop Page Container & Responsive Standardization */
+/* Global Full-Width Page Container (Horizontal 3% spacing managed by .admin-main-viewport) */
 .page-container {
-  width: 98%;
-  max-width: 1600px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 3rem;
+  padding: 0.5rem 0 2.5rem;
 }
 
 @media (max-width: 768px) {
   .page-container {
     width: 100%;
-    padding: 1rem 0.85rem 2.5rem;
+    padding: 0.25rem 0 2rem;
   }
 }
