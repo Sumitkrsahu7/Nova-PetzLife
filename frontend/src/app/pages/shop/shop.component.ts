@@ -1,4 +1,4 @@
-import { Component, OnInit, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -6,7 +6,27 @@ import { HttpClient } from '@angular/common/http';
 import { ProductCardComponent } from '../../components/product-card/product-card.component';
 import { ProductCardData, ProductVariant } from '../../models/product.model';
 import { CartService } from '../../core/services/cart.service';
+import { StorefrontGrowthService } from '../../core/services/storefront-growth.service';
+import { AuthService } from '../../core/services/auth.service';
 import { environment } from '../../../environments/environment';
+
+export interface HeroSlideItem {
+  id: string;
+  kind: 'main' | 'promo';
+  themeClass: string;
+  titleLine1: string;
+  titleLine2: string;
+  subtitle: string;
+  imageUrl: string;
+  mobileImageUrl?: string;
+  imageAlt: string;
+  primaryCtaLabel: string;
+  primaryAction: 'all' | 'department';
+  departmentId?: string;
+  ctaDestination?: string;
+  secondaryCtaText?: string;
+  secondaryCtaDestination?: string;
+}
 
 export interface DepartmentItem {
   id: string;
@@ -14,6 +34,8 @@ export interface DepartmentItem {
   icon: string;
   subtitle: string;
   tags: string[];
+  imageUrl: string;
+  bgTint: string;
   petType?: string;
   categorySlug?: string;
   isCustom?: boolean;
@@ -26,7 +48,7 @@ export interface DepartmentItem {
   templateUrl: './shop.component.html',
   styleUrls: ['./shop.component.scss']
 })
-export class ShopComponent implements OnInit {
+export class ShopComponent implements OnInit, OnDestroy {
   products: ProductCardData[] = [];
   similarProducts: ProductCardData[] = [];
   isLoading: boolean = false;
@@ -40,6 +62,30 @@ export class ShopComponent implements OnInit {
   activeDepartmentSubtitle: string = '';
   activeDepartmentIcon: string = '🐾';
 
+  // Dynamic Hero Banners from Backend API
+  heroSlides: HeroSlideItem[] = [];
+  isLoadingBanners: boolean = true;
+  bannersError: boolean = false;
+  welcomeOffer: any = null;
+  quantityDiscountTiers: any[] = [];
+  @ViewChild('heroCarousel') heroCarouselRef?: ElementRef<HTMLElement>;
+  activeHeroSlideIndex: number = 0;
+  private heroAutoScrollTimer: ReturnType<typeof setInterval> | null = null;
+  private isHeroAutoScrollPaused: boolean = false;
+
+  get mainHeroSlide(): HeroSlideItem {
+    return this.heroSlides[0];
+  }
+
+  get promoHeroSlides(): HeroSlideItem[] {
+    return this.heroSlides.slice(1);
+  }
+
+  // Bestsellers Hub State
+  bestsellers: ProductCardData[] = [];
+  bestsellerFilter: 'All' | 'Dog' | 'Cat' | 'Grooming' = 'All';
+  isLoadingBestsellers: boolean = false;
+
   // 6 Curated Core Department Cards
   departmentCards: DepartmentItem[] = [
     {
@@ -48,6 +94,8 @@ export class ShopComponent implements OnInit {
       icon: '🥩',
       subtitle: 'Dry Kibble, Wet Gravy & Puppy Nutrition',
       tags: ['Dry Kibble', 'Wet Gravy', 'Puppy Nutrition'],
+      imageUrl: 'assets/images/shop/cat-dog-food.jpg',
+      bgTint: '#E9EFE6',
       petType: 'Dog',
       categorySlug: 'dog-food'
     },
@@ -57,6 +105,8 @@ export class ShopComponent implements OnInit {
       icon: '🐕',
       subtitle: 'Grooming, Flea & Tick, Collars & Supplements',
       tags: ['Anti-Tick', 'Herbal Shampoo', 'Collars & Toys'],
+      imageUrl: 'assets/images/shop/cat-dog-care.jpg',
+      bgTint: '#E6F2EC',
       petType: 'Dog',
       categorySlug: 'dog-care'
     },
@@ -66,6 +116,8 @@ export class ShopComponent implements OnInit {
       icon: '🐟',
       subtitle: 'Kitten & Adult Kibble, Gravy Pouches & Treats',
       tags: ['Kitten Formula', 'Ocean Fish', 'Gravy Pouches'],
+      imageUrl: 'assets/images/shop/cat-cat-food.jpg',
+      bgTint: '#F9F3DB',
       petType: 'Cat',
       categorySlug: 'cat-food'
     },
@@ -75,6 +127,8 @@ export class ShopComponent implements OnInit {
       icon: '🐈',
       subtitle: 'Clumping Litter, Deodorizers, Scratchers & Brushes',
       tags: ['Wood Litter', 'Deodorizer', 'Grooming Brushes'],
+      imageUrl: 'assets/images/shop/cat-cat-care.jpg',
+      bgTint: '#F5E9E8',
       petType: 'Cat',
       categorySlug: 'cat-care'
     },
@@ -84,6 +138,8 @@ export class ShopComponent implements OnInit {
       icon: '✨',
       subtitle: 'Shampoos, Conditioners, Brushes & Oral Care',
       tags: ['Herbal Shampoos', 'Shedding Brushes', 'Paw & Dental Care'],
+      imageUrl: 'assets/images/shop/cat-grooming.jpg',
+      bgTint: '#E7F0F8',
       petType: 'All Pets',
       categorySlug: 'grooming'
     },
@@ -93,6 +149,8 @@ export class ShopComponent implements OnInit {
       icon: '📦',
       subtitle: 'Complete verified catalog across all categories & brands',
       tags: ['Full Catalog', 'All Categories', 'Every Pet Item'],
+      imageUrl: 'assets/images/shop/cat-all.jpg',
+      bgTint: '#F1ECE4',
       petType: 'All Pets',
       categorySlug: 'all'
     }
@@ -121,12 +179,17 @@ export class ShopComponent implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private http: HttpClient,
-    private cartService: CartService
+    private cartService: CartService,
+    private growthService: StorefrontGrowthService,
+    private authService: AuthService
   ) {}
 
   ngOnInit(): void {
     this.updatePageSizeForViewport();
+    this.loadHeroBanners();
+    this.loadWelcomeAndQuantityPromos();
     this.loadCatalogFilters();
+    this.loadBestsellers();
 
     this.route.queryParams.subscribe(params => {
       const dept = params['department'];
@@ -171,6 +234,10 @@ export class ShopComponent implements OnInit {
     });
   }
 
+  ngOnDestroy(): void {
+    this.stopHeroAutoScroll();
+  }
+
   @HostListener('window:resize')
   onResize(): void {
     const prevSize = this.pageSize;
@@ -179,6 +246,12 @@ export class ShopComponent implements OnInit {
       this.currentPage = 0;
       this.loadProducts();
     }
+    this.realignHeroCarouselOnResize();
+  }
+
+  @HostListener('window:orientationchange')
+  onOrientationChange(): void {
+    setTimeout(() => this.realignHeroCarouselOnResize(), 120);
   }
 
   private updatePageSizeForViewport(): void {
@@ -198,12 +271,35 @@ export class ShopComponent implements OnInit {
    * Load categories & brands from backend API for search and filters.
    */
   loadCatalogFilters(): void {
-    // Dynamic Categories from Admin/Backend for filter controls
+    // Dynamic Categories from Admin/Backend for filter controls & dynamic department cards
     this.http.get<any>(`${environment.apiUrl}/categories/flat`).subscribe({
       next: res => {
         if (res?.success && Array.isArray(res.data)) {
           const names = res.data.map((c: any) => c.name);
           this.allCategories = Array.from(new Set(['All', 'Dog Food', 'Cat Food', 'Grooming', 'Hygiene', ...names]));
+
+          // Append any new top-level/custom categories from backend not already in core departments
+          const coreSlugs = new Set(['dogs', 'dog-food', 'dry-dog-food', 'wet-dog-food', 'puppy-food', 'dog-treats', 'dog-grooming', 'dog-toys', 'dog-care', 'cats', 'cat-food', 'dry-cat-food', 'wet-cat-food', 'cat-litter', 'cat-toys', 'cat-care', 'grooming', 'all']);
+          const existingIds = new Set(this.departmentCards.map(d => d.id));
+          const customDepts: DepartmentItem[] = res.data
+            .filter((c: any) => c.slug && !coreSlugs.has(c.slug.toLowerCase()) && !existingIds.has(c.slug.toLowerCase()))
+            .map((c: any) => ({
+              id: c.slug.toLowerCase(),
+              name: c.name,
+              icon: '🐾',
+              subtitle: c.description || `Explore ${c.name} in stock at Nova Petzlife`,
+              tags: [c.name],
+              imageUrl: this.sanitizeImageUrl(c.imageUrl),
+              bgTint: '#EEF2EC',
+              categorySlug: c.slug,
+              isCustom: true
+            }));
+
+          if (customDepts.length > 0) {
+            const allCard = this.departmentCards.find(d => d.id === 'all');
+            const coreCards = this.departmentCards.filter(d => d.id !== 'all');
+            this.departmentCards = allCard ? [...coreCards, ...customDepts, allCard] : [...coreCards, ...customDepts];
+          }
         }
       },
       error: () => {
@@ -220,6 +316,202 @@ export class ShopComponent implements OnInit {
         }
       }
     });
+  }
+
+  /**
+   * Load featured / bestseller products for the Shop Hub view.
+   */
+  loadBestsellers(): void {
+    this.isLoadingBestsellers = true;
+    this.http.get<any>(`${environment.apiUrl}/products?page=0&size=12&sort=id,desc`).subscribe({
+      next: res => {
+        this.isLoadingBestsellers = false;
+        const items = res?.data?.content || [];
+        if (items.length > 0) {
+          this.bestsellers = items.map((p: any) => this.mapToCard(p));
+        } else {
+          this.bestsellers = this.getFallbackCatalog().slice(0, 12);
+        }
+      },
+      error: () => {
+        this.isLoadingBestsellers = false;
+        this.bestsellers = this.getFallbackCatalog().slice(0, 12);
+      }
+    });
+  }
+
+  setBestsellerFilter(filter: 'All' | 'Dog' | 'Cat' | 'Grooming'): void {
+    this.bestsellerFilter = filter;
+  }
+
+  get filteredBestsellers(): ProductCardData[] {
+    let list = this.bestsellers;
+    if (this.bestsellerFilter === 'Dog') {
+      list = list.filter(p => p.petType === 'Dog' || p.category?.toLowerCase().includes('dog'));
+    } else if (this.bestsellerFilter === 'Cat') {
+      list = list.filter(p => p.petType === 'Cat' || p.category?.toLowerCase().includes('cat'));
+    } else if (this.bestsellerFilter === 'Grooming') {
+      list = list.filter(p =>
+        p.category?.toLowerCase().includes('grooming') ||
+        p.category?.toLowerCase().includes('hygiene')
+      );
+    }
+    return list.slice(0, 4);
+  }
+
+  scrollToCategories(): void {
+    if (typeof document !== 'undefined') {
+      const el = document.getElementById('shop-categories');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  private sanitizeImageUrl(url?: string): string {
+    if (url && (url.startsWith('https://') || url.startsWith('assets/'))) {
+      return url;
+    }
+    return 'assets/images/shop/cat-all.jpg';
+  }
+
+  loadHeroBanners(): void {
+    this.isLoadingBanners = true;
+    this.bannersError = false;
+    this.growthService.getActiveBanners().subscribe({
+      next: res => {
+        this.isLoadingBanners = false;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        this.heroSlides = rows.map((b: any, idx: number) => ({
+          id: String(b.id),
+          kind: idx === 0 ? 'main' : 'promo',
+          themeClass: b.themeKey || (idx === 0 ? 'slide-main' : 'promo-dogs'),
+          titleLine1: b.title || '',
+          titleLine2: b.subtitle || '',
+          subtitle: b.description || '',
+          imageUrl: this.sanitizeImageUrl(b.imageUrl),
+          mobileImageUrl: b.mobileImageUrl ? this.sanitizeImageUrl(b.mobileImageUrl) : undefined,
+          imageAlt: `${b.title || ''} ${b.subtitle || ''}`.trim() || 'Promotional banner',
+          primaryCtaLabel: b.ctaText || 'Shop now',
+          primaryAction: 'department',
+          ctaDestination: b.ctaDestination || '/shop',
+          secondaryCtaText: b.secondaryCtaText || undefined,
+          secondaryCtaDestination: b.secondaryCtaDestination || undefined
+        }));
+        this.activeHeroSlideIndex = 0;
+        this.startHeroAutoScroll();
+      },
+      error: () => {
+        this.isLoadingBanners = false;
+        this.bannersError = true;
+        this.heroSlides = [];
+      }
+    });
+  }
+
+  loadWelcomeAndQuantityPromos(): void {
+    if (this.authService.isAuthenticated()) {
+      this.growthService.getWelcomeEligibility(0).subscribe({
+        next: res => {
+          if (res?.data?.eligible) {
+            this.welcomeOffer = res.data;
+          }
+        }
+      });
+    } else {
+      this.growthService.getPublicWelcomeOffer().subscribe({
+        next: res => {
+          if (res?.data?.isEnabled) {
+            this.welcomeOffer = res.data;
+          }
+        }
+      });
+    }
+    this.growthService.getActiveQuantityDiscounts().subscribe({
+      next: res => {
+        this.quantityDiscountTiers = Array.isArray(res?.data) ? res.data : [];
+      }
+    });
+  }
+
+  onHeroSlideAction(slide: HeroSlideItem): void {
+    const dest = slide.ctaDestination;
+    if (dest) {
+      if (dest.startsWith('#')) {
+        this.scrollToCategories();
+        return;
+      }
+      if (dest.startsWith('/')) {
+        this.router.navigateByUrl(dest);
+        return;
+      }
+    }
+    if (slide.primaryAction === 'all') {
+      this.viewAllCatalog();
+    } else if (slide.departmentId) {
+      this.selectDepartment(slide.departmentId);
+    }
+  }
+
+  onHeroCarouselScroll(event: Event): void {
+    const el = event.target as HTMLElement | null;
+    if (!el || el.clientWidth <= 0) return;
+    const idx = Math.round(el.scrollLeft / el.clientWidth);
+    this.activeHeroSlideIndex = Math.max(0, Math.min(idx, this.heroSlides.length - 1));
+  }
+
+  goToHeroSlide(index: number, container: HTMLElement): void {
+    const clamped = Math.max(0, Math.min(index, this.heroSlides.length - 1));
+    this.activeHeroSlideIndex = clamped;
+    container.scrollTo({
+      left: clamped * container.clientWidth,
+      behavior: 'smooth'
+    });
+  }
+
+  pauseHeroAutoScroll(): void {
+    this.isHeroAutoScrollPaused = true;
+  }
+
+  resumeHeroAutoScroll(): void {
+    this.isHeroAutoScrollPaused = false;
+  }
+
+  private startHeroAutoScroll(): void {
+    if (typeof window === 'undefined' || this.heroSlides.length <= 1) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
+    this.stopHeroAutoScroll();
+    this.heroAutoScrollTimer = setInterval(() => {
+      if (this.isHeroAutoScrollPaused || this.isDepartmentSelected) return;
+      const el = this.heroCarouselRef?.nativeElement;
+      if (!el || el.clientWidth <= 0) return;
+
+      const nextIndex = (this.activeHeroSlideIndex + 1) % this.heroSlides.length;
+      this.goToHeroSlide(nextIndex, el);
+    }, 4000);
+  }
+
+  private stopHeroAutoScroll(): void {
+    if (this.heroAutoScrollTimer) {
+      clearInterval(this.heroAutoScrollTimer);
+      this.heroAutoScrollTimer = null;
+    }
+  }
+
+  private realignHeroCarouselOnResize(): void {
+    const el = this.heroCarouselRef?.nativeElement;
+    if (!el || el.clientWidth <= 0) return;
+    el.scrollTo({
+      left: this.activeHeroSlideIndex * el.clientWidth,
+      behavior: 'auto'
+    });
+  }
+
+  onImageError(event: Event): void {
+    const img = event.target as HTMLImageElement | null;
+    if (img) {
+      img.onerror = null;
+      img.src = 'assets/images/shop/cat-all.jpg';
+    }
   }
 
   /**
@@ -323,6 +615,8 @@ export class ShopComponent implements OnInit {
       url += `&petType=Cat`;
     } else if (this.activeDepartmentId === 'grooming') {
       url += `&categorySlug=grooming`;
+    } else if (this.activeDepartmentId && this.activeDepartmentId !== 'all') {
+      url += `&categorySlug=${encodeURIComponent(this.activeDepartmentId)}`;
     }
 
     if (this.searchQuery.trim()) {
@@ -588,12 +882,16 @@ export class ShopComponent implements OnInit {
   }
 
   private mapToCard(p: any): ProductCardData {
+    const rawPet = (p.petType || '').toString().trim().toLowerCase();
+    const normalizedPetType: 'Cat' | 'Dog' | 'All Pets' =
+      rawPet === 'cat' ? 'Cat' : rawPet === 'dog' ? 'Dog' : 'All Pets';
+
     return {
       id: p.id,
       name: p.name,
       brand: p.brandName || 'Nova Petzlife',
       category: p.categoryName || 'Pet Supplies',
-      petType: (p.petType === 'Cat' || p.petType === 'Dog') ? p.petType : 'All Pets',
+      petType: normalizedPetType,
       price: p.basePrice || 0,
       discountedPrice: p.discountedPrice || p.basePrice,
       imageUrl: p.primaryImageUrl || 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=500&q=80',

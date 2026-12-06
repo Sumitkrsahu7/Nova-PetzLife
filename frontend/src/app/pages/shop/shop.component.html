@@ -3,51 +3,290 @@
     <div *ngIf="cartMessage" class="cart-toast" role="alert">{{ cartMessage }}</div>
 
     <!-- ========================================================================= -->
-    <!-- VIEW 1: INITIAL DEPARTMENT HUB (Shown when !isDepartmentSelected)          -->
-    <!-- Contains: Enhanced Header (Black box) + 4 Medium Cards + Full Catalog CTA -->
-    <!-- All Red-Box items (pills, chips, sidebar, mixed products) are hidden      -->
+    <!-- VIEW 1: INITIAL SHOP HUB (Shown when !isDepartmentSelected)               -->
+    <!-- Hero Bento + Trust Strip + Visual Category Grid + Our Bestsellers         -->
     <!-- ========================================================================= -->
     <ng-container *ngIf="!isDepartmentSelected">
-      <!-- 4 Medium-Sized Department Cards Grid (Expandable dynamically if admin adds categories) -->
-      <section class="department-hub-section" aria-label="Pet Departments">
-        <div class="hub-section-header">
-          <div>
-            <h2 class="section-title">Shop by Pet Department</h2>
-            <p class="section-subtitle">Select a category to view specialized nutrition and supplies</p>
+      <!-- 1. Hero Bento Grid (Desktop/Tablet) + One-by-One Slider (Phone) -->
+      <section class="hero-bento-section" aria-label="Featured Store Highlights">
+        <div *ngIf="isLoadingBanners" class="banners-loading-skeleton" aria-busy="true">
+          Loading store highlights...
+        </div>
+
+        <div *ngIf="!isLoadingBanners && bannersError" class="banners-empty-state">
+          <p>Unable to load promotional banners right now.</p>
+          <button type="button" class="pill-btn pill-btn-secondary" (click)="loadHeroBanners()">Retry</button>
+        </div>
+
+        <ng-container *ngIf="!isLoadingBanners && !bannersError && heroSlides.length > 0">
+        <!-- Desktop & Tablet Bento Grid -->
+        <div class="hero-bento-grid">
+          <div class="bento-hero-main" *ngIf="mainHeroSlide as main">
+            <div class="bento-hero-content">
+              <h1 class="bento-hero-title">{{ main.titleLine1 }}<br />{{ main.titleLine2 }}</h1>
+              <p class="bento-hero-subtitle">{{ main.subtitle }}</p>
+              <div class="bento-hero-actions">
+                <button type="button" class="pill-btn pill-btn-primary" (click)="onHeroSlideAction(main)">
+                  {{ main.primaryCtaLabel }}
+                </button>
+                <button
+                  *ngIf="main.secondaryCtaText"
+                  type="button"
+                  class="pill-btn pill-btn-secondary"
+                  (click)="scrollToCategories()"
+                >
+                  {{ main.secondaryCtaText }}
+                </button>
+              </div>
+            </div>
+            <div class="bento-hero-media">
+              <img
+                [src]="main.mobileImageUrl || main.imageUrl"
+                [alt]="main.imageAlt"
+                class="bento-hero-img"
+                (error)="onImageError($event)"
+              />
+            </div>
+          </div>
+
+          <div class="bento-promo-stack">
+            <article
+              *ngFor="let promo of promoHeroSlides"
+              class="bento-promo-card"
+              [ngClass]="promo.themeClass"
+            >
+              <div class="promo-content">
+                <h2 class="promo-title">{{ promo.titleLine1 }}<br />{{ promo.titleLine2 }}</h2>
+                <p class="promo-desc">{{ promo.subtitle }}</p>
+                <button
+                  type="button"
+                  class="pill-btn"
+                  [ngClass]="promo.themeClass === 'promo-cats' ? 'pill-btn-coral' : 'pill-btn-olive'"
+                  (click)="onHeroSlideAction(promo)"
+                >
+                  {{ promo.primaryCtaLabel }}
+                </button>
+              </div>
+              <div class="promo-media">
+                <img
+                  [src]="promo.imageUrl"
+                  [alt]="promo.imageAlt"
+                  class="promo-img"
+                  loading="lazy"
+                  (error)="onImageError($event)"
+                />
+              </div>
+            </article>
           </div>
         </div>
 
-        <div class="department-cards-grid">
+        <!-- Phone View & Compact Landscape: One-by-One Auto-Scrolling Carousel -->
+        <div
+          class="hero-mobile-carousel-wrap"
+          (touchstart)="pauseHeroAutoScroll()"
+          (touchend)="resumeHeroAutoScroll()"
+          (mouseenter)="pauseHeroAutoScroll()"
+          (mouseleave)="resumeHeroAutoScroll()"
+          (focusin)="pauseHeroAutoScroll()"
+          (focusout)="resumeHeroAutoScroll()"
+        >
           <div
+            #heroCarousel
+            class="hero-mobile-carousel"
+            (scroll)="onHeroCarouselScroll($event)"
+            role="region"
+            aria-roledescription="carousel"
+            aria-label="Featured Highlights Slider"
+          >
+            <article
+              *ngFor="let slide of heroSlides; let i = index"
+              class="mobile-hero-slide"
+              [ngClass]="slide.themeClass"
+              [attr.aria-label]="'Slide ' + (i + 1) + ' of ' + heroSlides.length"
+            >
+              <div class="mobile-slide-content">
+                <h2 class="mobile-slide-title">{{ slide.titleLine1 }}<br />{{ slide.titleLine2 }}</h2>
+                <p class="mobile-slide-desc">{{ slide.subtitle }}</p>
+                <div class="mobile-slide-actions">
+                  <button
+                    type="button"
+                    class="pill-btn"
+                    [ngClass]="slide.themeClass === 'promo-cats' ? 'pill-btn-coral' : 'pill-btn-primary'"
+                    (click)="onHeroSlideAction(slide)"
+                  >
+                    {{ slide.primaryCtaLabel }}
+                  </button>
+                  <button
+                    *ngIf="slide.secondaryCtaText"
+                    type="button"
+                    class="pill-btn pill-btn-secondary"
+                    (click)="scrollToCategories()"
+                  >
+                    {{ slide.secondaryCtaText }}
+                  </button>
+                </div>
+              </div>
+              <div class="mobile-slide-media">
+                <img
+                  [src]="slide.mobileImageUrl || slide.imageUrl"
+                  [alt]="slide.imageAlt"
+                  class="mobile-slide-img"
+                  (error)="onImageError($event)"
+                />
+              </div>
+            </article>
+          </div>
+
+          <div class="carousel-controls" *ngIf="heroSlides.length > 1">
+            <button
+              type="button"
+              class="carousel-nav-btn"
+              [disabled]="activeHeroSlideIndex === 0"
+              (click)="goToHeroSlide(activeHeroSlideIndex - 1, heroCarousel)"
+              aria-label="Previous slide"
+            >
+              ‹
+            </button>
+            <div class="carousel-dots" role="tablist" aria-label="Slide pagination">
+              <button
+                *ngFor="let slide of heroSlides; let i = index"
+                type="button"
+                role="tab"
+                class="carousel-dot"
+                [class.active]="i === activeHeroSlideIndex"
+                [attr.aria-selected]="i === activeHeroSlideIndex"
+                [attr.aria-label]="'Go to slide ' + (i + 1)"
+                (click)="goToHeroSlide(i, heroCarousel)"
+              ></button>
+            </div>
+            <button
+              type="button"
+              class="carousel-nav-btn"
+              [disabled]="activeHeroSlideIndex === heroSlides.length - 1"
+              (click)="goToHeroSlide(activeHeroSlideIndex + 1, heroCarousel)"
+              aria-label="Next slide"
+            >
+              ›
+            </button>
+          </div>
+        </div>
+        </ng-container>
+      </section>
+
+      <!-- Welcome Offer & Quantity Tiers Promo Strip -->
+      <section class="promo-offers-strip" *ngIf="welcomeOffer || quantityDiscountTiers.length > 0" aria-label="Active Promotions">
+        <div class="welcome-offer-banner" *ngIf="welcomeOffer">
+          <span class="wo-badge">🎁 Welcome Offer</span>
+          <div class="wo-text">
+            <strong>{{ welcomeOffer.title }}</strong>
+            <span>{{ welcomeOffer.description }}</span>
+          </div>
+          <span class="wo-code" *ngIf="welcomeOffer.offerMode === 'COUPON' && welcomeOffer.couponCode">
+            Code: <code>{{ welcomeOffer.couponCode }}</code>
+          </span>
+        </div>
+
+        <div class="qty-tiers-bar" *ngIf="quantityDiscountTiers.length > 0">
+          <span class="tiers-label">Bundle &amp; Save:</span>
+          <span class="tier-chip" *ngFor="let t of quantityDiscountTiers">
+            {{ t.minQuantity }}+ items → {{ t.discountValue }}{{ t.discountType === 'PERCENTAGE' ? '%' : '₹' }} OFF
+          </span>
+        </div>
+      </section>
+
+      <!-- 2. Shop by Category Visual Grid -->
+      <section class="department-hub-section" id="shop-categories" aria-label="Shop by Category">
+        <div class="hub-section-header">
+          <h2 class="section-title">Shop by category</h2>
+          <button type="button" class="link-view-all" (click)="viewAllCatalog()">
+            View all <span aria-hidden="true">→</span>
+          </button>
+        </div>
+
+        <div class="category-visual-grid">
+          <button
             *ngFor="let dept of departmentCards"
-            class="medium-department-card"
+            type="button"
+            class="category-visual-card"
+            [style.background-color]="dept.bgTint"
             (click)="selectDepartment(dept.id)"
             [attr.aria-label]="'Explore ' + dept.name"
-            role="button"
-            tabindex="0"
-            (keydown.enter)="selectDepartment(dept.id)"
-            (keydown.space)="selectDepartment(dept.id)"
           >
-            <div class="card-top">
-              <div class="card-icon-wrapper" [attr.data-dept]="dept.id">
-                <span class="dept-emoji">{{ dept.icon }}</span>
-              </div>
-              <span class="dept-badge" *ngIf="dept.isCustom">New Category</span>
+            <img
+              [src]="dept.imageUrl"
+              [alt]="dept.name"
+              class="category-card-img"
+              loading="lazy"
+              (error)="onImageError($event)"
+            />
+            <div class="category-card-scrim" aria-hidden="true"></div>
+            <span class="dept-badge" *ngIf="dept.isCustom">New</span>
+            <div class="category-card-footer">
+              <span class="category-card-name">{{ dept.name }}</span>
+              <span class="category-card-arrow" aria-hidden="true">→</span>
             </div>
+          </button>
+        </div>
+      </section>
 
-            <div class="card-body">
-              <h3 class="card-title">{{ dept.name }}</h3>
-              <p class="card-subtitle">{{ dept.subtitle }}</p>
-              <div class="card-tags">
-                <span *ngFor="let tag of dept.tags" class="dept-tag-chip">{{ tag }}</span>
-              </div>
-            </div>
-
-            <div class="card-footer">
-              <span class="card-action-text">Explore {{ dept.name }}</span>
-              <span class="card-action-arrow">→</span>
-            </div>
+      <!-- 4. Our Bestsellers Section -->
+      <section class="bestsellers-section" aria-label="Our Bestsellers">
+        <div class="bestsellers-header">
+          <h2 class="section-title">Our bestsellers</h2>
+          <div class="bestsellers-filter-pills" role="tablist" aria-label="Filter bestsellers by category">
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="bestsellerFilter === 'All'"
+              class="filter-pill"
+              [class.active]="bestsellerFilter === 'All'"
+              (click)="setBestsellerFilter('All')"
+            >
+              All
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="bestsellerFilter === 'Dog'"
+              class="filter-pill"
+              [class.active]="bestsellerFilter === 'Dog'"
+              (click)="setBestsellerFilter('Dog')"
+            >
+              Dogs
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="bestsellerFilter === 'Cat'"
+              class="filter-pill"
+              [class.active]="bestsellerFilter === 'Cat'"
+              (click)="setBestsellerFilter('Cat')"
+            >
+              Cats
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="bestsellerFilter === 'Grooming'"
+              class="filter-pill"
+              [class.active]="bestsellerFilter === 'Grooming'"
+              (click)="setBestsellerFilter('Grooming')"
+            >
+              Grooming
+            </button>
           </div>
+        </div>
+
+        <div class="bestsellers-grid" *ngIf="!isLoadingBestsellers && filteredBestsellers.length > 0">
+          <app-product-card
+            *ngFor="let p of filteredBestsellers"
+            [product]="p"
+            (addToCart)="handleAddToCart($event)"
+          ></app-product-card>
+        </div>
+
+        <div class="bestsellers-empty" *ngIf="!isLoadingBestsellers && filteredBestsellers.length === 0">
+          <p>No bestsellers found in this filter. <button type="button" class="link-inline" (click)="setBestsellerFilter('All')">Show all</button></p>
         </div>
       </section>
     </ng-container>

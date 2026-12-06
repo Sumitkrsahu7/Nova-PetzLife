@@ -19,6 +19,18 @@
     ⚠️ {{ errorMessage }}
   </div>
 
+  <!-- Post-Pet-Registration Push Notification Permission Prompt -->
+  <div *ngIf="showPushPromptForPet" class="alert" style="background: #EFF5F0; border: 1.5px solid #248B58; border-radius: 12px; padding: 1rem; margin-bottom: 1rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem;">
+    <div>
+      <strong style="color: #155C3B;">🔔 Get special offers &amp; reminders for {{ showPushPromptForPet }}!</strong>
+      <p style="margin: 0.2rem 0 0; font-size: 0.85rem; color: #475569;">Enable browser notifications for {{ showPushPromptForPet }}'s favourite food discounts &amp; restock alerts.</p>
+    </div>
+    <div style="display: flex; gap: 0.5rem;">
+      <button type="button" (click)="requestPetPushNotifications()" style="background: #248B58; color: #fff; border: none; border-radius: 8px; padding: 0.5rem 0.9rem; font-weight: 700; cursor: pointer;">Allow Notifications</button>
+      <button type="button" (click)="showPushPromptForPet = null" style="background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.8rem; cursor: pointer;">Not Now</button>
+    </div>
+  </div>
+
   <!-- Pet Registration / Edit Modal Form -->
   <div *ngIf="showForm" class="modal-overlay">
     <div class="modal-box">

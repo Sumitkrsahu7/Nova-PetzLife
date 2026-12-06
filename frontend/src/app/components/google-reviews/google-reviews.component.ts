@@ -42,14 +42,16 @@ export class GoogleReviewsComponent implements OnInit {
             statusMessage: 'Synced from Google Business Profile'
           };
           if (profile.featuredReviews && profile.featuredReviews.length > 0) {
-            this.featuredReviews = profile.featuredReviews.map(r => ({
-              id: 'g-rev-' + r.id,
-              authorName: r.authorName,
-              rating: r.rating,
-              relativeTime: r.relativeTime || 'recently',
-              text: r.reviewText,
-              sourceUrl: profile.googleMapsUrl
-            }));
+            this.featuredReviews = profile.featuredReviews
+              .filter(r => r.rating >= 4 && !!r.reviewText?.trim())
+              .map(r => ({
+                id: 'g-rev-' + r.id,
+                authorName: r.authorName,
+                rating: r.rating,
+                relativeTime: r.relativeTime || 'recently',
+                text: r.reviewText,
+                sourceUrl: profile.googleMapsUrl
+              }));
           }
         }
       },

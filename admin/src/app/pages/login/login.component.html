@@ -1,5 +1,9 @@
 <div class="login-wrapper">
   <div class="login-card">
+    <app-running-dog-loader
+      *ngIf="isLoading"
+      message="Authenticating admin session..."
+    ></app-running-dog-loader>
     <!-- Brand Header -->
     <div class="brand-header">
       <div class="logo-box">🐾</div>

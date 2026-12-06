@@ -60,6 +60,9 @@ export class SidebarComponent implements OnInit {
         { label: 'Category Hierarchy', icon: '📂', route: '/categories', permission: 'PRODUCT_VIEW' },
         { label: 'Brand Isolation', icon: '✨', route: '/brands', permission: 'PRODUCT_VIEW' },
         { label: 'Promotions & Coupons', icon: '🎟️', route: '/coupons', badge: 'Active', badgeType: 'success', permission: 'PRODUCT_VIEW' },
+        { label: 'Marketing & Offers Hub', icon: '🎁', route: '/marketing', badge: 'New', badgeType: 'success' },
+        { label: 'Hero Banners', icon: '🖼️', route: '/hero-banners', permission: 'PRODUCT_VIEW' },
+        { label: 'Qty Discounts & COD/UPI', icon: '💳', route: '/discount-payment-rules', permission: 'PRODUCT_VIEW' },
         { label: 'Pricing Engine & GST', icon: '💰', route: '/pricing', permission: 'PRODUCT_VIEW' }
       ]
     },

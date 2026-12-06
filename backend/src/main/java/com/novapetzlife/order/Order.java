@@ -41,6 +41,15 @@ public class Order {
     @Column(name = "final_payable_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal finalPayableAmount;
 
+    @Column(name = "cod_fee", nullable = false, precision = 12, scale = 2)
+    private BigDecimal codFee = BigDecimal.ZERO;
+
+    @Column(name = "quantity_discount_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal quantityDiscountAmount = BigDecimal.ZERO;
+
+    @Column(name = "welcome_discount_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal welcomeDiscountAmount = BigDecimal.ZERO;
+
     @Column(name = "payment_status", nullable = false, length = 50)
     private String paymentStatus = "PENDING"; // PENDING, COMPLETED, FAILED, REFUNDED
 
@@ -337,4 +346,11 @@ public class Order {
     public void setIsOtpVerified(Boolean otpVerified) {
         this.isOtpVerified = otpVerified != null ? otpVerified : false;
     }
+
+    public BigDecimal getCodFee() { return codFee; }
+    public void setCodFee(BigDecimal codFee) { this.codFee = codFee != null ? codFee : BigDecimal.ZERO; }
+    public BigDecimal getQuantityDiscountAmount() { return quantityDiscountAmount; }
+    public void setQuantityDiscountAmount(BigDecimal quantityDiscountAmount) { this.quantityDiscountAmount = quantityDiscountAmount != null ? quantityDiscountAmount : BigDecimal.ZERO; }
+    public BigDecimal getWelcomeDiscountAmount() { return welcomeDiscountAmount; }
+    public void setWelcomeDiscountAmount(BigDecimal welcomeDiscountAmount) { this.welcomeDiscountAmount = welcomeDiscountAmount != null ? welcomeDiscountAmount : BigDecimal.ZERO; }
 }

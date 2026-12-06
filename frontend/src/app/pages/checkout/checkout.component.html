@@ -165,25 +165,37 @@
 
           <div class="payment-methods">
             <label class="payment-tile" [class.selected]="paymentMethod === 'COD'">
-              <input type="radio" name="paymentMethod" value="COD" [(ngModel)]="paymentMethod">
+              <input type="radio" name="paymentMethod" value="COD" [(ngModel)]="paymentMethod" (change)="refreshServerPricingPreview()">
               <div class="method-body">
                 <div class="method-title">
-                  <span class="method-icon">💵</span>
-                  <strong>Cash on Delivery (COD) / UPI on Delivery</strong>
+                  <span class="method-name-wrap">
+                    <span class="method-icon">💵</span>
+                    <strong>Cash on Delivery (COD) / UPI on Delivery</strong>
+                  </span>
+                  <span *ngIf="codChargeEnabled && codFee > 0" class="method-badges">
+                    <span class="fee-pill fee-pill-warn">+₹{{ codFee | number:'1.2-2' }} fee</span>
+                  </span>
                 </div>
-                <p>Pay upon delivery at your doorstep via cash or GooglePay / PhonePe / Paytm QR.</p>
+                <p>Pay upon delivery at your doorstep. <span *ngIf="codChargeEnabled && codFee > 0">Includes {{ codLabel }} (₹{{ codFee | number:'1.2-2' }}).</span></p>
               </div>
             </label>
 
             <label class="payment-tile" [class.selected]="paymentMethod === 'RAZORPAY'">
-              <input type="radio" name="paymentMethod" value="RAZORPAY" [(ngModel)]="paymentMethod">
+              <input type="radio" name="paymentMethod" value="RAZORPAY" [(ngModel)]="paymentMethod" (change)="refreshServerPricingPreview()">
               <div class="method-body">
                 <div class="method-title">
-                  <span class="method-icon">💳</span>
-                  <strong>Online Payment (Razorpay - UPI / Cards / NetBanking)</strong>
-                  <span class="test-pill">Instant Confirmation</span>
+                  <span class="method-name-wrap">
+                    <span class="method-icon">💳</span>
+                    <strong>Online Payment (Razorpay - UPI / Cards / NetBanking)</strong>
+                  </span>
+                  <span class="method-badges">
+                    <span class="test-pill">Instant Confirmation</span>
+                    <span *ngIf="codChargeEnabled && codFee > 0" class="fee-pill fee-pill-save">
+                      Save ₹{{ codFee | number:'1.2-2' }} vs COD
+                    </span>
+                  </span>
                 </div>
-                <p>Pay securely via Razorpay payment gateway.</p>
+                <p>Pay securely via Razorpay payment gateway with zero COD handling fee.</p>
               </div>
             </label>
           </div>
@@ -263,9 +275,24 @@
           <span>₹{{ cart?.subtotal || 0 | number:'1.2-2' }}</span>
         </div>
 
+        <div *ngIf="quantityDiscount > 0" class="calc-row discount-row">
+          <span>Bundle Discount ({{ appliedQuantityRules.join(', ') }})</span>
+          <span class="discount-val">-₹{{ quantityDiscount | number:'1.2-2' }}</span>
+        </div>
+
+        <div *ngIf="welcomeDiscount > 0" class="calc-row discount-row">
+          <span>First-Time Welcome Offer</span>
+          <span class="discount-val">-₹{{ welcomeDiscount | number:'1.2-2' }}</span>
+        </div>
+
         <div *ngIf="discountAmount > 0" class="calc-row discount-row">
           <span>Promotional Discount ({{ appliedCouponCode }})</span>
           <span class="discount-val">-₹{{ discountAmount | number:'1.2-2' }}</span>
+        </div>
+
+        <div *ngIf="paymentMethod === 'COD' && codChargeEnabled && codFee > 0" class="calc-row">
+          <span>{{ codLabel }}</span>
+          <span>+₹{{ codFee | number:'1.2-2' }}</span>
         </div>
 
         <div class="calc-row">

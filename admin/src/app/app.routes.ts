@@ -17,6 +17,9 @@ import { CustomersComponent } from './pages/customers/customers.component';
 import { PetsComponent } from './pages/pets/pets.component';
 import { StaffComponent } from './pages/staff/staff.component';
 import { SalesReportsComponent } from './pages/sales-reports/sales-reports.component';
+import { MarketingHubComponent } from './pages/marketing-hub/marketing-hub.component';
+import { HeroBannersComponent } from './pages/hero-banners/hero-banners.component';
+import { DiscountPaymentRulesComponent } from './pages/discount-payment-rules/discount-payment-rules.component';
 import { adminAuthGuard } from './core/guards/admin-auth.guard';
 
 export const routes: Routes = [
@@ -27,6 +30,9 @@ export const routes: Routes = [
   { path: 'returns', component: ReturnsComponent, canActivate: [adminAuthGuard] },
   { path: 'sales-reports', component: SalesReportsComponent, canActivate: [adminAuthGuard] },
   { path: 'coupons', component: CouponsComponent, canActivate: [adminAuthGuard] },
+  { path: 'marketing', component: MarketingHubComponent, canActivate: [adminAuthGuard] },
+  { path: 'hero-banners', component: HeroBannersComponent, canActivate: [adminAuthGuard] },
+  { path: 'discount-payment-rules', component: DiscountPaymentRulesComponent, canActivate: [adminAuthGuard] },
   { path: 'analytics', component: AnalyticsComponent, canActivate: [adminAuthGuard] },
   { path: 'support-tickets', component: SupportTicketsComponent, canActivate: [adminAuthGuard] },
   { path: 'reviews', component: ReviewsComponent, canActivate: [adminAuthGuard] },

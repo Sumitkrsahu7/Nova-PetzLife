@@ -61,11 +61,6 @@ export class AccountComponent implements OnInit {
   emailErrorMessage = '';
   emailSuccessMessage = '';
 
-  // Delete Account Modal
-  showDeleteAccountModal = false;
-  isDeletingAccount = false;
-  deleteErrorMessage = '';
-
   // Re-Order State
   isReordering: string | null = null;
   orderActionMessage = '';
@@ -223,34 +218,6 @@ export class AccountComponent implements OnInit {
       error: err => {
         this.isUpdatingEmail = false;
         this.emailErrorMessage = err.error?.message || 'Failed to update email address. Please try again.';
-      }
-    });
-  }
-
-  // --- Delete Account ---
-  openDeleteAccountModal(): void {
-    this.deleteErrorMessage = '';
-    this.showDeleteAccountModal = true;
-  }
-
-  closeDeleteAccountModal(): void {
-    this.showDeleteAccountModal = false;
-  }
-
-  confirmDeleteAccount(): void {
-    this.isDeletingAccount = true;
-    this.deleteErrorMessage = '';
-
-    this.http.delete<any>(`${environment.apiUrl}/customer/account`).subscribe({
-      next: () => {
-        this.isDeletingAccount = false;
-        this.showDeleteAccountModal = false;
-        this.authService.logout();
-        this.router.navigate(['/login'], { queryParams: { deleted: 'true' } });
-      },
-      error: err => {
-        this.isDeletingAccount = false;
-        this.deleteErrorMessage = err.error?.message || 'Failed to delete account. Please try again or contact store support.';
       }
     });
   }

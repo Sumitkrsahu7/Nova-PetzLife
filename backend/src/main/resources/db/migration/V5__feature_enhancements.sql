@@ -4,7 +4,7 @@
 
 -- 1. Add available_days column to delivery_slots
 ALTER TABLE delivery_slots 
-ADD COLUMN IF NOT EXISTS available_days VARCHAR(100) NOT NULL DEFAULT 'MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY,SATURDAY,SUNDAY';
+ADD COLUMN available_days VARCHAR(100) NOT NULL DEFAULT 'MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY,SATURDAY,SUNDAY';
 
 -- 2. Add user_permissions table for granular staff permissions
 CREATE TABLE IF NOT EXISTS user_permissions (
@@ -52,7 +52,6 @@ INSERT IGNORE INTO website_settings (setting_key, setting_value, description) VA
 ('store_contact_email', 'support@novapetzlife.com', 'Official customer support email'),
 ('delivery_radius_km', '20.00', 'Maximum allowable straight-line delivery radius in kilometers');
 
--- 8. Add cancellation metadata columns to orders if not present
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancellation_reason VARCHAR(255) NULL;
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancelled_at DATETIME NULL;
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancelled_by VARCHAR(100) NULL;
+-- 8. Add cancellation metadata columns to orders (cancellation_reason is already in V1)
+ALTER TABLE orders ADD COLUMN cancelled_at DATETIME NULL;
+ALTER TABLE orders ADD COLUMN cancelled_by VARCHAR(100) NULL;

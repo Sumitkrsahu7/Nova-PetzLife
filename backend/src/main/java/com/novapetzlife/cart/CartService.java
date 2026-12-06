@@ -116,11 +116,12 @@ public class CartService {
     }
 
     @Transactional
-    public CartDto updateItemQuantity(Long cartItemId, int newQuantity) {
+    public CartDto updateItemQuantity(Customer customer, String sessionToken, Long cartItemId, int newQuantity) {
         CartItem item = cartItemRepository.findById(cartItemId)
                 .orElseThrow(() -> new IllegalArgumentException("Cart item not found with id: " + cartItemId));
 
         Cart cart = item.getCart();
+        assertCartOwnership(cart, customer, sessionToken);
 
         if (newQuantity <= 0) {
             cart.removeItem(item);
@@ -139,15 +140,31 @@ public class CartService {
     }
 
     @Transactional
-    public CartDto removeItem(Long cartItemId) {
+    public CartDto removeItem(Customer customer, String sessionToken, Long cartItemId) {
         CartItem item = cartItemRepository.findById(cartItemId)
                 .orElseThrow(() -> new IllegalArgumentException("Cart item not found with id: " + cartItemId));
 
         Cart cart = item.getCart();
+        assertCartOwnership(cart, customer, sessionToken);
+
         cart.removeItem(item);
         cartItemRepository.delete(item);
 
         return getCartDto(cart);
+    }
+
+    private void assertCartOwnership(Cart cart, Customer customer, String sessionToken) {
+        boolean ownedByCustomer = customer != null
+                && cart.getCustomer() != null
+                && cart.getCustomer().getId().equals(customer.getId());
+        boolean ownedBySession = sessionToken != null
+                && !sessionToken.isBlank()
+                && cart.getSessionToken() != null
+                && cart.getSessionToken().equals(sessionToken);
+
+        if (!ownedByCustomer && !ownedBySession) {
+            throw new org.springframework.security.access.AccessDeniedException("You do not have permission to modify this cart item");
+        }
     }
 
     @Transactional

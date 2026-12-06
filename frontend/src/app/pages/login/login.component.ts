@@ -5,12 +5,13 @@ import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { CartService } from '../../core/services/cart.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
+import { RunningDogLoaderComponent } from '../../components/running-dog-loader/running-dog-loader.component';
 import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, BackButtonComponent],
+  imports: [CommonModule, FormsModule, RouterModule, BackButtonComponent, RunningDogLoaderComponent],
   templateUrl: './login.component.html',
   styleUrls: ['./login.component.scss']
 })

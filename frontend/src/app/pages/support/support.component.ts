@@ -1,8 +1,11 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
 import { SupportService, StoreInfo, FaqItem, SupportTicket, CreateInquiryPayload } from '../../core/services/support.service';
+import { AuthService } from '../../core/services/auth.service';
+import { environment } from '../../../environments/environment';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 
 @Component({
@@ -45,7 +48,48 @@ export class SupportComponent implements OnInit {
   replyMessageText = '';
   isSendingReply = false;
 
-  constructor(private supportService: SupportService) {}
+  // Delete Account Modal
+  showDeleteAccountModal = false;
+  isDeletingAccount = false;
+  deleteErrorMessage = '';
+
+  constructor(
+    private supportService: SupportService,
+    private authService: AuthService,
+    private http: HttpClient,
+    private router: Router
+  ) {}
+
+  get isLoggedIn(): boolean {
+    return this.authService.isAuthenticated();
+  }
+
+  openDeleteAccountModal(): void {
+    this.deleteErrorMessage = '';
+    this.showDeleteAccountModal = true;
+  }
+
+  closeDeleteAccountModal(): void {
+    this.showDeleteAccountModal = false;
+  }
+
+  confirmDeleteAccount(): void {
+    this.isDeletingAccount = true;
+    this.deleteErrorMessage = '';
+
+    this.http.delete<any>(`${environment.apiUrl}/customer/account`).subscribe({
+      next: () => {
+        this.isDeletingAccount = false;
+        this.showDeleteAccountModal = false;
+        this.authService.logout();
+        this.router.navigate(['/login'], { queryParams: { deleted: 'true' } });
+      },
+      error: err => {
+        this.isDeletingAccount = false;
+        this.deleteErrorMessage = err.error?.message || 'Failed to delete account. Please try again or contact store support.';
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.supportService.getStoreInfo().subscribe({
@@ -64,7 +108,7 @@ export class SupportComponent implements OnInit {
             list.push({
               category: 'Account & Privacy',
               question: 'How do I request deletion of my account and personal data?',
-              answer: 'You can permanently delete your customer account at any time by logging in, navigating to My Account > Privacy & Account Deletion, and confirming deletion. You may also contact our store desk directly.'
+              answer: 'You can permanently delete your customer account at any time on this Help & FAQs page under Privacy & Account Deletion, or by contacting our store desk directly.'
             });
           }
           this.faqs = list;

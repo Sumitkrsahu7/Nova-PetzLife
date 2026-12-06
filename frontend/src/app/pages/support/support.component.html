@@ -130,6 +130,38 @@
         </div>
       </div>
 
+      <!-- Privacy & Account Deletion Section -->
+      <div class="security-privacy-card" id="delete-account">
+        <div class="security-header">
+          <div class="header-icon">🛡️</div>
+          <div>
+            <h4>Privacy & Account Deletion</h4>
+            <p>Manage your account lifecycle and personal data governance</p>
+          </div>
+        </div>
+
+        <div class="security-explanation">
+          <p>
+            Under data protection rights, you can request permanent deletion of your customer profile.
+            This will deactivate your account, remove saved addresses, and revoke active login access.
+            Tax invoices and completed order records remain archived for statutory financial compliance.
+          </p>
+        </div>
+
+        <div class="danger-action-row">
+          <div class="danger-notice">
+            <span class="warning-badge">Permanent Action</span>
+            <span class="warning-text">This operation cannot be undone once confirmed.</span>
+          </div>
+          <button *ngIf="isLoggedIn" type="button" class="btn-danger-outline" (click)="openDeleteAccountModal()">
+            🗑️ Delete Account
+          </button>
+          <a *ngIf="!isLoggedIn" routerLink="/login" class="btn-danger-outline" style="text-decoration: none;">
+            🔐 Log In to Delete Account
+          </a>
+        </div>
+      </div>
+
       <!-- Ticket Tracking Card -->
       <div class="track-ticket-card">
         <h3>Track an Existing Support Ticket</h3>
@@ -265,6 +297,29 @@
             ℹ️ <strong>Notice:</strong> We provide commercial pet care, nutritional, and product information only. For emergency veterinary medical diagnosis, please visit a licensed animal clinic.
           </p>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Account Confirmation Modal -->
+  <div class="custom-modal-backdrop" *ngIf="showDeleteAccountModal" (click)="closeDeleteAccountModal()">
+    <div class="custom-modal-card danger-modal" (click)="$event.stopPropagation()">
+      <div class="modal-badge-icon danger">🗑️</div>
+      <h3>Delete NOVA PETZLIFE Account?</h3>
+      <p class="modal-desc">
+        Are you sure you want to permanently delete your account? Your personal profile and saved addresses will be deactivated.
+      </p>
+
+      <div *ngIf="deleteErrorMessage" class="alert alert-danger">
+        ⚠️ {{ deleteErrorMessage }}
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-cancel" (click)="closeDeleteAccountModal()">Cancel</button>
+        <button type="button" class="btn-danger-confirm" (click)="confirmDeleteAccount()" [disabled]="isDeletingAccount">
+          <span *ngIf="isDeletingAccount" class="spinner-sm"></span>
+          <span *ngIf="!isDeletingAccount">Yes, Delete Account</span>
+        </button>
       </div>
     </div>
   </div>

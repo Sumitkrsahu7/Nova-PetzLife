@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { PetService, PetProfile, CreatePetPayload, PetRecommendation, RecommendedProduct } from '../../core/services/pet.service';
 import { CartService } from '../../core/services/cart.service';
+import { StorefrontGrowthService } from '../../core/services/storefront-growth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 
 @Component({
@@ -27,6 +28,14 @@ export class PetsComponent implements OnInit {
   modalErrorMessage = '';
   successMessage = '';
 
+  // Marketing Consent & Pet Push Notification State
+  whatsappOptIn = false;
+  whatsappPhone = '';
+  pushOptIn = false;
+  pushPermissionState: string = 'default';
+  showPushPromptForPet: string | null = null;
+  marketingStatusMsg = '';
+
   // Form Model
   petForm: CreatePetPayload = {
     petName: '',
@@ -46,11 +55,88 @@ export class PetsComponent implements OnInit {
 
   constructor(
     private petService: PetService,
-    private cartService: CartService
+    private cartService: CartService,
+    private growthService: StorefrontGrowthService
   ) {}
 
   ngOnInit(): void {
     this.loadPets();
+    this.loadMarketingConsent();
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      this.pushPermissionState = Notification.permission;
+    }
+  }
+
+  loadMarketingConsent(): void {
+    this.growthService.getMyMarketingConsent().subscribe({
+      next: res => {
+        if (res?.data) {
+          this.whatsappOptIn = Boolean(res.data.whatsappOptIn);
+          this.whatsappPhone = res.data.whatsappPhone || '';
+          this.pushOptIn = Boolean(res.data.pushOptIn);
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  toggleWhatsAppOptIn(enable: boolean): void {
+    if (enable) {
+      this.growthService.updateMarketingConsent({
+        whatsappOptIn: true,
+        whatsappPhone: this.whatsappPhone || undefined,
+        source: 'MY_PETS_PAGE'
+      }).subscribe({
+        next: res => {
+          this.whatsappOptIn = Boolean(res?.data?.whatsappOptIn);
+          this.marketingStatusMsg = 'Subscribed to WhatsApp pet nutrition & offer updates!';
+        },
+        error: err => {
+          this.errorMessage = err?.error?.message || 'Please enter a valid 10-digit WhatsApp mobile number.';
+        }
+      });
+    } else {
+      this.growthService.withdrawWhatsAppConsent().subscribe({
+        next: () => {
+          this.whatsappOptIn = false;
+          this.marketingStatusMsg = 'WhatsApp marketing consent withdrawn.';
+        }
+      });
+    }
+  }
+
+  async requestPetPushNotifications(): Promise<void> {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      this.errorMessage = 'Browser push notifications are not supported on this device.';
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    this.pushPermissionState = permission;
+    if (permission === 'granted') {
+      const endpoint = `https://novapetzlife.local/push/${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      this.growthService.registerPushSubscription({
+        endpoint,
+        userAgent: navigator.userAgent.slice(0, 200)
+      }).subscribe({
+        next: () => {
+          this.pushOptIn = true;
+          this.showPushPromptForPet = null;
+          this.marketingStatusMsg = 'Pet-based browser notifications enabled!';
+        }
+      });
+    } else {
+      this.showPushPromptForPet = null;
+      this.marketingStatusMsg = 'Notification permission was not granted.';
+    }
+  }
+
+  disablePetPushNotifications(): void {
+    this.growthService.disablePushNotifications().subscribe({
+      next: () => {
+        this.pushOptIn = false;
+        this.marketingStatusMsg = 'Browser push notifications disabled.';
+      }
+    });
   }
 
   loadPets(): void {
@@ -134,10 +220,15 @@ export class PetsComponent implements OnInit {
 
     action.subscribe({
       next: res => {
+        const wasNew = !this.editingPetId;
+        const savedName = this.petForm.petName.trim();
         this.isSaving = false;
         this.showForm = false;
         this.modalErrorMessage = '';
         this.successMessage = this.editingPetId ? 'Pet profile updated successfully!' : 'New pet profile registered!';
+        if (wasNew && typeof window !== 'undefined' && 'Notification' in window && Notification.permission !== 'granted' && !this.pushOptIn) {
+          this.showPushPromptForPet = savedName;
+        }
         this.loadPets();
       },
       error: err => {

@@ -201,18 +201,44 @@
 
 @media (max-width: 768px) {
   .footer-usp-bar {
-    padding: 1.5rem 0;
+    padding: 0.85rem 0;
 
     .usp-grid {
-      grid-template-columns: 1fr;
-      gap: 1.25rem;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.65rem 0.75rem;
+      padding: 0 0.85rem;
+      align-items: center;
+
+      @media (orientation: landscape) and (min-width: 600px) {
+        grid-template-columns: repeat(4, 1fr);
+      }
     }
 
     .usp-item {
-      justify-content: center;
+      flex-direction: row;
+      align-items: flex-start;
+      justify-content: flex-start;
       text-align: left;
-      max-width: 320px;
-      margin: 0 auto;
+      gap: 0.45rem;
+      max-width: 100%;
+      padding: 0.15rem 0;
+
+      .usp-icon {
+        font-size: 1.2rem;
+        line-height: 1.2;
+      }
+
+      h4 {
+        font-size: 0.76rem;
+        line-height: 1.2;
+        margin-bottom: 0.1rem;
+      }
+
+      p {
+        font-size: 0.66rem;
+        line-height: 1.25;
+        margin: 0;
+      }
     }
   }
 

@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AdminAuthService } from '../../core/services/admin-auth.service';
+import { RunningDogLoaderComponent } from '../../components/running-dog-loader/running-dog-loader.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RunningDogLoaderComponent],
   templateUrl: './login.component.html',
   styleUrls: ['./login.component.scss']
 })

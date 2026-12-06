@@ -71,6 +71,12 @@ razorpay:
   webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
   currency: INR
 
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 logging:
   level:
     root: WARN

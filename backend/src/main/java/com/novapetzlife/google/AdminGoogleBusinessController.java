@@ -13,7 +13,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/admin/google-business")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'STORE_MANAGER')")
+@PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN', 'ROLE_STAFF_ADMIN')")
 @Tag(name = "Admin Google Business Profile", description = "Administration and syncing of Google Business Profile customer reviews")
 public class AdminGoogleBusinessController {
 

@@ -49,6 +49,10 @@ public class OrderService {
     private final org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     private final com.novapetzlife.refund.RefundService refundService;
     private final ProductRepository productRepository;
+    private final com.novapetzlife.discount.QuantityDiscountService quantityDiscountService;
+    private final com.novapetzlife.welcome.WelcomeOfferService welcomeOfferService;
+    private final com.novapetzlife.paymentpricing.PaymentPricingService paymentPricingService;
+    private final com.novapetzlife.dailyoffer.DailyOfferService dailyOfferService;
 
     private final java.util.Map<Long, java.util.concurrent.atomic.AtomicInteger> failedOtpAttempts = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<Long, Long> otpLockoutExpiry = new java.util.concurrent.ConcurrentHashMap<>();
@@ -70,7 +74,11 @@ public class OrderService {
             ObjectMapper objectMapper,
             org.springframework.security.crypto.password.PasswordEncoder passwordEncoder,
             com.novapetzlife.refund.RefundService refundService,
-            ProductRepository productRepository) {
+            ProductRepository productRepository,
+            com.novapetzlife.discount.QuantityDiscountService quantityDiscountService,
+            com.novapetzlife.welcome.WelcomeOfferService welcomeOfferService,
+            com.novapetzlife.paymentpricing.PaymentPricingService paymentPricingService,
+            com.novapetzlife.dailyoffer.DailyOfferService dailyOfferService) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.statusHistoryRepository = statusHistoryRepository;
@@ -86,6 +94,10 @@ public class OrderService {
         this.passwordEncoder = passwordEncoder != null ? passwordEncoder : new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();
         this.refundService = refundService;
         this.productRepository = productRepository;
+        this.quantityDiscountService = quantityDiscountService;
+        this.welcomeOfferService = welcomeOfferService;
+        this.paymentPricingService = paymentPricingService;
+        this.dailyOfferService = dailyOfferService;
     }
 
     @Transactional
@@ -177,23 +189,48 @@ public class OrderService {
 
         BigDecimal deliveryCharge = eligibility.deliveryCharge();
 
-        // 6b. Evaluate Coupon Discount
-        BigDecimal discountAmount = BigDecimal.ZERO;
+        // 6b. Evaluate Dynamic Quantity-Based Discount (Server-Side)
+        var qtyEval = quantityDiscountService.evaluateCartItems(cart.getItems(), subtotal);
+        BigDecimal quantityDiscountAmount = qtyEval.discountAmount();
+        BigDecimal subtotalAfterQty = subtotal.subtract(quantityDiscountAmount).max(BigDecimal.ZERO);
+
+        // 6c. Evaluate First-Time Welcome Discount (Server-Side, Anti-Abuse Protected)
+        BigDecimal welcomeDiscountAmount = welcomeOfferService.calculateWelcomeDiscountForCheckout(
+                orderCustomer, subtotalAfterQty, request.couponCode());
+        BigDecimal subtotalAfterWelcome = subtotalAfterQty.subtract(welcomeDiscountAmount).max(BigDecimal.ZERO);
+
+        // 6d. Evaluate Daily Offer Coupon or Standard Coupon Discount
+        BigDecimal couponDiscountAmount = BigDecimal.ZERO;
+        BigDecimal dailyOfferDiscountAmount = BigDecimal.ZERO;
         if (request.couponCode() != null && !request.couponCode().isBlank()) {
-            var val = couponService.validateAndCalculateDiscount(request.couponCode(), subtotal, orderCustomer.getId());
-            if (val.isValid()) {
-                discountAmount = val.getDiscountAmount();
+            dailyOfferDiscountAmount = dailyOfferService.calculateDailyOfferDiscount(
+                    request.couponCode(), cart.getItems(), subtotalAfterWelcome);
+            if (dailyOfferDiscountAmount.compareTo(BigDecimal.ZERO) <= 0) {
+                var val = couponService.validateAndCalculateDiscount(request.couponCode(), subtotalAfterWelcome, orderCustomer.getId());
+                if (val.isValid()) {
+                    couponDiscountAmount = val.getDiscountAmount();
+                }
             }
         }
 
-        BigDecimal finalPayableAmount = subtotal.subtract(discountAmount).add(deliveryCharge);
-        if (finalPayableAmount.compareTo(BigDecimal.ZERO) < 0) {
-            finalPayableAmount = BigDecimal.ZERO;
+        BigDecimal discountAmount = quantityDiscountAmount
+                .add(welcomeDiscountAmount)
+                .add(dailyOfferDiscountAmount)
+                .add(couponDiscountAmount);
+        if (discountAmount.compareTo(subtotal) > 0) {
+            discountAmount = subtotal;
+        }
+
+        BigDecimal basePayable = subtotal.subtract(discountAmount).add(deliveryCharge);
+        if (basePayable.compareTo(BigDecimal.ZERO) < 0) {
+            basePayable = BigDecimal.ZERO;
         }
 
         String paymentMethod = request.paymentMethod().toUpperCase().trim();
+        BigDecimal codFee = paymentPricingService.calculateCodFee(basePayable, paymentMethod);
+        BigDecimal finalPayableAmount = basePayable.add(codFee);
         String initialStatus = "COD".equalsIgnoreCase(paymentMethod) ? "CONFIRMED" : "PENDING_PAYMENT";
-        String initialPaymentStatus = "COD".equalsIgnoreCase(paymentMethod) ? "PENDING" : "PENDING";
+        String initialPaymentStatus = "PENDING";
 
         // 7. Create Order Entity
         Order order = new Order(
@@ -212,6 +249,9 @@ public class OrderService {
                 true,
                 request.deliverySlot()
         );
+        order.setCodFee(codFee);
+        order.setQuantityDiscountAmount(quantityDiscountAmount);
+        order.setWelcomeDiscountAmount(welcomeDiscountAmount);
 
         // 7b. Generate Secure 6-Digit Delivery Verification OTP
         String deliveryOtp = String.format("%06d", new java.security.SecureRandom().nextInt(1000000));
@@ -284,8 +324,11 @@ public class OrderService {
 
         Order saved = orderRepository.save(order);
 
-        if (discountAmount.compareTo(BigDecimal.ZERO) > 0) {
-            couponService.recordCouponUsage(request.couponCode(), orderCustomer, saved, discountAmount);
+        if (welcomeDiscountAmount.compareTo(BigDecimal.ZERO) > 0) {
+            welcomeOfferService.recordRedemption(orderCustomer, saved, welcomeDiscountAmount, request.couponCode());
+        }
+        if (couponDiscountAmount.compareTo(BigDecimal.ZERO) > 0) {
+            couponService.recordCouponUsage(request.couponCode(), orderCustomer, saved, couponDiscountAmount);
         }
 
         // Trigger Automated Order Notification (Email & WhatsApp) with OTP

@@ -11,7 +11,7 @@ CREATE DATABASE IF NOT EXISTS `nova_petzlife`
 
 -- 2. Create Dedicated Application User 'novapetz'
 -- IMPORTANT: Replace 'replace_with_your_application_database_password' with your strong application password:
-CREATE USER IF NOT EXISTS 'novapetz'@'localhost' IDENTIFIED BY 'replace_with_your_application_database_password';
+CREATE USER IF NOT EXISTS 'novapetz'@'localhost' IDENTIFIED BY 'Mysql@321';
 
 -- 3. Grant Application Privileges on 'nova_petzlife' Database
 -- Grants DDL and DML operations needed for Flyway migrations and Spring Boot application runtime

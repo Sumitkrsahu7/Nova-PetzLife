@@ -34,40 +34,53 @@
 
 .site-header {
   background: #FFFFFF;
-  border-bottom: 1px solid #DDE7DF;
+  border-bottom: 1px solid #EAE6DE;
   position: sticky;
   top: 0;
   z-index: 1000;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 2px 12px rgba(26, 36, 25, 0.04);
   width: 100%;
+  overflow-x: clip;
 }
 
 .header-container {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.85rem 1.25rem;
+  padding: 0.78rem 1.5rem;
   gap: 1.25rem;
+  max-width: 1360px;
+  margin: 0 auto;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .brand-link {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.7rem;
   text-decoration: none;
   flex-shrink: 0;
+  border-radius: 10px;
+
+  &:focus-visible {
+    outline: 2px solid #155C3B;
+    outline-offset: 4px;
+  }
 
   .brand-badge {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     background-color: #000000;
-    border-radius: 10px;
+    border-radius: 12px;
+    border: 1.5px solid rgba(21, 92, 59, 0.16);
+    box-shadow: 0 2px 8px rgba(21, 92, 59, 0.12);
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
     flex-shrink: 0;
+    transition: transform 0.2s ease;
 
     .brand-logo-img {
       width: 100%;
@@ -78,23 +91,28 @@
     }
   }
 
+  &:hover .brand-badge {
+    transform: scale(1.04);
+  }
+
   .brand-details {
     display: flex;
     flex-direction: column;
   }
 
   .brand-name {
-    font-size: 1.3rem;
+    font-size: 1.28rem;
     font-weight: 800;
     color: #155C3B;
-    letter-spacing: -0.5px;
-    line-height: 1.1;
+    letter-spacing: -0.03em;
+    line-height: 1.08;
   }
 
   .brand-sub {
     font-size: 0.72rem;
-    color: #64748B;
-    font-weight: 500;
+    color: #647062;
+    font-weight: 600;
+    letter-spacing: 0.01em;
   }
 }
 
@@ -107,17 +125,17 @@
     position: relative;
     display: flex;
     align-items: center;
-    background: #F8FAFC;
-    border: 1.5px solid #DDE7DF;
+    background: #F6F4EF;
+    border: 1.5px solid #E3DFD5;
     border-radius: 9999px;
-    padding: 0.25rem 0.35rem 0.25rem 0.85rem;
+    padding: 0.22rem 0.28rem 0.22rem 0.95rem;
     transition: all 0.2s ease;
     width: 100%;
 
     &:focus-within {
       border-color: #248B58;
       background: #FFFFFF;
-      box-shadow: 0 0 0 3px rgba(36, 139, 88, 0.15);
+      box-shadow: 0 0 0 3px rgba(36, 139, 88, 0.14);
     }
   }
 
@@ -250,31 +268,43 @@
   }
 
   .search-submit-btn {
-    background-color: #248B58;
+    background: linear-gradient(135deg, #248B58 0%, #155C3B 100%);
     color: #FFFFFF;
     border: none;
     border-radius: 9999px;
-    padding: 0.45rem 0.95rem;
+    padding: 0.45rem 1rem;
     font-size: 0.825rem;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
     flex-shrink: 0;
-    transition: background 0.2s;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 0.35rem;
     white-space: nowrap;
 
     &:hover {
-      background-color: #155C3B;
+      box-shadow: 0 4px 10px rgba(21, 92, 59, 0.25);
     }
 
-    .search-btn-icon {
-      display: none;
+    &:focus-visible {
+      outline: 2px solid #155C3B;
+      outline-offset: 2px;
+    }
+
+    .search-btn-svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
     }
 
     .search-btn-text {
       display: inline;
+
+      @media (max-width: 480px) {
+        display: none;
+      }
     }
   }
 }
@@ -282,42 +312,53 @@
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+.action-svg {
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
 }
 
 .account-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  background: transparent;
-  border: 1px solid #DDE7DF;
-  padding: 0.4rem 0.75rem;
+  gap: 0.4rem;
+  background: #FFFFFF;
+  border: 1.5px solid #E3DFD5;
+  padding: 0.44rem 0.85rem;
   border-radius: 9999px;
   font-size: 0.825rem;
   font-weight: 600;
   font-family: inherit;
-  color: #26352D;
+  color: #1A2419;
   text-decoration: none;
   cursor: pointer;
-  outline: none;
-  transition: all 0.2s;
+  transition: all 0.18s ease;
   white-space: nowrap;
 
   &:hover {
-    background: #E7F5E9;
+    background: #EFF5F0;
     border-color: #248B58;
     color: #155C3B;
   }
 
+  &:focus-visible {
+    outline: 2px solid #155C3B;
+    outline-offset: 2px;
+  }
+
   &.login-btn-single {
-    background: #E7F5E9;
-    border-color: #248B58;
+    background: #EFF5F0;
+    border-color: rgba(36, 139, 88, 0.4);
     color: #155C3B;
     font-weight: 700;
 
     &:hover {
-      background: #248B58;
+      background: #155C3B;
+      border-color: #155C3B;
       color: #FFFFFF;
     }
   }
@@ -330,31 +371,38 @@
 }
 
 .cart-button {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  background: #248B58;
+  background: linear-gradient(135deg, #248B58 0%, #155C3B 100%);
   border: none;
-  padding: 0.4rem 0.95rem;
+  padding: 0.46rem 0.95rem;
   border-radius: 9999px;
   color: #FFFFFF;
   font-size: 0.825rem;
   font-weight: 700;
+  text-decoration: none;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
   flex-shrink: 0;
 
   &:hover {
-    background: #155C3B;
-    box-shadow: 0 4px 8px rgba(36, 139, 88, 0.25);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(21, 92, 59, 0.25);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #155C3B;
+    outline-offset: 2px;
   }
 
   .cart-badge {
     background: #FFFFFF;
     color: #155C3B;
     border-radius: 50%;
-    width: 19px;
+    min-width: 19px;
     height: 19px;
+    padding: 0 4px;
     display: inline-flex;
     align-items: center;
     justify-content: center;

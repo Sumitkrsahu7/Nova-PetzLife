@@ -89,6 +89,16 @@
           <span>₹{{ cart.subtotal | number:'1.2-2' }}</span>
         </div>
 
+        <div class="summary-row" *ngIf="quantityDiscount > 0" style="color: #15803D; font-weight: 600;">
+          <span>Bundle Discount ({{ appliedQuantityRules.join(', ') }})</span>
+          <span>-₹{{ quantityDiscount | number:'1.2-2' }}</span>
+        </div>
+
+        <div class="summary-row" *ngIf="welcomeDiscount > 0" style="color: #15803D; font-weight: 600;">
+          <span>First-Time Welcome Offer</span>
+          <span>-₹{{ welcomeDiscount | number:'1.2-2' }}</span>
+        </div>
+
         <div class="summary-row">
           <span>
             Our Local Delivery

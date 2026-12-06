@@ -188,146 +188,188 @@
 }
 
 .pet-card {
-  background: #fff;
-  border: 2px solid #eaecf0;
-  border-radius: 14px;
-  padding: 1.25rem;
+  background: #FFFFFF;
+  border: 1.5px solid #DDE7DF;
+  border-radius: 18px;
+  padding: 1.4rem;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  box-shadow: 0 4px 14px rgba(21, 92, 59, 0.05);
 
   &:hover {
-    border-color: #c8ebd1;
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(0,0,0,0.05);
+    border-color: #248B58;
+    transform: translateY(-3px);
+    box-shadow: 0 12px 26px rgba(21, 92, 59, 0.11);
   }
 
   &.active {
-    border-color: #248B58;
-    background: #fffdf5;
-    box-shadow: 0 6px 20px rgba(36, 139, 88, 0.12);
+    border: 2px solid #248B58;
+    background: linear-gradient(180deg, #F6FBF7 0%, #FFFFFF 45%);
+    box-shadow: 0 10px 26px rgba(36, 139, 88, 0.14);
   }
 
   .pet-card-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 0.75rem;
+    margin-bottom: 1rem;
 
     .species-badge {
-      background: #e7f5e9;
-      color: #155c3b;
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 0.25rem 0.6rem;
+      background: #E7F5E9;
+      color: #155C3B;
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 0.32rem 0.8rem;
       border-radius: 9999px;
+      letter-spacing: 0.02em;
     }
 
     .pet-card-actions {
       display: flex;
-      gap: 0.35rem;
+      gap: 0.45rem;
+
       .btn-icon {
-        background: #f2f4f7;
-        border: none;
-        border-radius: 6px;
-        padding: 0.25rem 0.5rem;
-        font-size: 0.8rem;
+        background: #F1F5F9;
+        border: 1px solid #E2E8F0;
+        border-radius: 10px;
+        width: 36px;
+        height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.95rem;
         cursor: pointer;
-        &:hover { background: #e4e7ec; }
-        &.delete:hover { background: #fee4e2; }
+        transition: background 0.15s ease;
+
+        &:hover {
+          background: #E2E8F0;
+        }
+
+        &.delete:hover {
+          background: #FEE4E2;
+          border-color: #FECACA;
+        }
       }
     }
   }
 
   .pet-avatar-area {
     text-align: center;
-    margin-bottom: 0.75rem;
+    margin-bottom: 1rem;
+
     .avatar-circle {
-      width: 56px;
-      height: 56px;
+      width: 76px;
+      height: 76px;
       border-radius: 50%;
-      background: #c8ebd1;
+      background: linear-gradient(135deg, #D8F1DF 0%, #BBE4C8 100%);
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 6px 16px rgba(21, 92, 59, 0.16);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 1.75rem;
-      margin: 0 auto 0.5rem;
+      font-size: 2.35rem;
+      margin: 0 auto 0.75rem;
     }
-    .pet-name { font-size: 1.15rem; font-weight: 800; color: #26352D; margin: 0; }
-    .pet-breed { font-size: 0.8rem; color: #667085; }
+
+    .pet-name {
+      font-size: 1.55rem;
+      font-weight: 800;
+      color: #155C3B;
+      margin: 0 0 0.25rem;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+
+    .pet-breed {
+      display: block;
+      font-size: 0.98rem;
+      font-weight: 600;
+      color: #475569;
+    }
   }
 
   .pet-meta-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: 0.5rem;
     justify-content: center;
-    margin-bottom: 0.6rem;
+    margin-bottom: 0.95rem;
 
     .meta-chip {
-      background: #f2f4f7;
-      color: #344054;
-      font-size: 0.72rem;
-      padding: 0.2rem 0.5rem;
-      border-radius: 6px;
-      font-weight: 600;
-      &.life-stage { background: #ffe8a3; color: #7a5e10; }
+      background: #F1F5F9;
+      color: #1E293B;
+      font-size: 0.84rem;
+      padding: 0.34rem 0.8rem;
+      border-radius: 999px;
+      font-weight: 700;
+
+      &.life-stage {
+        background: #FEF3C7;
+        color: #92400E;
+      }
     }
   }
 
   .pet-sensitivity {
-    font-size: 0.75rem;
-    color: #b42318;
-    background: #fef3f2;
-    padding: 0.4rem 0.6rem;
-    border-radius: 6px;
-    margin-bottom: 0.75rem;
-    span { font-weight: 700; }
+    font-size: 0.86rem;
+    color: #B42318;
+    background: #FEF3F2;
+    border: 1px solid #FECDCA;
+    padding: 0.55rem 0.85rem;
+    border-radius: 10px;
+    margin-bottom: 0.95rem;
+    text-align: center;
+
+    span {
+      font-weight: 800;
+    }
   }
 
   .pet-admin-feedback {
     background: #F0FDF4;
     border: 1px solid #BBF7D0;
-    border-radius: 8px;
-    padding: 0.6rem 0.75rem;
-    margin-bottom: 0.75rem;
+    border-radius: 10px;
+    padding: 0.75rem 0.9rem;
+    margin-bottom: 0.95rem;
     text-align: left;
 
     .feedback-badge {
-      font-size: 0.75rem;
-      font-weight: 700;
+      font-size: 0.82rem;
+      font-weight: 800;
       color: #166534;
-      margin-bottom: 0.25rem;
+      margin-bottom: 0.3rem;
     }
 
     .feedback-text {
-      font-size: 0.8rem;
+      font-size: 0.88rem;
       color: #14532D;
-      line-height: 1.35;
-      margin: 0 0 0.3rem;
+      line-height: 1.4;
+      margin: 0 0 0.35rem;
       word-break: break-word;
     }
 
     .feedback-date {
       display: block;
-      font-size: 0.7rem;
+      font-size: 0.74rem;
       color: #15803D;
-      font-weight: 500;
+      font-weight: 600;
     }
   }
 
   .btn-view-recs {
     width: 100%;
-    background: #e7f5e9;
-    color: #155c3b;
+    min-height: 46px;
+    background: #E7F5E9;
+    color: #155C3B;
     border: none;
-    padding: 0.5rem;
-    border-radius: 8px;
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
     font-weight: 700;
-    font-size: 0.8rem;
+    font-size: 0.95rem;
     cursor: pointer;
     &.selected {
       background: #248B58;
-      color: #fff;
+      color: #FFFFFF;
     }
   }
 }

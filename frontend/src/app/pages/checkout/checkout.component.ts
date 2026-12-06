@@ -10,6 +10,7 @@ import { OrderService, CheckoutPayload } from '../../core/services/order.service
 import { ReturnService } from '../../core/services/return.service';
 import { PaymentService } from '../../core/services/payment.service';
 import { PromotionService, Coupon } from '../../core/services/promotion.service';
+import { StorefrontGrowthService } from '../../core/services/storefront-growth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { environment } from '../../../environments/environment';
 
@@ -57,6 +58,16 @@ export class CheckoutComponent implements OnInit {
   couponSuccessMessage = '';
   isApplyingCoupon = false;
 
+  // Dynamic Quantity Discount, Welcome Offer & COD/UPI Pricing
+  quantityDiscount = 0;
+  appliedQuantityRules: string[] = [];
+  welcomeDiscount = 0;
+  codFee = 0;
+  codChargeEnabled = false;
+  codLabel = 'Cash on Delivery Handling Fee';
+  upiPayablePreview = 0;
+  codPayablePreview = 0;
+
   isCheckingDelivery = false;
   isSubmitting = false;
   isVerifyingPayment = false;
@@ -102,6 +113,7 @@ export class CheckoutComponent implements OnInit {
     private returnService: ReturnService,
     private paymentService: PaymentService,
     private promotionService: PromotionService,
+    private growthService: StorefrontGrowthService,
     private router: Router
   ) {}
 
@@ -110,6 +122,7 @@ export class CheckoutComponent implements OnInit {
       this.cart = cart;
       if (cart && cart.items.length > 0) {
         this.runDeliveryCheck();
+        this.refreshServerPricingPreview();
         if (this.appliedCouponCode) {
           this.applyCoupon(this.appliedCouponCode);
         }
@@ -260,6 +273,7 @@ export class CheckoutComponent implements OnInit {
           this.couponSuccessMessage = `Coupon "${res.data.code}" applied! You save ₹${this.discountAmount.toFixed(2)}`;
           this.couponValidationMessage = '';
           this.couponCodeInput = res.data.code;
+          this.growthService.dismissDailyOfferByCode(res.data.code);
         } else {
           this.couponValidationMessage = res?.data?.message || 'Invalid or expired coupon';
           this.appliedCouponCode = null;
@@ -315,7 +329,32 @@ export class CheckoutComponent implements OnInit {
 
   get totalPayable(): number {
     if (!this.cart) return 0;
-    return Math.max(0, this.cart.subtotal + this.deliveryFee - this.discountAmount);
+    const base = Math.max(0, this.cart.subtotal - this.quantityDiscount - this.welcomeDiscount - this.discountAmount + this.deliveryFee);
+    const activeCodFee = (this.paymentMethod === 'COD' && this.codChargeEnabled) ? this.codFee : 0;
+    return base + activeCodFee;
+  }
+
+  refreshServerPricingPreview(): void {
+    this.growthService.getCartPricingPreview(
+      this.cartService.getSessionToken(),
+      this.appliedCouponCode || undefined,
+      this.paymentMethod === 'COD' ? 'COD' : 'UPI'
+    ).subscribe({
+      next: res => {
+        const d = res?.data;
+        if (d) {
+          this.quantityDiscount = Number(d.quantityDiscount || 0);
+          this.appliedQuantityRules = Array.isArray(d.appliedQuantityRules) ? d.appliedQuantityRules : [];
+          this.welcomeDiscount = Number(d.welcomeDiscount || 0);
+          this.codFee = Number(d.codFee || 0);
+          this.codChargeEnabled = Boolean(d.codChargeEnabled);
+          this.codLabel = d.codLabel || 'Cash on Delivery Handling Fee';
+          this.upiPayablePreview = Number(d.upiPayable || 0) + this.deliveryFee;
+          this.codPayablePreview = Number(d.codPayable || 0) + this.deliveryFee;
+        }
+      },
+      error: () => {}
+    });
   }
 
   placeOrder(): void {

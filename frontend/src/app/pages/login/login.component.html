@@ -1,5 +1,9 @@
 <div class="auth-page">
   <div class="auth-card">
+    <app-running-dog-loader
+      *ngIf="isLoading || isGoogleLoading"
+      [message]="isGoogleLoading ? 'Connecting with Google...' : (mode === 'login' ? 'Signing you in...' : 'Creating your account...')"
+    ></app-running-dog-loader>
     <div class="auth-header">
       <h2>{{ mode === 'login' ? 'Welcome Back' : 'Create Your Account' }}</h2>
       <p>{{ mode === 'login' ? 'Log in to access your NOVA PETZLIFE account and orders' : 'Join NOVA PETZLIFE for fast local delivery & order tracking' }}</p>
@@ -114,6 +118,7 @@
 
       <div class="auth-footer">
         <p>Don't have an account yet? <button type="button" class="link-btn" (click)="setMode('register')">Register here</button></p>
+        <a routerLink="/shop" class="guest-continue-link">Continue without logging in →</a>
       </div>
     </form>
 
@@ -271,6 +276,7 @@
 
       <div class="auth-footer">
         <p>Already have an account? <button type="button" class="link-btn" (click)="setMode('login')">Log in here</button></p>
+        <a routerLink="/shop" class="guest-continue-link">Continue without logging in →</a>
       </div>
     </form>
   </div>
