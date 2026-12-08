@@ -71,16 +71,16 @@
           <div class="stars">
             <span *ngFor="let s of [1,2,3,4,5]" class="star" [class.filled]="s <= summary.averageRating">★</span>
           </div>
-          <span class="rating-value">{{ summary.averageRating.toFixed(1) }}</span>
+          <span class="rating-value">{{ (summary?.averageRating || 0).toFixed(1) }}</span>
           <span class="review-count">({{ summary.totalReviews }} Customer Reviews)</span>
         </div>
 
         <!-- Pricing -->
         <div class="price-box">
           <span class="currency">₹</span>
-          <span class="price">{{ (product.discountedPrice || product.basePrice).toFixed(2) }}</span>
+          <span class="price">{{ (product.discountedPrice || product.basePrice || 0).toFixed(2) }}</span>
           <span *ngIf="product.discountedPrice && product.discountedPrice < product.basePrice" class="original-price">
-            ₹{{ product.basePrice.toFixed(2) }}
+            ₹{{ (product.basePrice || 0).toFixed(2) }}
           </span>
           <span class="tax-note">Inclusive of all taxes (CGST + SGST)</span>
         </div>
@@ -102,7 +102,7 @@
               [class.active]="selectedVariantId === v.id"
               (click)="selectedVariantId = v.id"
             >
-              {{ v.variantName }} — ₹{{ (v.discountedPrice || v.price).toFixed(2) }}
+              {{ v.variantName }} — ₹{{ (v.discountedPrice || v.price || 0).toFixed(2) }}
             </button>
           </div>
         </div>
@@ -136,10 +136,10 @@
             </div>
           </div>
           <div class="policy-card">
-            <span class="icon">{{ product.returnPolicy.returnAllowed ? '🔄' : '🚫' }}</span>
+            <span class="icon">{{ product.returnPolicy?.returnAllowed !== false ? '🔄' : '🚫' }}</span>
             <div>
-              <strong>{{ product.returnPolicy.returnAllowed ? '7-Day Return Policy' : 'Non-Returnable Item' }}</strong>
-              <p>{{ product.returnPolicy.returnAllowed ? 'Eligible for return within ' + product.returnPolicy.returnWindowDays + ' days in original packaging.' : 'Perishable pet food or hygiene items with opened seal are non-returnable.' }}</p>
+              <strong>{{ product.returnPolicy?.returnAllowed !== false ? ((product.returnPolicy?.returnWindowDays || 7) + '-Day Return Policy') : 'Non-Returnable Item' }}</strong>
+              <p>{{ product.returnPolicy?.returnAllowed !== false ? 'Eligible for return within ' + (product.returnPolicy?.returnWindowDays || 7) + ' days in original packaging.' : 'Perishable pet food or hygiene items with opened seal are non-returnable.' }}</p>
             </div>
           </div>
         </div>
@@ -162,7 +162,7 @@
       <div class="reviews-layout">
         <!-- Summary Box -->
         <div class="summary-box" *ngIf="summary">
-          <div class="avg-score">{{ summary.averageRating.toFixed(1) }}</div>
+          <div class="avg-score">{{ (summary?.averageRating || 0).toFixed(1) }}</div>
           <div class="stars big">
             <span *ngFor="let s of [1,2,3,4,5]" class="star" [class.filled]="s <= summary.averageRating">★</span>
           </div>
