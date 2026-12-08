@@ -35,6 +35,13 @@ public class CategoryController {
         return ResponseEntity.ok(ApiResponse.ok(categories));
     }
 
+    @GetMapping("/categories/with-products")
+    @Operation(summary = "Get active categories that currently contain active products")
+    public ResponseEntity<ApiResponse<List<CategoryDto>>> getActiveCategoriesWithProducts() {
+        List<CategoryDto> categories = categoryService.getActiveCategoriesWithProducts();
+        return ResponseEntity.ok(ApiResponse.ok(categories));
+    }
+
     @GetMapping("/categories/{slug}")
     @Operation(summary = "Get category details by slug")
     public ResponseEntity<ApiResponse<CategoryDto>> getCategoryBySlug(@PathVariable String slug) {

@@ -108,16 +108,22 @@ public class OrderService {
         }
         Customer orderCustomer = customer;
 
-        // 2. Resolve Active Cart
+        // 2. Resolve Active Non-Empty Cart (ignore stale/inactive/empty cartId and auto-fallback to session/customer cart)
         Cart cart = null;
         if (request.cartId() != null) {
-            cart = cartRepository.findById(request.cartId()).orElse(null);
-        }
-        if (cart == null && request.sessionToken() != null && !request.sessionToken().isBlank()) {
-            cart = cartRepository.findBySessionTokenAndIsActiveTrue(request.sessionToken().trim()).orElse(null);
+            cart = cartRepository.findById(request.cartId())
+                    .filter(c -> Boolean.TRUE.equals(c.getIsActive()) && c.getItems() != null && !c.getItems().isEmpty())
+                    .orElse(null);
         }
         if (cart == null && orderCustomer.getId() != null) {
-            cart = cartRepository.findByCustomerIdAndIsActiveTrue(orderCustomer.getId()).orElse(null);
+            cart = cartRepository.findByCustomerIdAndIsActiveTrue(orderCustomer.getId())
+                    .filter(c -> c.getItems() != null && !c.getItems().isEmpty())
+                    .orElse(null);
+        }
+        if (cart == null && request.sessionToken() != null && !request.sessionToken().isBlank()) {
+            cart = cartRepository.findBySessionTokenAndIsActiveTrue(request.sessionToken().trim())
+                    .filter(c -> c.getItems() != null && !c.getItems().isEmpty())
+                    .orElse(null);
         }
 
         if (cart == null || cart.getItems() == null || cart.getItems().isEmpty()) {

@@ -35,6 +35,13 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
+    public List<CategoryDto> getActiveCategoriesWithProducts() {
+        return categoryRepository.findActiveCategoriesWithProducts().stream()
+                .map(CategoryDto::fromEntity)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public CategoryDto getBySlug(String slug) {
         Category category = categoryRepository.findBySlug(slug)
                 .orElseThrow(() -> new IllegalArgumentException("Category not found with slug: " + slug));

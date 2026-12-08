@@ -86,7 +86,7 @@ export class ShopComponent implements OnInit, OnDestroy {
   bestsellerFilter: 'All' | 'Dog' | 'Cat' | 'Grooming' = 'All';
   isLoadingBestsellers: boolean = false;
 
-  // 6 Curated Core Department Cards
+  // Dynamic Department Cards (populated from categories that have active products)
   departmentCards: DepartmentItem[] = [
     {
       id: 'dog-food',
@@ -100,17 +100,6 @@ export class ShopComponent implements OnInit, OnDestroy {
       categorySlug: 'dog-food'
     },
     {
-      id: 'dog-care',
-      name: 'Dog Care',
-      icon: '🐕',
-      subtitle: 'Grooming, Flea & Tick, Collars & Supplements',
-      tags: ['Anti-Tick', 'Herbal Shampoo', 'Collars & Toys'],
-      imageUrl: 'assets/images/shop/cat-dog-care.jpg',
-      bgTint: '#E6F2EC',
-      petType: 'Dog',
-      categorySlug: 'dog-care'
-    },
-    {
       id: 'cat-food',
       name: 'Cat Food',
       icon: '🐟',
@@ -120,28 +109,6 @@ export class ShopComponent implements OnInit, OnDestroy {
       bgTint: '#F9F3DB',
       petType: 'Cat',
       categorySlug: 'cat-food'
-    },
-    {
-      id: 'cat-care',
-      name: 'Cat Care',
-      icon: '🐈',
-      subtitle: 'Clumping Litter, Deodorizers, Scratchers & Brushes',
-      tags: ['Wood Litter', 'Deodorizer', 'Grooming Brushes'],
-      imageUrl: 'assets/images/shop/cat-cat-care.jpg',
-      bgTint: '#F5E9E8',
-      petType: 'Cat',
-      categorySlug: 'cat-care'
-    },
-    {
-      id: 'grooming',
-      name: 'Grooming & Hygiene',
-      icon: '✨',
-      subtitle: 'Shampoos, Conditioners, Brushes & Oral Care',
-      tags: ['Herbal Shampoos', 'Shedding Brushes', 'Paw & Dental Care'],
-      imageUrl: 'assets/images/shop/cat-grooming.jpg',
-      bgTint: '#E7F0F8',
-      petType: 'All Pets',
-      categorySlug: 'grooming'
     },
     {
       id: 'all',
@@ -271,39 +238,67 @@ export class ShopComponent implements OnInit, OnDestroy {
    * Load categories & brands from backend API for search and filters.
    */
   loadCatalogFilters(): void {
-    // Dynamic Categories from Admin/Backend for filter controls & dynamic department cards
-    this.http.get<any>(`${environment.apiUrl}/categories/flat`).subscribe({
+    // Load only categories that actually have active products in the database
+    this.http.get<any>(`${environment.apiUrl}/categories/with-products`).subscribe({
       next: res => {
-        if (res?.success && Array.isArray(res.data)) {
+        if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
           const names = res.data.map((c: any) => c.name);
-          this.allCategories = Array.from(new Set(['All', 'Dog Food', 'Cat Food', 'Grooming', 'Hygiene', ...names]));
+          this.allCategories = Array.from(new Set(['All', ...names]));
 
-          // Append any new top-level/custom categories from backend not already in core departments
-          const coreSlugs = new Set(['dogs', 'dog-food', 'dry-dog-food', 'wet-dog-food', 'puppy-food', 'dog-treats', 'dog-grooming', 'dog-toys', 'dog-care', 'cats', 'cat-food', 'dry-cat-food', 'wet-cat-food', 'cat-litter', 'cat-toys', 'cat-care', 'grooming', 'all']);
-          const existingIds = new Set(this.departmentCards.map(d => d.id));
-          const customDepts: DepartmentItem[] = res.data
-            .filter((c: any) => c.slug && !coreSlugs.has(c.slug.toLowerCase()) && !existingIds.has(c.slug.toLowerCase()))
-            .map((c: any) => ({
-              id: c.slug.toLowerCase(),
-              name: c.name,
-              icon: '🐾',
-              subtitle: c.description || `Explore ${c.name} in stock at Nova Petzlife`,
-              tags: [c.name],
-              imageUrl: this.sanitizeImageUrl(c.imageUrl),
-              bgTint: '#EEF2EC',
-              categorySlug: c.slug,
-              isCustom: true
-            }));
+          const imageMap: Record<string, string> = {
+            'dog-food': 'assets/images/shop/cat-dog-food.jpg',
+            'dry-dog-food': 'assets/images/shop/cat-dog-food.jpg',
+            'wet-dog-food': 'assets/images/shop/cat-dog-food.jpg',
+            'puppy-food': 'assets/images/shop/cat-dog-food.jpg',
+            'dog-care': 'assets/images/shop/cat-dog-care.jpg',
+            'dog-grooming': 'assets/images/shop/cat-grooming.jpg',
+            'dog-toys': 'assets/images/shop/cat-dog-care.jpg',
+            'cat-food': 'assets/images/shop/cat-cat-food.jpg',
+            'dry-cat-food': 'assets/images/shop/cat-cat-food.jpg',
+            'wet-cat-food': 'assets/images/shop/cat-cat-food.jpg',
+            'cat-care': 'assets/images/shop/cat-cat-care.jpg',
+            'cat-litter': 'assets/images/shop/cat-cat-care.jpg',
+            'cat-toys': 'assets/images/shop/cat-cat-care.jpg',
+            'grooming': 'assets/images/shop/cat-grooming.jpg'
+          };
 
-          if (customDepts.length > 0) {
-            const allCard = this.departmentCards.find(d => d.id === 'all');
-            const coreCards = this.departmentCards.filter(d => d.id !== 'all');
-            this.departmentCards = allCard ? [...coreCards, ...customDepts, allCard] : [...coreCards, ...customDepts];
-          }
+          const dynamicCards: DepartmentItem[] = res.data
+            .filter((c: any) => c.slug && c.slug.toLowerCase() !== 'dogs' && c.slug.toLowerCase() !== 'cats')
+            .map((c: any) => {
+              const slug = c.slug.toLowerCase();
+              const isCat = slug.includes('cat');
+              const isDog = slug.includes('dog') || slug.includes('puppy');
+              return {
+                id: slug,
+                name: c.name,
+                icon: isCat ? '🐟' : (isDog ? '🥩' : '🐾'),
+                subtitle: c.description || `Explore ${c.name} in stock at Nova Petzlife`,
+                tags: [c.name],
+                imageUrl: imageMap[slug] || this.sanitizeImageUrl(c.imageUrl),
+                bgTint: isCat ? '#F9F3DB' : '#E9EFE6',
+                petType: isCat ? 'Cat' : (isDog ? 'Dog' : 'All Pets'),
+                categorySlug: c.slug,
+                isCustom: true
+              };
+            });
+
+          const allCard: DepartmentItem = {
+            id: 'all',
+            name: 'Browse All Products',
+            icon: '📦',
+            subtitle: 'Complete verified catalog across all categories & brands',
+            tags: ['Full Catalog', 'All Categories', 'Every Pet Item'],
+            imageUrl: 'assets/images/shop/cat-all.jpg',
+            bgTint: '#F1ECE4',
+            petType: 'All Pets',
+            categorySlug: 'all'
+          };
+
+          this.departmentCards = [...dynamicCards, allCard];
         }
       },
       error: () => {
-        // Fallback categories already initialized
+        // Keep initial core cards if API unavailable
       }
     });
 
@@ -928,253 +923,6 @@ export class ShopComponent implements OnInit, OnDestroy {
   }
 
   private getFallbackCatalog(): ProductCardData[] {
-    return [
-      {
-        id: 101,
-        name: 'Royal Canin Maxi Adult Dry Dog Food (4 kg)',
-        brand: 'Royal Canin',
-        category: 'Dog Food',
-        petType: 'Dog',
-        price: 2950,
-        discountedPrice: 2750,
-        imageUrl: 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 14,
-        rating: 4.9,
-        reviewCount: 38,
-        isFeatured: true,
-        returnAllowed: true
-      },
-      {
-        id: 102,
-        name: 'Whiskas Ocean Fish Adult Wet Cat Food (Pack of 12)',
-        brand: 'Whiskas',
-        category: 'Cat Food',
-        petType: 'Cat',
-        price: 600,
-        discountedPrice: 540,
-        imageUrl: 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 25,
-        rating: 4.8,
-        reviewCount: 52,
-        isFeatured: true,
-        returnAllowed: true
-      },
-      {
-        id: 103,
-        name: 'Arden Grange Adult Dog Fresh Chicken & Rice (2 kg)',
-        brand: 'Arden Grange',
-        category: 'Dog Food',
-        petType: 'Dog',
-        price: 1850,
-        discountedPrice: 1720,
-        imageUrl: 'https://images.unsplash.com/photo-1568640347023-a616a30bc3bd?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 8,
-        rating: 4.7,
-        reviewCount: 19,
-        isFeatured: true,
-        returnAllowed: true
-      },
-      {
-        id: 104,
-        name: 'Himalaya Erina-EP Anti-Tick Pet Shampoo (200 ml)',
-        brand: 'Himalaya',
-        category: 'Grooming',
-        petType: 'All Pets',
-        price: 260,
-        discountedPrice: 235,
-        imageUrl: 'https://images.unsplash.com/photo-1535294435445-d7249524ef2e?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 30,
-        rating: 4.6,
-        reviewCount: 41,
-        returnAllowed: true
-      },
-      {
-        id: 105,
-        name: 'Royal Canin Kitten Gravy Wet Cat Food (85 g Pouch)',
-        brand: 'Royal Canin',
-        category: 'Cat Food',
-        petType: 'Cat',
-        price: 110,
-        discountedPrice: 99,
-        imageUrl: 'https://images.unsplash.com/photo-1574158622682-e40e69881006?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 40,
-        rating: 4.9,
-        reviewCount: 65,
-        isFeatured: true,
-        returnAllowed: true
-      },
-      {
-        id: 106,
-        name: 'Pedigree Adult Complete Nutrition Chicken & Veg (3 kg)',
-        brand: 'Pedigree',
-        category: 'Dog Food',
-        petType: 'Dog',
-        price: 850,
-        discountedPrice: 780,
-        imageUrl: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 20,
-        rating: 4.7,
-        reviewCount: 44,
-        returnAllowed: true
-      },
-      {
-        id: 107,
-        name: 'Sheba Succulent Chicken Breast Cat Wet Pate (70 g)',
-        brand: 'Sheba',
-        category: 'Cat Food',
-        petType: 'Cat',
-        price: 95,
-        discountedPrice: 85,
-        imageUrl: 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 35,
-        rating: 4.8,
-        reviewCount: 29,
-        returnAllowed: true
-      },
-      {
-        id: 108,
-        name: 'Drools Focus Puppy Super Premium Dog Food (4 kg)',
-        brand: 'Drools',
-        category: 'Dog Food',
-        petType: 'Dog',
-        price: 1900,
-        discountedPrice: 1699,
-        imageUrl: 'https://images.unsplash.com/photo-1591769225440-811ad7d6eab2?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 12,
-        rating: 4.6,
-        reviewCount: 22,
-        returnAllowed: true
-      },
-      {
-        id: 109,
-        name: 'Farmina N&D Pumpkin Lamb & Blueberry Adult Dog (2.5 kg)',
-        brand: 'Farmina N&D',
-        category: 'Dog Food',
-        petType: 'Dog',
-        price: 2490,
-        discountedPrice: 2250,
-        imageUrl: 'https://images.unsplash.com/photo-1601758228041-f3b2795255f1?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 15,
-        rating: 4.9,
-        reviewCount: 31,
-        isFeatured: true,
-        returnAllowed: true
-      },
-      {
-        id: 110,
-        name: 'Farmina N&D Prime Cat Chicken & Pomegranate (1.5 kg)',
-        brand: 'Farmina N&D',
-        category: 'Cat Food',
-        petType: 'Cat',
-        price: 2150,
-        discountedPrice: 1950,
-        imageUrl: 'https://images.unsplash.com/photo-1535930891776-0c2dfb7fda1a?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 18,
-        rating: 4.9,
-        reviewCount: 28,
-        isFeatured: true,
-        returnAllowed: true
-      },
-      {
-        id: 111,
-        name: 'Petzlife Professional Stainless Steel De-Shedding Comb',
-        brand: 'Nova Petzlife',
-        category: 'Grooming',
-        petType: 'All Pets',
-        price: 450,
-        discountedPrice: 399,
-        imageUrl: 'https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 22,
-        rating: 4.7,
-        reviewCount: 16,
-        returnAllowed: true
-      },
-      {
-        id: 112,
-        name: 'Himalaya Fresh Coat Herbal Pet Grooming Spray (150 ml)',
-        brand: 'Himalaya',
-        category: 'Grooming',
-        petType: 'All Pets',
-        price: 320,
-        discountedPrice: 285,
-        imageUrl: 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 28,
-        rating: 4.5,
-        reviewCount: 25,
-        returnAllowed: true
-      },
-      {
-        id: 113,
-        name: 'Cat Best Clumping Natural Wood Cat Litter (10 L)',
-        brand: 'Nova Petzlife',
-        category: 'Hygiene',
-        petType: 'Cat',
-        price: 1150,
-        discountedPrice: 1050,
-        imageUrl: 'https://images.unsplash.com/photo-1563460716037-460b3dd145dc?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 16,
-        rating: 4.8,
-        reviewCount: 47,
-        returnAllowed: true
-      },
-      {
-        id: 114,
-        name: 'Simple Solution Extreme Stain & Odor Eliminator Spray (750 ml)',
-        brand: 'Nova Petzlife',
-        category: 'Hygiene',
-        petType: 'All Pets',
-        price: 890,
-        discountedPrice: 820,
-        imageUrl: 'https://images.unsplash.com/photo-1526336024174-e58f5cdd8e13?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 14,
-        rating: 4.7,
-        reviewCount: 33,
-        returnAllowed: true
-      },
-      {
-        id: 115,
-        name: 'Nova Petzlife Charcoal Puppy Training Pee Pads (50 Pack)',
-        brand: 'Nova Petzlife',
-        category: 'Hygiene',
-        petType: 'Dog',
-        price: 799,
-        discountedPrice: 699,
-        imageUrl: 'https://images.unsplash.com/photo-1576201836106-db1758fd1c97?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 20,
-        rating: 4.8,
-        reviewCount: 50,
-        returnAllowed: true
-      },
-      {
-        id: 116,
-        name: 'Kong Classic Durable Natural Rubber Chew Dog Toy',
-        brand: 'Nova Petzlife',
-        category: 'Accessories',
-        petType: 'Dog',
-        price: 1250,
-        discountedPrice: 1100,
-        imageUrl: 'https://images.unsplash.com/photo-1522869635100-9f4c5e86aa37?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 15,
-        rating: 4.9,
-        reviewCount: 62,
-        returnAllowed: true
-      }
-    ];
+    return [];
   }
 }
