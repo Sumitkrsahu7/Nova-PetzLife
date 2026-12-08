@@ -7,6 +7,7 @@ import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { CartService } from '../../core/services/cart.service';
 import { AuthService } from '../../core/services/auth.service';
+import { StorefrontGrowthService } from '../../core/services/storefront-growth.service';
 import { environment } from '../../../environments/environment';
 
 export interface ProductSuggestion {
@@ -40,6 +41,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
   isMobileMenuOpen: boolean = false;
   isHelpDropdownOpen: boolean = false;
   showLogoutConfirm: boolean = false;
+  hasActiveDailyOffer: boolean = false;
 
   private searchSubject = new Subject<string>();
   private searchSub?: Subscription;
@@ -47,12 +49,21 @@ export class HeaderComponent implements OnInit, OnDestroy {
   constructor(
     private cartService: CartService,
     public authService: AuthService,
+    private growthService: StorefrontGrowthService,
     private router: Router,
     private http: HttpClient,
     private elementRef: ElementRef
   ) {}
 
   ngOnInit(): void {
+    this.growthService.getActiveDailyOffer().subscribe({
+      next: res => {
+        this.hasActiveDailyOffer = !!res?.data;
+      },
+      error: () => {
+        this.hasActiveDailyOffer = false;
+      }
+    });
     this.cartService.cart$.subscribe(cart => {
       if (cart) {
         this.cartCount = cart.totalItems;
@@ -242,5 +253,10 @@ export class HeaderComponent implements OnInit, OnDestroy {
       this.searchSubmitted.emit(query);
       this.router.navigate(['/shop'], { queryParams: { query } });
     }
+  }
+
+  reopenDailyOffer(): void {
+    this.growthService.requestReopenDailyOffer();
+    this.closeMobileMenu();
   }
 }

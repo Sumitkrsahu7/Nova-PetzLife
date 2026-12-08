@@ -198,6 +198,9 @@
       <a routerLink="/brands" routerLinkActive="active" (click)="closeMobileMenu()" class="nav-item">
         🏷️ Brands
       </a>
+      <button *ngIf="hasActiveDailyOffer" type="button" (click)="reopenDailyOffer()" class="nav-item highlight" style="background:none;border:none;cursor:pointer;">
+        🎁 Offer of the Day
+      </button>
       <a routerLink="/check-delivery" routerLinkActive="active" (click)="closeMobileMenu()" class="nav-item highlight">
         📍 Check Delivery Area
       </a>

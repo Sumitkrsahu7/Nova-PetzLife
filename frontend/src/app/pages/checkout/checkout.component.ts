@@ -129,6 +129,7 @@ export class CheckoutComponent implements OnInit {
       }
     });
 
+    this.cartService.loadCart().subscribe();
     this.loadSavedAddresses();
     this.loadActiveCoupons();
 

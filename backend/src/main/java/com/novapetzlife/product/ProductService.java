@@ -126,7 +126,15 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public List<ProductSummaryDto> getFeaturedProducts() {
-        List<Product> products = productRepository.findByIsFeaturedTrueAndIsActiveTrue();
+        return mapToSummaryDtos(productRepository.findByIsFeaturedTrueAndIsActiveTrue());
+    }
+
+    public List<ProductSummaryDto> getBestsellerProducts(int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 50));
+        return mapToSummaryDtos(productRepository.findBestsellerProducts(PageRequest.of(0, safeLimit)));
+    }
+
+    private List<ProductSummaryDto> mapToSummaryDtos(List<Product> products) {
         return products.stream()
                 .map(p -> {
                     Integer stock = inventoryRepository.findTotalAvailableStockByProductId(p.getId());

@@ -36,8 +36,17 @@ public class CartService {
     @Transactional
     public Cart getOrCreateActiveCart(Customer customer, String sessionToken) {
         if (customer != null && customer.getId() != null) {
-            return cartRepository.findByCustomerIdAndIsActiveTrue(customer.getId())
+            Cart customerCart = cartRepository.findByCustomerIdAndIsActiveTrue(customer.getId())
                     .orElseGet(() -> cartRepository.save(new Cart(customer, sessionToken)));
+            if (sessionToken != null && !sessionToken.isBlank()) {
+                cartRepository.findBySessionTokenAndIsActiveTrue(sessionToken.trim())
+                        .filter(guestCart -> !guestCart.getId().equals(customerCart.getId())
+                                && guestCart.getCustomer() == null
+                                && guestCart.getItems() != null
+                                && !guestCart.getItems().isEmpty())
+                        .ifPresent(guestCart -> mergeGuestCartItems(guestCart, customerCart));
+            }
+            return customerCart;
         }
 
         if (sessionToken != null && !sessionToken.isBlank()) {
@@ -187,7 +196,14 @@ public class CartService {
 
         Cart guestCart = guestCartOpt.get();
         Cart customerCart = getOrCreateActiveCart(customer, null);
+        if (!guestCart.getId().equals(customerCart.getId())) {
+            mergeGuestCartItems(guestCart, customerCart);
+        }
 
+        return getCartDto(customerCart);
+    }
+
+    private void mergeGuestCartItems(Cart guestCart, Cart customerCart) {
         for (CartItem guestItem : new ArrayList<>(guestCart.getItems())) {
             Long varId = guestItem.getVariant() != null ? guestItem.getVariant().getId() : null;
             Optional<CartItem> custItemOpt = varId != null
@@ -213,7 +229,5 @@ public class CartService {
 
         guestCart.setIsActive(false);
         cartRepository.save(guestCart);
-
-        return getCartDto(customerCart);
     }
 }

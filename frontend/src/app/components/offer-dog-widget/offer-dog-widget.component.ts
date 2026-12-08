@@ -37,23 +37,32 @@ import { StorefrontGrowthService } from '../../core/services/storefront-growth.s
         </button>
       </div>
 
-      <!-- Animated Draggable 3D Dog Mascot Button -->
-      <button
-        type="button"
-        class="dog-mascot-btn"
-        (pointerdown)="onPointerDown($event)"
-        (click)="onMascotClick()"
-        [attr.aria-label]="isMinimized ? 'Show Offer of the Day (drag to move)' : offer.title + ' (drag to move)'"
-        [title]="'Drag to move · Click for Offer of the Day'"
-      >
-        <span class="minimized-dot" *ngIf="isMinimized" aria-hidden="true">!</span>
-        <img
-          src="assets/images/shop/offer-dog-3d.jpg"
-          alt="Offer of the Day Dog Mascot"
-          class="dog-3d-img"
-          draggable="false"
-        />
-      </button>
+      <!-- Animated Draggable 3D Dog Mascot with Cross Button -->
+      <div class="dog-mascot-wrap">
+        <button
+          type="button"
+          class="dog-close-btn"
+          (click)="closeDogNow($event)"
+          aria-label="Hide Offer of the Day"
+          title="Hide Offer of the Day"
+        >×</button>
+        <button
+          type="button"
+          class="dog-mascot-btn"
+          (pointerdown)="onPointerDown($event)"
+          (click)="onMascotClick()"
+          [attr.aria-label]="isMinimized ? 'Show Offer of the Day (drag to move)' : offer.title + ' (drag to move)'"
+          [title]="'Drag to move · Click for Offer of the Day'"
+        >
+          <span class="minimized-dot" *ngIf="isMinimized" aria-hidden="true">!</span>
+          <img
+            src="assets/images/shop/offer-dog-3d.jpg"
+            alt="Offer of the Day Dog Mascot"
+            class="dog-3d-img"
+            draggable="false"
+          />
+        </button>
+      </div>
     </div>
   `,
   styles: [`
@@ -228,6 +237,39 @@ import { StorefrontGrowthService } from '../../core/services/storefront-growth.s
       }
     }
 
+    .dog-mascot-wrap {
+      position: relative;
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+
+    .dog-close-btn {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      z-index: 5;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 1.5px solid #FFFFFF;
+      background: #1E293B;
+      color: #FFFFFF;
+      font-size: 0.9rem;
+      font-weight: 800;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+      transition: background 0.15s ease, transform 0.15s ease;
+
+      &:hover {
+        background: #DC2626;
+        transform: scale(1.08);
+      }
+    }
+
     .dog-3d-img {
       width: 100%;
       height: 100%;
@@ -299,6 +341,7 @@ export class OfferDogWidgetComponent implements OnInit, OnDestroy {
   isDragging = false;
   private isSuppressed = false;
   private dismissSub?: Subscription;
+  private reopenSub?: Subscription;
   private hasCustomPosition = false;
   private posX = 0;
   private posY = 0;
@@ -378,7 +421,7 @@ export class OfferDogWidgetComponent implements OnInit, OnDestroy {
       return;
     }
     if (this.isMinimized) {
-      this.showBubbleForTenSeconds();
+      this.showBubbleForFifteenSeconds();
     } else {
       this.navigateToOffer();
     }
@@ -396,6 +439,23 @@ export class OfferDogWidgetComponent implements OnInit, OnDestroy {
       }
     });
 
+    this.reopenSub = this.growthService.reopenDailyOffer$.subscribe(() => {
+      if (this.offer) {
+        this.isSuppressed = false;
+        this.showBubbleForFifteenSeconds();
+      } else {
+        this.growthService.getActiveDailyOffer().subscribe({
+          next: res => {
+            this.offer = res?.data || null;
+            if (this.offer) {
+              this.isSuppressed = false;
+              this.showBubbleForFifteenSeconds();
+            }
+          }
+        });
+      }
+    });
+
     this.growthService.getActiveDailyOffer().subscribe({
       next: res => {
         this.offer = res?.data || null;
@@ -403,7 +463,7 @@ export class OfferDogWidgetComponent implements OnInit, OnDestroy {
           if (this.growthService.isDailyOfferDismissed(this.offer)) {
             this.stopDogForOffer();
           } else {
-            this.showBubbleForTenSeconds();
+            this.showBubbleForFifteenSeconds();
           }
         }
       },
@@ -416,15 +476,22 @@ export class OfferDogWidgetComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.clearCycleTimer();
     this.dismissSub?.unsubscribe();
+    this.reopenSub?.unsubscribe();
   }
 
   minimizeNow(): void {
     if (this.isSuppressed) return;
     this.isMinimized = true;
-    this.scheduleNextPopInFifteenSeconds();
   }
 
-  private showBubbleForTenSeconds(): void {
+  closeDogNow(event: Event): void {
+    event.stopPropagation();
+    this.clearCycleTimer();
+    this.isDogVisible = false;
+    this.isMinimized = false;
+  }
+
+  private showBubbleForFifteenSeconds(): void {
     if (this.isSuppressed) return;
     this.clearCycleTimer();
     this.isDogVisible = true;
@@ -433,20 +500,11 @@ export class OfferDogWidgetComponent implements OnInit, OnDestroy {
     this.cycleTimer = setTimeout(() => {
       if (this.isSuppressed) return;
       if (this.isHovered || this.isDragging) {
-        this.showBubbleForTenSeconds();
+        this.showBubbleForFifteenSeconds();
         return;
       }
       this.isDogVisible = false;
-      this.scheduleNextPopInFifteenSeconds();
-    }, 10000);
-  }
-
-  private scheduleNextPopInFifteenSeconds(): void {
-    if (this.isSuppressed) return;
-    this.clearCycleTimer();
-    this.cycleTimer = setTimeout(() => {
-      if (this.isSuppressed) return;
-      this.showBubbleForTenSeconds();
+      this.clearCycleTimer();
     }, 15000);
   }
 

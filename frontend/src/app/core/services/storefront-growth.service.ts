@@ -9,9 +9,27 @@ import { environment } from '../../../environments/environment';
 export class StorefrontGrowthService {
   private base = environment.apiUrl;
   private dailyOfferDismissedSubject = new Subject<void>();
+  private reopenDailyOfferSubject = new Subject<void>();
   dailyOfferDismissed$ = this.dailyOfferDismissedSubject.asObservable();
+  reopenDailyOffer$ = this.reopenDailyOfferSubject.asObservable();
 
   constructor(private http: HttpClient) {}
+
+  requestReopenDailyOffer(): void {
+    if (typeof window !== 'undefined') {
+      try {
+        for (let i = window.localStorage.length - 1; i >= 0; i--) {
+          const k = window.localStorage.key(i);
+          if (k && k.startsWith('nova_offer_dog_dismissed_')) {
+            window.localStorage.removeItem(k);
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    this.reopenDailyOfferSubject.next();
+  }
 
   dismissDailyOffer(offer: any): void {
     if (typeof window === 'undefined' || !offer) return;

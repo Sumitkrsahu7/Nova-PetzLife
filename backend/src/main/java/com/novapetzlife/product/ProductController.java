@@ -61,6 +61,13 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.ok(productService.getFeaturedProducts()));
     }
 
+    @GetMapping("/api/v1/products/bestsellers")
+    @Operation(summary = "Get bestseller products", description = "Retrieve active products ranked by most orders and highest approved reviews")
+    public ResponseEntity<ApiResponse<List<ProductSummaryDto>>> getBestsellerProducts(
+            @RequestParam(defaultValue = "12") int limit) {
+        return ResponseEntity.ok(ApiResponse.ok(productService.getBestsellerProducts(limit)));
+    }
+
     @GetMapping("/api/v1/products/suggestions")
     @Operation(summary = "Get product search autocomplete suggestions", description = "Returns active matching products by name, brand, or category")
     public ResponseEntity<ApiResponse<List<ProductSuggestionDto>>> getSuggestions(@RequestParam(required = false, defaultValue = "") String query) {

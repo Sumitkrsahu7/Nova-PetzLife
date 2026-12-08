@@ -323,10 +323,10 @@ export class ShopComponent implements OnInit, OnDestroy {
    */
   loadBestsellers(): void {
     this.isLoadingBestsellers = true;
-    this.http.get<any>(`${environment.apiUrl}/products?page=0&size=12&sort=id,desc`).subscribe({
+    this.http.get<any>(`${environment.apiUrl}/products/bestsellers?limit=12`).subscribe({
       next: res => {
         this.isLoadingBestsellers = false;
-        const items = res?.data?.content || [];
+        const items = Array.isArray(res?.data) ? res.data : (res?.data?.content || []);
         if (items.length > 0) {
           this.bestsellers = items.map((p: any) => this.mapToCard(p));
         } else {

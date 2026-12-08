@@ -26,6 +26,18 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     @Query("SELECT p FROM Product p WHERE p.isFeatured = true AND p.isActive = true AND (p.isArchived = false OR p.isArchived IS NULL)")
     List<Product> findByIsFeaturedTrueAndIsActiveTrue();
 
+    @Query("""
+        SELECT p FROM Product p
+        WHERE p.isActive = true AND (p.isArchived = false OR p.isArchived IS NULL)
+        ORDER BY
+            COALESCE((SELECT SUM(oi.quantity) FROM OrderItem oi JOIN oi.order o WHERE oi.product = p AND o.orderStatus <> 'CANCELLED'), 0) DESC,
+            COALESCE((SELECT AVG(r.rating) FROM Review r WHERE r.product = p AND r.status = 'APPROVED'), 0) DESC,
+            COALESCE((SELECT COUNT(r) FROM Review r WHERE r.product = p AND r.status = 'APPROVED'), 0) DESC,
+            p.isFeatured DESC,
+            p.id DESC
+    """)
+    List<Product> findBestsellerProducts(Pageable pageable);
+
     @Query("SELECT p FROM Product p WHERE p.isActive = true AND (p.isArchived = false OR p.isArchived IS NULL)")
     Page<Product> findByIsActiveTrue(Pageable pageable);
 
