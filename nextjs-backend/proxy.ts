@@ -1,14 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const DEFAULT_ORIGINS = ["http://localhost:4200", "http://localhost:4201"];
+const DEFAULT_ORIGINS = [
+  "http://localhost:4200",
+  "http://localhost:4201",
+  "https://nova-petzlife-frontend.onrender.com",
+  "https://nova-petzlife-admin.onrender.com",
+  "https://nova-petzlife.onrender.com",
+  "https://novapetzlife.com",
+  "https://admin.novapetzlife.com",
+];
 
 function getAllowedOrigins(): string[] {
-  const raw = process.env.APP_CORS_ALLOWED_ORIGINS;
+  const raw =
+    process.env.APP_CORS_ALLOWED_ORIGINS ||
+    process.env.CORS_ALLOWED_ORIGINS ||
+    process.env.ALLOWED_ORIGINS;
   if (!raw) return DEFAULT_ORIGINS;
-  return raw
+  const fromEnv = raw
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  return Array.from(new Set([...DEFAULT_ORIGINS, ...fromEnv]));
 }
 
 export function proxy(request: NextRequest) {
