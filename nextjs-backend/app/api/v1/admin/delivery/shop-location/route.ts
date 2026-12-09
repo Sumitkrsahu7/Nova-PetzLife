@@ -14,7 +14,10 @@ const locationSchema = z.object({
   pinCode: z.string().min(3).max(20),
   latitude: z.coerce.number().min(-90).max(90),
   longitude: z.coerce.number().min(-180).max(180),
-  deliveryRadiusKm: z.coerce.number().min(1).max(500),
+  deliveryRadiusKm: z.coerce
+    .number()
+    .min(1, "Delivery radius must be at least 1 km")
+    .max(999.99, "Delivery radius cannot exceed 999.99 km (database limit)"),
   googlePlaceId: z.string().max(150).optional().nullable(),
   directionsUrl: z.string().max(500).optional().nullable(),
 });
@@ -59,7 +62,11 @@ export async function PUT(request: NextRequest) {
 
   const body = await request.json().catch(() => null);
   const parsed = locationSchema.safeParse(body);
-  if (!parsed.success) return badRequest("Invalid shop location payload");
+  if (!parsed.success) {
+    const firstErr =
+      parsed.error.issues[0]?.message || "Invalid shop location payload";
+    return badRequest(firstErr, parsed.error.flatten().fieldErrors);
+  }
 
   const d = parsed.data;
   try {
