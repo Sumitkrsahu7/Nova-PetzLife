@@ -1,0 +1,37 @@
+{
+  "name": "nextjs-backend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 8080",
+    "build": "next build",
+    "start": "next start -p 8080",
+    "lint": "eslint",
+    "test:unit": "node --import tsx --test tests/pricing.test.ts tests/delivery.test.ts tests/razorpay.test.ts tests/rbac.test.ts",
+    "test:integration": "node --import tsx --test tests/integration.phase2.test.ts",
+    "test:integration:p3": "node --import tsx --test tests/integration.phase3.test.ts",
+    "test:integration:p4": "node --import tsx --test tests/integration.phase4.test.ts",
+    "test:e2e": "node --import tsx --test tests/e2e.full.test.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^7.10.1",
+    "bcrypt": "^6.0.0",
+    "jose": "^6.3.1",
+    "mysql2": "^3.26.4",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "prisma": "^8.0.0-rc.42",
+    "tsx": "^4.23.15",
+    "typescript": "^5"
+  }
+}

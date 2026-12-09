@@ -1,0 +1,170 @@
+import { NextRequest } from "next/server";
+import { z } from "zod";
+import { badRequest, created, fail, ok, parseSafeInt, serverError } from "@/lib/api-response";
+import { requireAdmin } from "@/lib/auth";
+import { hydrateProducts, ProductRow } from "@/lib/catalog";
+import { pool, query, queryOne } from "@/lib/db";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
+
+const createProductSchema = z.object({
+  name: z.string().min(1).max(255),
+  slug: z.string().min(1).max(255).optional(),
+  description: z.string().optional().nullable(),
+  sku: z.string().min(1).max(100),
+  brandId: z.coerce.number().int().positive().optional().nullable(),
+  categoryId: z.coerce.number().int().positive().optional().nullable(),
+  basePrice: z.coerce.number().min(0),
+  discountedPrice: z.coerce.number().min(0).optional().nullable(),
+  petType: z.string().max(50).optional().nullable(),
+  lifeStage: z.string().max(50).optional().nullable(),
+  productType: z.string().max(100).optional().nullable(),
+  isActive: z.boolean().optional().default(true),
+  isFeatured: z.boolean().optional().default(false),
+  initialStock: z.coerce.number().int().min(0).optional().default(10),
+  imageUrl: z.string().max(500).optional().nullable(),
+});
+
+export async function GET(request: NextRequest) {
+  const auth = await requireAdmin(request);
+  if (!auth.ok) return fail(auth.message, auth.status);
+
+  try {
+    const sp = request.nextUrl.searchParams;
+    const page = parseSafeInt(sp.get("page"), 0, 0, 10000);
+    const size = parseSafeInt(sp.get("size"), 20, 1, 100);
+    const search = sp.get("search")?.trim();
+
+    const where = ["COALESCE(p.is_archived, 0) = 0"];
+    const params: unknown[] = [];
+    if (search) {
+      const like = `%${search}%`;
+      where.push("(p.name LIKE ? OR p.sku LIKE ?)");
+      params.push(like, like);
+    }
+
+    const countRow = await queryOne<RowDataPacket & { total: number }>(
+      `SELECT COUNT(*) AS total FROM products p WHERE ${where.join(" AND ")}`,
+      params
+    );
+
+    const rows = await query<ProductRow[]>(
+      `SELECT p.*, b.name AS brand_name, b.slug AS brand_slug,
+              c.name AS category_name, c.slug AS category_slug
+       FROM products p
+       LEFT JOIN categories c ON c.id = p.category_id
+       LEFT JOIN brands b ON b.id = p.brand_id
+       WHERE ${where.join(" AND ")}
+       ORDER BY p.id DESC
+       LIMIT ? OFFSET ?`,
+      [...params, size, page * size]
+    );
+
+    const content = await hydrateProducts(rows);
+    return ok(
+      {
+        content,
+        page,
+        size,
+        totalElements: Number(countRow?.total || 0),
+      },
+      "Admin products fetched"
+    );
+  } catch (err) {
+    console.error("Admin products GET error:", err);
+    return serverError("Failed to fetch admin products");
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const auth = await requireAdmin(request);
+  if (!auth.ok) return fail(auth.message, auth.status);
+
+  const conn = await pool.getConnection();
+  try {
+    const body = await request.json().catch(() => null);
+    const parsed = createProductSchema.safeParse(body);
+    if (!parsed.success) {
+      return badRequest(
+        "Invalid product payload",
+        parsed.error.flatten().fieldErrors
+      );
+    }
+
+    const d = parsed.data;
+    const slug =
+      d.slug?.trim() ||
+      `${d.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "")}-${Date.now()}`;
+
+    await conn.beginTransaction();
+    let brandId = d.brandId ?? null;
+    if (!brandId) {
+      const [bRows] = await conn.query<(RowDataPacket & { id: number })[]>(
+        "SELECT id FROM brands WHERE is_active = 1 ORDER BY id ASC LIMIT 1"
+      );
+      brandId = bRows[0]?.id ?? null;
+    }
+    let categoryId = d.categoryId ?? null;
+    if (!categoryId) {
+      const [cRows] = await conn.query<(RowDataPacket & { id: number })[]>(
+        "SELECT id FROM categories WHERE is_active = 1 ORDER BY id ASC LIMIT 1"
+      );
+      categoryId = cRows[0]?.id ?? null;
+    }
+    if (!brandId || !categoryId) {
+      await conn.rollback();
+      return badRequest("Valid brandId and categoryId are required");
+    }
+
+    const [res] = await conn.execute<ResultSetHeader>(
+      `INSERT INTO products (
+        brand_id, category_id, name, slug, description, sku,
+        base_price, discounted_price, pet_type, life_stage, product_type,
+        is_active, is_featured, is_archived, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NOW(), NOW())`,
+      [
+        brandId,
+        categoryId,
+        d.name.trim(),
+        slug,
+        d.description || null,
+        d.sku.trim(),
+        d.basePrice,
+        d.discountedPrice ?? null,
+        d.petType || null,
+        d.lifeStage || null,
+        d.productType || null,
+        d.isActive ? 1 : 0,
+        d.isFeatured ? 1 : 0,
+      ]
+    );
+    const productId = res.insertId;
+
+    await conn.execute(
+      `INSERT INTO inventory (
+        product_id, variant_id, current_stock, available_stock, reserved_stock,
+        min_stock_threshold, max_stock_threshold, damaged_stock, updated_at
+      ) VALUES (?, NULL, ?, ?, 0, 5, 1000, 0, NOW())`,
+      [productId, d.initialStock, d.initialStock]
+    );
+
+    if (d.imageUrl) {
+      await conn.execute(
+        `INSERT INTO product_images (product_id, image_url, alt_text, display_order, is_primary, created_at)
+         VALUES (?, ?, ?, 0, 1, NOW())`,
+        [productId, d.imageUrl.trim(), d.name.trim()]
+      );
+    }
+
+    await conn.commit();
+    return created({ id: productId, slug, ...d }, "Product created");
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    console.error("Admin products POST error:", err);
+    return serverError("Failed to create product");
+  } finally {
+    conn.release();
+  }
+}

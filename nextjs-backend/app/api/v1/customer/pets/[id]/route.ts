@@ -1,0 +1,108 @@
+import { NextRequest } from "next/server";
+import { z } from "zod";
+import {
+  badRequest,
+  notFound,
+  ok,
+  serverError,
+  unauthorized,
+} from "@/lib/api-response";
+import { resolveCartContext } from "@/lib/cart";
+import { execute, queryOne } from "@/lib/db";
+import type { RowDataPacket } from "mysql2/promise";
+
+const updatePetSchema = z.object({
+  petName: z.string().min(1).max(100),
+  petType: z.string().min(1).max(50),
+  breed: z.string().max(100).optional().nullable(),
+  lifeStage: z.string().max(50).optional().nullable(),
+  dietaryPreferences: z.string().max(1000).optional().nullable(),
+  foodSensitivities: z.string().max(1000).optional().nullable(),
+});
+
+export async function PUT(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const ctx = await resolveCartContext(request);
+    if (!ctx.user || ctx.customerId === null) {
+      return unauthorized("Authentication required");
+    }
+
+    const { id } = await context.params;
+    if (!/^\d+$/.test(id)) return badRequest("Invalid pet ID");
+
+    const body = await request.json().catch(() => null);
+    const parsed = updatePetSchema.safeParse(body);
+    if (!parsed.success) return badRequest("Invalid pet profile payload");
+
+    const d = parsed.data;
+    const res = await execute(
+      `UPDATE pet_profiles
+       SET pet_name = ?, pet_type = ?, breed = ?, life_stage = ?,
+           dietary_preferences = ?, food_sensitivities = ?, updated_at = NOW()
+       WHERE id = ? AND customer_id = ?`,
+      [
+        d.petName.trim(),
+        d.petType.trim().toUpperCase(),
+        d.breed || null,
+        d.lifeStage || null,
+        d.dietaryPreferences || null,
+        d.foodSensitivities || null,
+        Number(id),
+        ctx.customerId,
+      ]
+    );
+
+    if (res.affectedRows === 0) {
+      return notFound("Pet profile not found");
+    }
+
+    const updated = await queryOne<RowDataPacket>(
+      "SELECT * FROM pet_profiles WHERE id = ? AND customer_id = ?",
+      [Number(id), ctx.customerId]
+    );
+    return ok(
+      {
+        id: Number(updated!.id),
+        petName: updated!.pet_name,
+        petType: updated!.pet_type,
+        breed: updated!.breed,
+        lifeStage: updated!.life_stage,
+      },
+      "Pet profile updated"
+    );
+  } catch (err) {
+    console.error("Update pet error:", err);
+    return serverError("Failed to update pet profile");
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const ctx = await resolveCartContext(request);
+    if (!ctx.user || ctx.customerId === null) {
+      return unauthorized("Authentication required");
+    }
+
+    const { id } = await context.params;
+    if (!/^\d+$/.test(id)) return badRequest("Invalid pet ID");
+
+    const res = await execute(
+      "DELETE FROM pet_profiles WHERE id = ? AND customer_id = ?",
+      [Number(id), ctx.customerId]
+    );
+    if (res.affectedRows === 0) {
+      return notFound("Pet profile not found");
+    }
+
+    return ok(null, "Pet profile deleted");
+  } catch (err) {
+    console.error("Delete pet error:", err);
+    return serverError("Failed to delete pet profile");
+  }
+}

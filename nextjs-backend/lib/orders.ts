@@ -1,0 +1,727 @@
+import crypto from "crypto";
+import { AuthUser } from "./auth";
+import { pool, query, queryOne } from "./db";
+import { evaluateDeliveryEligibility, haversineDistanceKm } from "./delivery";
+import {
+  calculateCodFee,
+  calculateCouponDiscount,
+  evaluateQuantityDiscounts,
+  PaymentPricingInput,
+  QuantityDiscountRuleInput,
+} from "./pricing";
+import type {
+  PoolConnection,
+  ResultSetHeader,
+  RowDataPacket,
+} from "mysql2/promise";
+
+export interface CheckoutPayload {
+  addressId?: number | null;
+  deliveryAddress?: {
+    recipientName: string;
+    phone: string;
+    addressLine1: string;
+    addressLine2?: string | null;
+    landmark?: string | null;
+    city: string;
+    state: string;
+    postalCode: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  } | null;
+  paymentMethod: "COD" | "UPI" | "RAZORPAY" | "ONLINE";
+  deliverySlot?: string | null;
+  couponCode?: string | null;
+  sessionToken?: string | null;
+}
+
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+export async function checkoutOrder(
+  customerId: number,
+  user: AuthUser,
+  payload: CheckoutPayload
+) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    // 1. Resolve active cart (and merge guest cart if needed)
+    let [cartRows] = await conn.query<(RowDataPacket & { id: number })[]>(
+      "SELECT id FROM carts WHERE customer_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1 FOR UPDATE",
+      [customerId]
+    );
+
+    if (cartRows.length === 0 && payload.sessionToken) {
+      const [guestRows] = await conn.query<(RowDataPacket & { id: number })[]>(
+        "SELECT id FROM carts WHERE session_token = ? AND customer_id IS NULL AND is_active = 1 ORDER BY id DESC LIMIT 1 FOR UPDATE",
+        [payload.sessionToken.trim()]
+      );
+      if (guestRows.length > 0) {
+        await conn.execute(
+          "UPDATE carts SET customer_id = ?, updated_at = NOW() WHERE id = ?",
+          [customerId, guestRows[0].id]
+        );
+        cartRows = guestRows;
+      }
+    }
+
+    if (cartRows.length === 0) {
+      throw new Error("EMPTY_CART");
+    }
+    const cartId = Number(cartRows[0].id);
+
+    const [cartItems] = await conn.query<
+      (RowDataPacket & {
+        id: number;
+        product_id: number;
+        variant_id: number | null;
+        quantity: number;
+        product_name: string;
+        sku: string;
+        brand_name: string | null;
+        category_slug: string | null;
+        base_price: string | number;
+        discounted_price: string | number | null;
+        variant_price: string | number | null;
+        variant_discounted_price: string | number | null;
+      })[]
+    >(
+      `SELECT ci.id, ci.product_id, ci.variant_id, ci.quantity,
+              p.name AS product_name, p.sku, b.name AS brand_name,
+              c.slug AS category_slug, p.base_price, p.discounted_price,
+              pv.price AS variant_price, pv.discounted_price AS variant_discounted_price
+       FROM cart_items ci
+       JOIN products p ON p.id = ci.product_id
+       LEFT JOIN brands b ON b.id = p.brand_id
+       LEFT JOIN categories c ON c.id = p.category_id
+       LEFT JOIN product_variants pv ON pv.id = ci.variant_id
+       WHERE ci.cart_id = ?`,
+      [cartId]
+    );
+
+    if (cartItems.length === 0) {
+      throw new Error("EMPTY_CART");
+    }
+
+    // 2. Lock inventory and reserve stock atomically
+    let subtotal = 0;
+    const preparedItems: Array<{
+      productId: number;
+      variantId: number | null;
+      productName: string;
+      brandName: string | null;
+      sku: string;
+      categorySlug: string | null;
+      quantity: number;
+      unitPrice: number;
+      lineTotal: number;
+    }> = [];
+
+    for (const ci of cartItems) {
+      const qty = Number(ci.quantity);
+      const unitPrice =
+        ci.variant_id !== null
+          ? Number(ci.variant_discounted_price ?? ci.variant_price)
+          : Number(ci.discounted_price ?? ci.base_price);
+      const lineTotal = round2(unitPrice * qty);
+      subtotal += lineTotal;
+
+      // Atomic stock reservation
+      if (ci.variant_id !== null) {
+        const [invRows] = await conn.query<
+          (RowDataPacket & { id: number; available_stock: number })[]
+        >(
+          "SELECT id, available_stock FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE",
+          [ci.variant_id]
+        );
+        const avail = invRows.length > 0 ? Number(invRows[0].available_stock) : 0;
+        if (avail < qty) {
+          throw new Error(`INSUFFICIENT_STOCK:${ci.product_name}`);
+        }
+        await conn.execute(
+          "UPDATE inventory SET available_stock = available_stock - ?, reserved_stock = reserved_stock + ?, updated_at = NOW() WHERE id = ?",
+          [qty, qty, invRows[0].id]
+        );
+      } else {
+        const [invRows] = await conn.query<
+          (RowDataPacket & { id: number; available_stock: number })[]
+        >(
+          "SELECT id, available_stock FROM inventory WHERE product_id = ? ORDER BY available_stock DESC LIMIT 1 FOR UPDATE",
+          [ci.product_id]
+        );
+        const avail = invRows.length > 0 ? Number(invRows[0].available_stock) : 0;
+        if (avail < qty) {
+          throw new Error(`INSUFFICIENT_STOCK:${ci.product_name}`);
+        }
+        await conn.execute(
+          "UPDATE inventory SET available_stock = available_stock - ?, reserved_stock = reserved_stock + ?, updated_at = NOW() WHERE id = ?",
+          [qty, qty, invRows[0].id]
+        );
+      }
+
+      preparedItems.push({
+        productId: Number(ci.product_id),
+        variantId: ci.variant_id !== null ? Number(ci.variant_id) : null,
+        productName: ci.product_name,
+        brandName: ci.brand_name,
+        sku: ci.sku,
+        categorySlug: ci.category_slug,
+        quantity: qty,
+        unitPrice,
+        lineTotal,
+      });
+    }
+    subtotal = round2(subtotal);
+
+    // 3. Resolve & validate delivery address
+    let addressSnapshot: Record<string, unknown> | null =
+      payload.deliveryAddress || null;
+    let custLat = payload.deliveryAddress?.latitude ?? null;
+    let custLon = payload.deliveryAddress?.longitude ?? null;
+
+    if (payload.addressId) {
+      const [addrRows] = await conn.query<
+        (RowDataPacket & {
+          id: number;
+          recipient_name: string;
+          phone: string;
+          address_line1: string;
+          address_line2: string | null;
+          landmark: string | null;
+          city: string;
+          state: string;
+          postal_code: string;
+          latitude: string | number | null;
+          longitude: string | number | null;
+        })[]
+      >(
+        "SELECT * FROM customer_addresses WHERE id = ? AND customer_id = ? LIMIT 1",
+        [payload.addressId, customerId]
+      );
+      if (addrRows.length === 0) {
+        throw new Error("ADDRESS_NOT_FOUND");
+      }
+      const a = addrRows[0];
+      addressSnapshot = {
+        id: Number(a.id),
+        recipientName: a.recipient_name,
+        phone: a.phone,
+        addressLine1: a.address_line1,
+        addressLine2: a.address_line2,
+        landmark: a.landmark,
+        city: a.city,
+        state: a.state,
+        postalCode: a.postal_code,
+        latitude: a.latitude !== null ? Number(a.latitude) : null,
+        longitude: a.longitude !== null ? Number(a.longitude) : null,
+      };
+      custLat = a.latitude !== null ? Number(a.latitude) : null;
+      custLon = a.longitude !== null ? Number(a.longitude) : null;
+    }
+
+    if (!addressSnapshot) {
+      throw new Error("ADDRESS_REQUIRED");
+    }
+
+    // 4. Delivery radius & charge calculation
+    const [shopRows] = await conn.query<
+      (RowDataPacket & {
+        latitude: string | number;
+        longitude: string | number;
+        delivery_radius_km: string | number;
+      })[]
+    >(
+      "SELECT latitude, longitude, delivery_radius_km FROM shop_location ORDER BY id DESC LIMIT 1"
+    );
+    const [delivRows] = await conn.query<
+      (RowDataPacket & {
+        delivery_charge: string | number;
+        free_delivery_threshold: string | number;
+        min_order_value: string | number;
+        prep_time_minutes: number;
+        is_delivery_enabled: number;
+      })[]
+    >("SELECT * FROM delivery_settings ORDER BY id DESC LIMIT 1");
+
+    const shopLat = shopRows.length > 0 ? Number(shopRows[0].latitude) : 8.5241;
+    const shopLon =
+      shopRows.length > 0 ? Number(shopRows[0].longitude) : 76.9366;
+    const maxRadius =
+      shopRows.length > 0 ? Number(shopRows[0].delivery_radius_km) : 20;
+
+    const distanceKm =
+      custLat !== null && custLon !== null
+        ? haversineDistanceKm(shopLat, shopLon, custLat, custLon)
+        : 0;
+
+    const delivEval = evaluateDeliveryEligibility(
+      distanceKm,
+      maxRadius,
+      subtotal,
+      delivRows.length > 0
+        ? {
+            deliveryCharge: Number(delivRows[0].delivery_charge),
+            freeDeliveryThreshold: Number(delivRows[0].free_delivery_threshold),
+            minOrderValue: Number(delivRows[0].min_order_value),
+            prepTimeMinutes: Number(delivRows[0].prep_time_minutes),
+            isDeliveryEnabled: Boolean(delivRows[0].is_delivery_enabled),
+          }
+        : {
+            deliveryCharge: 49,
+            freeDeliveryThreshold: 500,
+            minOrderValue: 0,
+            prepTimeMinutes: 45,
+            isDeliveryEnabled: true,
+          }
+    );
+
+    if (!delivEval.eligible) {
+      throw new Error(`DELIVERY_INELIGIBLE:${delivEval.message}`);
+    }
+
+    // 5. Quantity discount, Coupon, Welcome discount, and COD fee (server-side)
+    const [ruleRows] = await conn.query<
+      (RowDataPacket & {
+        id: number;
+        name: string;
+        min_quantity: number;
+        discount_type: string;
+        discount_value: string | number;
+        min_order_value: string | number | null;
+        max_discount_amount: string | number | null;
+        eligible_product_ids: string | null;
+        eligible_category_slugs: string | null;
+        excluded_product_ids: string | null;
+        excluded_category_slugs: string | null;
+        is_stackable: number;
+        is_active: number;
+        priority: number;
+        start_date: Date | null;
+        end_date: Date | null;
+      })[]
+    >("SELECT * FROM quantity_discount_rules WHERE is_active = 1");
+
+    const qtyRules: QuantityDiscountRuleInput[] = ruleRows.map((r) => ({
+      id: Number(r.id),
+      name: r.name,
+      minQuantity: Number(r.min_quantity),
+      discountType: r.discount_type,
+      discountValue: Number(r.discount_value),
+      minOrderValue:
+        r.min_order_value !== null ? Number(r.min_order_value) : 0,
+      maxDiscountAmount:
+        r.max_discount_amount !== null ? Number(r.max_discount_amount) : null,
+      eligibleProductIds: r.eligible_product_ids
+        ? r.eligible_product_ids.split(",").map((s) => Number(s.trim())).filter(Boolean)
+        : [],
+      eligibleCategorySlugs: r.eligible_category_slugs
+        ? r.eligible_category_slugs.split(",").map((s) => s.trim()).filter(Boolean)
+        : [],
+      excludedProductIds: r.excluded_product_ids
+        ? r.excluded_product_ids.split(",").map((s) => Number(s.trim())).filter(Boolean)
+        : [],
+      excludedCategorySlugs: r.excluded_category_slugs
+        ? r.excluded_category_slugs.split(",").map((s) => s.trim()).filter(Boolean)
+        : [],
+      isStackable: Boolean(r.is_stackable),
+      isActive: Boolean(r.is_active),
+      priority: Number(r.priority || 0),
+      startDate: r.start_date,
+      endDate: r.end_date,
+    }));
+
+    const qtyEval = evaluateQuantityDiscounts(
+      preparedItems.map((it) => ({
+        productId: it.productId,
+        categorySlug: it.categorySlug,
+        quantity: it.quantity,
+        lineTotal: it.lineTotal,
+      })),
+      subtotal,
+      qtyRules
+    );
+    const quantityDiscount = qtyEval.discountAmount;
+    let remaining = round2(Math.max(0, subtotal - quantityDiscount));
+
+    // Coupon discount
+    let couponDiscount = 0;
+    let appliedCouponId: number | null = null;
+    const couponCode = payload.couponCode?.trim().toUpperCase() || null;
+
+    if (couponCode) {
+      const [cRows] = await conn.query<
+        (RowDataPacket & {
+          id: number;
+          code: string;
+          discount_type: string;
+          discount_value: string | number;
+          min_order_value: string | number | null;
+          max_discount_amount: string | number | null;
+          usage_limit: number | null;
+          usage_count: number;
+          per_customer_usage_limit: number | null;
+          start_date: Date | null;
+          end_date: Date | null;
+          is_active: number;
+        })[]
+      >("SELECT * FROM coupons WHERE UPPER(code) = ? LIMIT 1 FOR UPDATE", [
+        couponCode,
+      ]);
+
+      if (cRows.length > 0) {
+        const c = cRows[0];
+        const [uRows] = await conn.query<(RowDataPacket & { cnt: number })[]>(
+          "SELECT COUNT(*) AS cnt FROM coupon_usage WHERE coupon_id = ? AND customer_id = ?",
+          [c.id, customerId]
+        );
+        const cEval = calculateCouponDiscount(
+          {
+            id: Number(c.id),
+            code: c.code,
+            discountType: c.discount_type,
+            discountValue: Number(c.discount_value),
+            minOrderValue:
+              c.min_order_value !== null ? Number(c.min_order_value) : null,
+            maxDiscountAmount:
+              c.max_discount_amount !== null
+                ? Number(c.max_discount_amount)
+                : null,
+            usageLimit: c.usage_limit !== null ? Number(c.usage_limit) : null,
+            usageCount: Number(c.usage_count || 0),
+            perCustomerUsageLimit:
+              c.per_customer_usage_limit !== null
+                ? Number(c.per_customer_usage_limit)
+                : null,
+            startDate: c.start_date,
+            endDate: c.end_date,
+            isActive: Boolean(c.is_active),
+          },
+          remaining,
+          Number(uRows[0]?.cnt || 0)
+        );
+        if (cEval.valid) {
+          couponDiscount = cEval.discountAmount;
+          appliedCouponId = Number(c.id);
+          remaining = round2(Math.max(0, remaining - couponDiscount));
+        }
+      }
+    }
+
+    // Welcome discount
+    let welcomeDiscount = 0;
+    const [wRows] = await conn.query<
+      (RowDataPacket & {
+        is_enabled: number;
+        offer_mode: string;
+        discount_percentage: string | number;
+        coupon_code: string | null;
+        min_purchase_amount: string | number | null;
+        max_discount_amount: string | number | null;
+      })[]
+    >("SELECT * FROM welcome_offer_config ORDER BY id DESC LIMIT 1");
+
+    if (wRows.length > 0 && wRows[0].is_enabled && remaining > 0) {
+      const w = wRows[0];
+      const minP = Number(w.min_purchase_amount || 0);
+      const codeOk =
+        w.offer_mode !== "COUPON" ||
+        (couponCode &&
+          w.coupon_code &&
+          couponCode === w.coupon_code.toUpperCase());
+      if (remaining >= minP && codeOk) {
+        const [rRows] = await conn.query<(RowDataPacket & { cnt: number })[]>(
+          "SELECT COUNT(*) AS cnt FROM welcome_offer_redemptions WHERE customer_id = ? OR user_id = ? OR LOWER(normalized_email) = LOWER(?)",
+          [customerId, user.id, user.email]
+        );
+        if (Number(rRows[0]?.cnt || 0) === 0) {
+          let wd = (remaining * Number(w.discount_percentage || 0)) / 100;
+          if (w.max_discount_amount) {
+            wd = Math.min(wd, Number(w.max_discount_amount));
+          }
+          welcomeDiscount = round2(Math.min(wd, remaining));
+          remaining = round2(Math.max(0, remaining - welcomeDiscount));
+        }
+      }
+    }
+
+    // Payment pricing (COD fee)
+    const [pRows] = await conn.query<
+      (RowDataPacket & {
+        cod_charge_enabled: number;
+        cod_charge_type: string;
+        cod_fixed_fee: string | number;
+        cod_percentage_fee: string | number;
+        cod_min_fee: string | number | null;
+        cod_max_fee: string | number | null;
+        cod_free_above_amount: string | number | null;
+        cod_label: string | null;
+      })[]
+    >("SELECT * FROM payment_pricing_configs ORDER BY id DESC LIMIT 1");
+
+    const pricingCfg: PaymentPricingInput =
+      pRows.length > 0
+        ? {
+            codChargeEnabled: Boolean(pRows[0].cod_charge_enabled),
+            codChargeType: pRows[0].cod_charge_type,
+            codFixedFee: Number(pRows[0].cod_fixed_fee || 0),
+            codPercentageFee: Number(pRows[0].cod_percentage_fee || 0),
+            codMinFee:
+              pRows[0].cod_min_fee !== null
+                ? Number(pRows[0].cod_min_fee)
+                : null,
+            codMaxFee:
+              pRows[0].cod_max_fee !== null
+                ? Number(pRows[0].cod_max_fee)
+                : null,
+            codFreeAboveAmount:
+              pRows[0].cod_free_above_amount !== null
+                ? Number(pRows[0].cod_free_above_amount)
+                : null,
+            codLabel: pRows[0].cod_label || "Cash on Delivery Handling Fee",
+          }
+        : {
+            codChargeEnabled: false,
+            codChargeType: "FIXED",
+            codFixedFee: 0,
+            codPercentageFee: 0,
+            codMinFee: null,
+            codMaxFee: null,
+            codFreeAboveAmount: null,
+            codLabel: "Cash on Delivery Handling Fee",
+          };
+
+    const isCod = payload.paymentMethod === "COD";
+    const codFee = isCod ? calculateCodFee(remaining, pricingCfg) : 0;
+    const totalDiscount = round2(
+      quantityDiscount + couponDiscount + welcomeDiscount
+    );
+    const deliveryCharge = delivEval.deliveryCharge;
+    const finalPayableAmount = round2(remaining + deliveryCharge + codFee);
+
+    const orderNumber = `NPL-${Date.now()}-${crypto
+      .randomBytes(2)
+      .toString("hex")
+      .toUpperCase()}`;
+    const initialStatus = isCod ? "CONFIRMED" : "PENDING_PAYMENT";
+
+    const [orderRes] = await conn.execute<ResultSetHeader>(
+      `INSERT INTO orders (
+        order_number, customer_id, order_status, total_amount, discount_amount,
+        delivery_charge, tax_amount, final_payable_amount, payment_status, payment_method,
+        delivery_address_json, shop_distance_km, is_within_radius, delivery_slot,
+        cod_fee, quantity_discount_amount, welcome_discount_amount, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'PENDING', ?, ?, ?, 1, ?, ?, ?, ?, NOW(), NOW())`,
+      [
+        orderNumber,
+        customerId,
+        initialStatus,
+        subtotal,
+        totalDiscount,
+        deliveryCharge,
+        finalPayableAmount,
+        payload.paymentMethod,
+        JSON.stringify(addressSnapshot),
+        distanceKm,
+        payload.deliverySlot || null,
+        codFee,
+        quantityDiscount,
+        welcomeDiscount,
+      ]
+    );
+    const orderId = orderRes.insertId;
+
+    const defaultReturnSnapshot = JSON.stringify({
+      returnAllowed: true,
+      returnWindowDays: 7,
+      originalPackagingRequired: true,
+    });
+    const defaultRefundSnapshot = JSON.stringify({
+      refundAllowed: true,
+      refundMethod: "ORIGINAL_PAYMENT",
+    });
+
+    for (const item of preparedItems) {
+      await conn.execute(
+        `INSERT INTO order_items (
+          order_id, product_id, variant_id, product_name, brand_name, sku,
+          quantity, unit_price, total_price, tax_rate, tax_amount,
+          return_policy_snapshot, refund_policy_snapshot, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, NOW())`,
+        [
+          orderId,
+          item.productId,
+          item.variantId,
+          item.productName,
+          item.brandName,
+          item.sku,
+          item.quantity,
+          item.unitPrice,
+          item.lineTotal,
+          defaultReturnSnapshot,
+          defaultRefundSnapshot,
+        ]
+      );
+    }
+
+    await conn.execute(
+      `INSERT INTO order_status_history (order_id, previous_status, new_status, changed_by, reason, created_at)
+       VALUES (?, NULL, ?, ?, 'Order placed via checkout', NOW())`,
+      [orderId, initialStatus, user.email]
+    );
+
+    if (appliedCouponId !== null && couponDiscount > 0) {
+      await conn.execute(
+        "UPDATE coupons SET usage_count = usage_count + 1 WHERE id = ?",
+        [appliedCouponId]
+      );
+      await conn.execute(
+        "INSERT INTO coupon_usage (coupon_id, customer_id, order_id, discount_applied, used_at) VALUES (?, ?, ?, ?, NOW())",
+        [appliedCouponId, customerId, orderId, couponDiscount]
+      );
+    }
+
+    if (welcomeDiscount > 0) {
+      await conn.execute(
+        `INSERT INTO welcome_offer_redemptions (customer_id, user_id, normalized_email, normalized_phone, order_id, coupon_code_used, discount_applied, redeemed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, NOW())`,
+        [
+          customerId,
+          user.id,
+          user.email.toLowerCase(),
+          user.phone || null,
+          orderId,
+          couponCode,
+          welcomeDiscount,
+        ]
+      );
+    }
+
+    // Clear cart
+    await conn.execute("DELETE FROM cart_items WHERE cart_id = ?", [cartId]);
+    await conn.execute(
+      "UPDATE carts SET is_active = 0, updated_at = NOW() WHERE id = ?",
+      [cartId]
+    );
+
+    await conn.commit();
+    return getOrderDetailByNumber(orderNumber, customerId);
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+export async function getOrderDetailByNumber(
+  orderNumber: string,
+  customerId: number
+) {
+  const order = await queryOne<RowDataPacket & Record<string, unknown>>(
+    "SELECT * FROM orders WHERE order_number = ? AND customer_id = ? LIMIT 1",
+    [orderNumber, customerId]
+  );
+  if (!order) return null;
+
+  const [items, history] = await Promise.all([
+    query<RowDataPacket[]>(
+      "SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC",
+      [order.id]
+    ),
+    query<RowDataPacket[]>(
+      "SELECT * FROM order_status_history WHERE order_id = ? ORDER BY created_at ASC, id ASC",
+      [order.id]
+    ),
+  ]);
+
+  return {
+    id: Number(order.id),
+    orderNumber: order.order_number,
+    orderStatus: order.order_status,
+    paymentStatus: order.payment_status,
+    paymentMethod: order.payment_method,
+    totalAmount: Number(order.total_amount),
+    discountAmount: Number(order.discount_amount),
+    quantityDiscountAmount: Number(order.quantity_discount_amount || 0),
+    welcomeDiscountAmount: Number(order.welcome_discount_amount || 0),
+    deliveryCharge: Number(order.delivery_charge),
+    codFee: Number(order.cod_fee || 0),
+    taxAmount: Number(order.tax_amount),
+    finalPayableAmount: Number(order.final_payable_amount),
+    deliveryAddress: order.delivery_address_json
+      ? JSON.parse(String(order.delivery_address_json))
+      : null,
+    deliverySlot: order.delivery_slot,
+    shopDistanceKm:
+      order.shop_distance_km !== null ? Number(order.shop_distance_km) : null,
+    createdAt: order.created_at,
+    paidAt: order.paid_at,
+    items: items.map((it) => ({
+      id: Number(it.id),
+      productId: Number(it.product_id),
+      variantId: it.variant_id !== null ? Number(it.variant_id) : null,
+      productName: it.product_name,
+      brandName: it.brand_name,
+      sku: it.sku,
+      quantity: Number(it.quantity),
+      unitPrice: Number(it.unit_price),
+      totalPrice: Number(it.total_price),
+    })),
+    statusHistory: history.map((h) => ({
+      previousStatus: h.previous_status,
+      newStatus: h.new_status,
+      reason: h.reason,
+      createdAt: h.created_at,
+    })),
+  };
+}
+
+export async function ensureInvoiceForOrder(
+  conn: PoolConnection,
+  orderId: number,
+  customerName: string
+) {
+  const [existing] = await conn.query<(RowDataPacket & { id: number })[]>(
+    "SELECT id FROM invoices WHERE order_id = ? LIMIT 1",
+    [orderId]
+  );
+  if (existing.length > 0) return;
+
+  const [oRows] = await conn.query<
+    (RowDataPacket & {
+      final_payable_amount: string | number;
+      discount_amount: string | number;
+    })[]
+  >("SELECT final_payable_amount, discount_amount FROM orders WHERE id = ?", [
+    orderId,
+  ]);
+  if (oRows.length === 0) return;
+
+  const total = Number(oRows[0].final_payable_amount);
+  const taxable = round2(total / 1.18);
+  const gst = round2(total - taxable);
+  const cgst = round2(gst / 2);
+  const sgst = round2(gst - cgst);
+  const invNum = `INV-${new Date().getFullYear()}-${orderId}`;
+
+  await conn.execute(
+    `INSERT INTO invoices (
+      order_id, invoice_number, invoice_date, customer_name,
+      total_taxable_value, total_cgst, total_sgst, total_igst,
+      total_amount, document_type, discount_amount, created_at
+    ) VALUES (?, ?, CURDATE(), ?, ?, ?, ?, 0, ?, 'TAX_INVOICE', ?, NOW())`,
+    [
+      orderId,
+      invNum,
+      customerName,
+      taxable,
+      cgst,
+      sgst,
+      total,
+      Number(oRows[0].discount_amount || 0),
+    ]
+  );
+}
