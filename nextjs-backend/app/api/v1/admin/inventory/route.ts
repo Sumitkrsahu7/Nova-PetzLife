@@ -1,0 +1,44 @@
+import { NextRequest } from "next/server";
+import { fail, ok, serverError } from "@/lib/api-response";
+import { requireAdmin } from "@/lib/auth";
+import { query } from "@/lib/db";
+import type { RowDataPacket } from "mysql2/promise";
+
+export async function GET(request: NextRequest) {
+  const auth = await requireAdmin(request);
+  if (!auth.ok) return fail(auth.message, auth.status);
+
+  try {
+    const rows = await query<RowDataPacket[]>(
+      `SELECT i.id, i.product_id, i.available_stock, i.reserved_stock, i.min_stock_threshold,
+              p.name AS product_name, p.sku, COALESCE(b.name, 'Novapetz') AS brand_name
+       FROM inventory i
+       JOIN products p ON p.id = i.product_id
+       LEFT JOIN brands b ON b.id = p.brand_id
+       WHERE COALESCE(p.is_archived, 0) = 0
+       ORDER BY i.available_stock ASC, p.id ASC`
+    );
+
+    return ok(
+      rows.map((r) => {
+        const avail = Number(r.available_stock || 0);
+        const minT = Number(r.min_stock_threshold || 5);
+        return {
+          id: Number(r.id),
+          productId: Number(r.product_id),
+          productName: r.product_name,
+          sku: r.sku,
+          brandName: r.brand_name,
+          availableStock: avail,
+          reservedStock: Number(r.reserved_stock || 0),
+          minThreshold: minT,
+          isLowStock: avail <= minT,
+        };
+      }),
+      "Inventory fetched"
+    );
+  } catch (err) {
+    console.error("Admin inventory GET error:", err);
+    return serverError("Failed to fetch inventory");
+  }
+}

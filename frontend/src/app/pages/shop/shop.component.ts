@@ -891,9 +891,9 @@ export class ShopComponent implements OnInit, OnDestroy {
       discountedPrice: p.discountedPrice || p.basePrice,
       imageUrl: p.primaryImageUrl || 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=500&q=80',
       inStock: p.inStock !== false,
-      stockQuantity: 10,
-      rating: 4.8,
-      reviewCount: 14,
+      stockQuantity: p.availableStock ?? 10,
+      rating: Number(p.averageRating ?? p.rating ?? 0),
+      reviewCount: Number(p.reviewCount ?? 0),
       isFeatured: p.isFeatured,
       returnAllowed: p.returnAllowed !== false,
       variants: p.variants?.map((v: any) => ({

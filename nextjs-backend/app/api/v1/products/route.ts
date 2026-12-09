@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { ok, parseSafeInt, serverError } from "@/lib/api-response";
 import { hydrateProducts, ProductRow } from "@/lib/catalog";
 import { query, queryOne } from "@/lib/db";
+import { scoreProductMatch } from "@/lib/search";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function GET(request: NextRequest) {
@@ -52,11 +53,54 @@ export async function GET(request: NextRequest) {
       );
     }
     if (search) {
-      const like = `%${search}%`;
-      where.push(
-        "(p.name LIKE ? OR p.description LIKE ? OR p.sku LIKE ? OR b.name LIKE ? OR c.name LIKE ?)"
+      // Fetch filtered candidates (respecting category/brand/petType/inStock) and rank with multi-token + fuzzy search
+      const candidateRows = await query<ProductRow[]>(
+        `SELECT p.*, b.name AS brand_name, b.slug AS brand_slug,
+                c.name AS category_name, c.slug AS category_slug
+         FROM products p
+         LEFT JOIN categories c ON c.id = p.category_id
+         LEFT JOIN brands b ON b.id = p.brand_id
+         WHERE ${where.join(" AND ")}`,
+        params
       );
-      params.push(like, like, like, like, like);
+
+      const ranked = candidateRows
+        .map((row) => ({
+          row,
+          score: scoreProductMatch(
+            {
+              name: row.name,
+              description: row.description,
+              sku: row.sku,
+              brandName: row.brand_name,
+              categoryName: row.category_name,
+              petType: row.pet_type,
+              lifeStage: row.life_stage,
+              productType: row.product_type,
+              isFeatured: row.is_featured,
+            },
+            search
+          ),
+        }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score || Number(b.row.id) - Number(a.row.id));
+
+      const totalElements = ranked.length;
+      const pagedRows = ranked
+        .slice(page * size, page * size + size)
+        .map((x) => x.row);
+      const content = await hydrateProducts(pagedRows);
+
+      return ok(
+        {
+          content,
+          page,
+          size,
+          totalElements,
+          totalPages: Math.ceil(totalElements / size),
+        },
+        "Products fetched"
+      );
     }
 
     const whereSql = where.join(" AND ");

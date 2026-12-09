@@ -65,12 +65,18 @@ interface ReturnPolicyRow extends RowDataPacket {
   refund_method: string | null;
 }
 
+interface ReviewAggRow extends RowDataPacket {
+  product_id: number;
+  avg_rating: string | number;
+  review_count: number;
+}
+
 export async function hydrateProducts(rows: ProductRow[]) {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => Number(r.id));
   const placeholders = ids.map(() => "?").join(",");
 
-  const [images, variants, inventories, policies] = await Promise.all([
+  const [images, variants, inventories, policies, reviewAggs] = await Promise.all([
     query<ImageRow[]>(
       `SELECT id, product_id, image_url, alt_text, display_order, is_primary, view_type
        FROM product_images
@@ -99,6 +105,13 @@ export async function hydrateProducts(rows: ProductRow[]) {
               original_packaging_required, refund_allowed, refund_method
        FROM product_return_policies
        WHERE product_id IN (${placeholders})`,
+      ids
+    ),
+    query<ReviewAggRow[]>(
+      `SELECT product_id, ROUND(AVG(rating), 1) AS avg_rating, COUNT(*) AS review_count
+       FROM reviews
+       WHERE product_id IN (${placeholders}) AND status = 'APPROVED'
+       GROUP BY product_id`,
       ids
     ),
   ]);
@@ -133,12 +146,21 @@ export async function hydrateProducts(rows: ProductRow[]) {
     }
   }
 
+  const reviewByProduct = new Map<number, { avg: number; count: number }>();
+  for (const rv of reviewAggs) {
+    reviewByProduct.set(Number(rv.product_id), {
+      avg: Number(rv.avg_rating || 0),
+      count: Number(rv.review_count || 0),
+    });
+  }
+
   return rows.map((p) => {
     const pid = Number(p.id);
     const pImages = imagesByProduct.get(pid) || [];
     const pVariants = variantsByProduct.get(pid) || [];
     const totalStock = stockByProduct.get(pid) ?? 0;
     const policy = policyByProduct.get(pid);
+    const reviewAgg = reviewByProduct.get(pid);
 
     return {
       id: pid,
@@ -157,6 +179,8 @@ export async function hydrateProducts(rows: ProductRow[]) {
       isFeatured: Boolean(p.is_featured),
       inStock: totalStock > 0,
       availableStock: totalStock,
+      averageRating: reviewAgg ? reviewAgg.avg : 0,
+      reviewCount: reviewAgg ? reviewAgg.count : 0,
       brandName: p.brand_name || null,
       brandSlug: p.brand_slug || null,
       categoryName: p.category_name || null,
