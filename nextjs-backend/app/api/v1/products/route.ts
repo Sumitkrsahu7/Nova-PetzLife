@@ -9,11 +9,16 @@ export async function GET(request: NextRequest) {
     const sp = request.nextUrl.searchParams;
     const page = parseSafeInt(sp.get("page"), 0, 0, 10000);
     const size = parseSafeInt(sp.get("size"), 20, 1, 100);
-    const category = sp.get("category")?.trim();
-    const brand = sp.get("brand")?.trim();
+    const category =
+      sp.get("categorySlug")?.trim() || sp.get("category")?.trim();
+    const brand = sp.get("brandSlug")?.trim() || sp.get("brand")?.trim();
     const petType = sp.get("petType")?.trim();
-    const search = sp.get("search")?.trim() || sp.get("q")?.trim();
+    const search =
+      sp.get("query")?.trim() ||
+      sp.get("search")?.trim() ||
+      sp.get("q")?.trim();
     const featured = sp.get("featured");
+    const inStockOnly = sp.get("inStockOnly") === "true";
     const sort = sp.get("sort") || "newest";
 
     const where: string[] = [
@@ -23,26 +28,35 @@ export async function GET(request: NextRequest) {
     const params: unknown[] = [];
 
     if (category) {
-      where.push("(c.slug = ? OR c.id = ?)");
-      params.push(category, Number(category) || 0);
+      where.push(
+        "(LOWER(c.slug) = LOWER(?) OR c.id = ? OR LOWER(c.slug) LIKE LOWER(?))"
+      );
+      params.push(category, Number(category) || 0, `%${category}%`);
     }
     if (brand) {
-      where.push("(b.slug = ? OR b.id = ?)");
-      params.push(brand, Number(brand) || 0);
+      where.push(
+        "(LOWER(b.slug) = LOWER(?) OR b.id = ? OR LOWER(b.name) = LOWER(?))"
+      );
+      params.push(brand, Number(brand) || 0, brand.replace(/-/g, " "));
     }
     if (petType) {
-      where.push("UPPER(p.pet_type) = UPPER(?)");
-      params.push(petType);
+      where.push("LOWER(p.pet_type) LIKE LOWER(?)");
+      params.push(`%${petType}%`);
     }
     if (featured === "true" || featured === "1") {
       where.push("p.is_featured = 1");
     }
+    if (inStockOnly) {
+      where.push(
+        "EXISTS (SELECT 1 FROM inventory inv WHERE inv.product_id = p.id AND inv.available_stock > 0)"
+      );
+    }
     if (search) {
       const like = `%${search}%`;
       where.push(
-        "(p.name LIKE ? OR p.description LIKE ? OR p.sku LIKE ? OR b.name LIKE ?)"
+        "(p.name LIKE ? OR p.description LIKE ? OR p.sku LIKE ? OR b.name LIKE ? OR c.name LIKE ?)"
       );
-      params.push(like, like, like, like);
+      params.push(like, like, like, like, like);
     }
 
     const whereSql = where.join(" AND ");

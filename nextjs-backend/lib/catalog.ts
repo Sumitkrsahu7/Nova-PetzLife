@@ -157,6 +157,10 @@ export async function hydrateProducts(rows: ProductRow[]) {
       isFeatured: Boolean(p.is_featured),
       inStock: totalStock > 0,
       availableStock: totalStock,
+      brandName: p.brand_name || null,
+      brandSlug: p.brand_slug || null,
+      categoryName: p.category_name || null,
+      categorySlug: p.category_slug || null,
       brand: p.brand_id
         ? { id: Number(p.brand_id), name: p.brand_name, slug: p.brand_slug }
         : null,
