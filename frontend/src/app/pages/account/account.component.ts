@@ -35,6 +35,14 @@ export interface CustomerOrderSummary {
   deliverySlot: string;
   itemCount: number;
   createdAt: string;
+  items?: Array<{
+    productId: number;
+    productName: string;
+    variantLabel?: string | null;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+  }>;
 }
 
 @Component({

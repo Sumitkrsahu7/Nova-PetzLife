@@ -155,10 +155,16 @@ export class LoginComponent implements OnInit {
     });
   }
 
+  regOtp = '';
+  regOtpSent = false;
+  isSendingOtp = false;
+
   setMode(newMode: 'login' | 'register'): void {
     this.mode = newMode;
     this.errorMessage = '';
     this.successMessage = '';
+    this.regOtpSent = false;
+    this.regOtp = '';
   }
 
   togglePasswordVisibility(): void {
@@ -289,6 +295,30 @@ export class LoginComponent implements OnInit {
       return;
     }
 
+    if (!this.regOtpSent) {
+      this.isSendingOtp = true;
+      this.errorMessage = '';
+      this.successMessage = '';
+      this.authService.sendRegisterOtp(this.regEmail.trim().toLowerCase()).subscribe({
+        next: () => {
+          this.isSendingOtp = false;
+          this.regOtpSent = true;
+          this.successMessage = `We sent a 6-digit verification OTP to ${this.regEmail.trim().toLowerCase()}. Please enter it below to complete registration.`;
+        },
+        error: err => {
+          this.isSendingOtp = false;
+          this.errorMessage = err.error?.message || 'Failed to send verification OTP. Please try again.';
+        }
+      });
+      return;
+    }
+
+    const cleanOtp = (this.regOtp || '').trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      this.errorMessage = 'Please enter the 6-digit OTP sent to your email.';
+      return;
+    }
+
     this.isLoading = true;
     this.errorMessage = '';
 
@@ -297,7 +327,8 @@ export class LoginComponent implements OnInit {
       password: this.regPassword,
       firstName: this.regFirstName.trim(),
       lastName: this.regLastName ? this.regLastName.trim() : undefined,
-      phone: cleanPhone
+      phone: cleanPhone,
+      otp: cleanOtp
     };
 
     this.authService.register(payload).subscribe({

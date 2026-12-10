@@ -210,6 +210,13 @@
           </div>
         </div>
 
+        <div class="order-items-summary" *ngIf="order.items && order.items.length > 0" style="margin: 0.6rem 0; padding: 0.55rem 0.75rem; background: #F8FAF9; border-radius: 8px; font-size: 0.85rem; color: #334155;">
+          <div *ngFor="let item of order.items" style="display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0;">
+            <span><strong>{{ item.quantity }}×</strong> {{ item.productName }}<span *ngIf="item.variantLabel"> ({{ item.variantLabel }})</span></span>
+            <span>₹{{ item.lineTotal | number:'1.2-2' }}</span>
+          </div>
+        </div>
+
         <div class="order-actions">
           <button
             type="button"

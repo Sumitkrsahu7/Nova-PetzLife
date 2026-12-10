@@ -243,9 +243,28 @@
         </span>
       </div>
 
-      <button type="submit" class="btn btn-primary btn-block" [disabled]="isLoading">
-        <span *ngIf="isLoading" class="spinner"></span>
-        <span *ngIf="!isLoading">Create Account</span>
+      <div *ngIf="regOtpSent" class="form-group" style="margin-top: 0.75rem;">
+        <label for="regOtp">Email Verification OTP *</label>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+          <input
+            type="text"
+            id="regOtp"
+            name="regOtp"
+            [(ngModel)]="regOtp"
+            maxlength="6"
+            inputmode="numeric"
+            placeholder="Enter 6-digit OTP"
+            required
+          />
+          <button type="button" class="link-btn" (click)="regOtpSent = false; onRegisterSubmit()" [disabled]="isSendingOtp" style="white-space: nowrap;">
+            Resend OTP
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block" [disabled]="isLoading || isSendingOtp">
+        <span *ngIf="isLoading || isSendingOtp" class="spinner"></span>
+        <span *ngIf="!isLoading && !isSendingOtp">{{ regOtpSent ? 'Verify OTP &amp; Create Account' : 'Send Email OTP &amp; Continue' }}</span>
       </button>
 
       <!-- OAuth Social Divider -->

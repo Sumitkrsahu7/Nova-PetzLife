@@ -56,7 +56,7 @@
           </tr>
           <tr>
             <td><strong>{{ invoice.storeGstin ? 'Invoice Date:' : 'Receipt Date:' }}</strong></td>
-            <td>{{ invoice.invoiceDate }}</td>
+            <td>{{ invoice.invoiceDate | date:'medium':'+0530' }}</td>
           </tr>
           <tr>
             <td><strong>Order No:</strong></td>
@@ -64,7 +64,7 @@
           </tr>
           <tr>
             <td><strong>Order Date:</strong></td>
-            <td>{{ invoice.orderDate | date:'medium' }}</td>
+            <td>{{ invoice.orderDate | date:'medium':'+0530' }}</td>
           </tr>
           <tr>
             <td><strong>Payment Method:</strong></td>

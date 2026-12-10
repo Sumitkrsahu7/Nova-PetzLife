@@ -15,6 +15,7 @@ import {
   signAccessToken,
 } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { verifyEmailOtp } from "@/lib/email-otp";
 import { pool } from "@/lib/db";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
@@ -24,6 +25,7 @@ const registerSchema = z.object({
   firstName: z.string().min(1).max(100),
   lastName: z.string().min(1).max(100),
   phone: z.string().max(20).optional().nullable(),
+  otp: z.string().regex(/^\d{6}$/, "6-digit email OTP is required"),
 });
 
 export async function POST(request: NextRequest) {
@@ -51,6 +53,11 @@ export async function POST(request: NextRequest) {
     );
     if (existing.length > 0) {
       return fail("An account with this email already exists", 409);
+    }
+
+    const otpCheck = await verifyEmailOtp(email, "REGISTER", parsed.data.otp, true);
+    if (!otpCheck.ok) {
+      return badRequest(otpCheck.reason || "Invalid or expired email OTP");
     }
 
     await conn.beginTransaction();

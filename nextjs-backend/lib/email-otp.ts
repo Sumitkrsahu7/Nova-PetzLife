@@ -1,0 +1,133 @@
+import crypto from "crypto";
+import { execute, queryOne } from "@/lib/db";
+import type { RowDataPacket } from "mysql2/promise";
+
+export type OtpPurpose = "REGISTER" | "RESET_PASSWORD";
+
+let tableEnsured = false;
+
+export async function ensureEmailOtpTable(): Promise<void> {
+  if (tableEnsured) return;
+  await execute(`
+    CREATE TABLE IF NOT EXISTS email_otp_verifications (
+      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+      email VARCHAR(255) NOT NULL,
+      purpose VARCHAR(40) NOT NULL,
+      otp_hash VARCHAR(64) NOT NULL,
+      attempts INT NOT NULL DEFAULT 0,
+      is_used TINYINT(1) NOT NULL DEFAULT 0,
+      expires_at DATETIME NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_email_purpose (email, purpose)
+    )
+  `);
+  tableEnsured = true;
+}
+
+export function hashOtp(otp: string): string {
+  return crypto.createHash("sha256").update(otp.trim()).digest("hex");
+}
+
+async function sendOtpEmail(
+  toEmail: string,
+  otp: string,
+  purpose: OtpPurpose
+): Promise<{ sent: boolean; channel: string }> {
+  const subject =
+    purpose === "REGISTER"
+      ? "Nova PetzLife — Verify Your Registration OTP"
+      : "Nova PetzLife — Password Reset OTP";
+  const text = `Your Nova PetzLife verification code is: ${otp}\n\nThis code is valid for 10 minutes. Do not share it with anyone.`;
+
+  const resendKey = process.env.RESEND_API_KEY;
+  if (resendKey) {
+    try {
+      const from = process.env.EMAIL_FROM || "Nova PetzLife <noreply@novapetzlife.com>";
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ from, to: [toEmail], subject, text }),
+      });
+      if (res.ok) return { sent: true, channel: "RESEND" };
+    } catch (e) {
+      console.error("Resend email error:", e);
+    }
+  }
+
+  console.info(`[EMAIL OTP] (${purpose}) to ${toEmail}: ${otp}`);
+  return { sent: false, channel: "SERVER_LOG" };
+}
+
+export async function issueEmailOtp(
+  rawEmail: string,
+  purpose: OtpPurpose
+): Promise<{ channel: string }> {
+  await ensureEmailOtpTable();
+  const email = rawEmail.trim().toLowerCase();
+  const otp = String(crypto.randomInt(100000, 999999));
+  const otpHash = hashOtp(otp);
+
+  await execute(
+    "UPDATE email_otp_verifications SET is_used = 1 WHERE LOWER(email) = ? AND purpose = ? AND is_used = 0",
+    [email, purpose]
+  );
+
+  await execute(
+    `INSERT INTO email_otp_verifications (email, purpose, otp_hash, attempts, is_used, expires_at, created_at)
+     VALUES (?, ?, ?, 0, 0, DATE_ADD(NOW(), INTERVAL 10 MINUTE), NOW())`,
+    [email, purpose, otpHash]
+  );
+
+  const delivery = await sendOtpEmail(email, otp, purpose);
+  return { channel: delivery.channel };
+}
+
+export async function verifyEmailOtp(
+  rawEmail: string,
+  purpose: OtpPurpose,
+  otp: string,
+  consume = true
+): Promise<{ ok: boolean; reason?: string }> {
+  await ensureEmailOtpTable();
+  const email = rawEmail.trim().toLowerCase();
+  const row = await queryOne<
+    RowDataPacket & { id: number; otp_hash: string; attempts: number }
+  >(
+    `SELECT id, otp_hash, attempts
+     FROM email_otp_verifications
+     WHERE LOWER(email) = ? AND purpose = ? AND is_used = 0 AND expires_at > NOW()
+     ORDER BY id DESC LIMIT 1`,
+    [email, purpose]
+  );
+
+  if (!row) {
+    return { ok: false, reason: "OTP expired or not requested. Please request a new OTP." };
+  }
+
+  if (Number(row.attempts) >= 5) {
+    return { ok: false, reason: "Too many invalid OTP attempts. Please request a new OTP." };
+  }
+
+  const candidateHash = hashOtp(otp);
+  const a = Buffer.from(candidateHash, "hex");
+  const b = Buffer.from(String(row.otp_hash), "hex");
+  const matches = a.length === b.length && crypto.timingSafeEqual(a, b);
+
+  if (!matches) {
+    await execute(
+      "UPDATE email_otp_verifications SET attempts = attempts + 1 WHERE id = ?",
+      [row.id]
+    );
+    return { ok: false, reason: "Invalid OTP code. Please check your email and try again." };
+  }
+
+  if (consume) {
+    await execute("UPDATE email_otp_verifications SET is_used = 1 WHERE id = ?", [
+      row.id,
+    ]);
+  }
+  return { ok: true };
+}

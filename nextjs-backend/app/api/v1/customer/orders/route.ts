@@ -32,6 +32,45 @@ export async function GET(request: NextRequest) {
       [ctx.customerId, size, page * size]
     );
 
+    const orderIds = rows.map((o) => Number(o.id));
+    const itemsByOrder = new Map<number, Array<{
+      productId: number;
+      productName: string;
+      variantLabel: string | null;
+      quantity: number;
+      unitPrice: number;
+      lineTotal: number;
+    }>>();
+
+    if (orderIds.length > 0) {
+      const placeholders = orderIds.map(() => "?").join(",");
+      const itemRows = await query<RowDataPacket[]>(
+        `SELECT oi.order_id, oi.product_id, oi.product_name, pv.variant_name,
+                oi.quantity, oi.unit_price, oi.total_price, p.name AS joined_product_name
+         FROM order_items oi
+         LEFT JOIN products p ON p.id = oi.product_id
+         LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+         WHERE oi.order_id IN (${placeholders})
+         ORDER BY oi.id ASC`,
+        orderIds
+      );
+      for (const it of itemRows) {
+        const oid = Number(it.order_id);
+        const list = itemsByOrder.get(oid) || [];
+        const qty = Number(it.quantity || 1);
+        const unitPrice = Number(it.unit_price || 0);
+        list.push({
+          productId: Number(it.product_id),
+          productName: it.product_name || it.joined_product_name || "Item",
+          variantLabel: it.variant_name || null,
+          quantity: qty,
+          unitPrice,
+          lineTotal: Number(it.total_price ?? unitPrice * qty),
+        });
+        itemsByOrder.set(oid, list);
+      }
+    }
+
     const content = rows.map((o) => ({
       id: Number(o.id),
       orderNumber: o.order_number,
@@ -45,6 +84,7 @@ export async function GET(request: NextRequest) {
       finalPayableAmount: Number(o.final_payable_amount),
       deliverySlot: o.delivery_slot,
       createdAt: o.created_at,
+      items: itemsByOrder.get(Number(o.id)) || [],
     }));
 
     return ok(

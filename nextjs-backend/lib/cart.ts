@@ -133,6 +133,7 @@ export async function getCartDto(cart: CartRow) {
   const rows = await query<CartItemJoinedRow[]>(
     `SELECT ci.id, ci.cart_id, ci.product_id, ci.variant_id, ci.quantity, ci.unit_price,
             p.name AS product_name, p.slug AS product_slug, p.sku AS product_sku,
+            b.name AS brand_name,
             c.slug AS category_slug, p.base_price, p.discounted_price,
             pv.variant_name, pv.price AS variant_price, pv.discounted_price AS variant_discounted_price,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.display_order ASC, pi.id ASC LIMIT 1) AS primary_image_url,
@@ -145,6 +146,7 @@ export async function getCartDto(cart: CartRow) {
             ) AS available_stock
      FROM cart_items ci
      JOIN products p ON p.id = ci.product_id
+     LEFT JOIN brands b ON b.id = p.brand_id
      LEFT JOIN categories c ON c.id = p.category_id
      LEFT JOIN product_variants pv ON pv.id = ci.variant_id
      WHERE ci.cart_id = ?
@@ -171,13 +173,18 @@ export async function getCartDto(cart: CartRow) {
       variantId: r.variant_id !== null ? Number(r.variant_id) : null,
       productName: r.product_name,
       productSlug: r.product_slug,
+      brandName: (r.brand_name as string) || "Novapetz",
       sku: r.product_sku,
       categorySlug: r.category_slug,
       variantName: r.variant_name,
       imageUrl: r.primary_image_url,
+      primaryImageUrl: r.primary_image_url,
       quantity: qty,
       unitPrice: effectivePrice,
       lineTotal,
+      totalPrice: lineTotal,
+      returnAllowed: true,
+      returnWindowDays: 7,
       availableStock: Number(r.available_stock || 0),
       inStock: Number(r.available_stock || 0) >= qty,
     };

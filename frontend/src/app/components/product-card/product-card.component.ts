@@ -1,7 +1,8 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { ProductCardData, ProductVariant } from '../../models/product.model';
+import { CartItem, CartService } from '../../core/services/cart.service';
 
 @Component({
   selector: 'app-product-card',
@@ -15,10 +16,43 @@ export class ProductCardComponent {
   @Output() addToCart = new EventEmitter<{ product: ProductCardData; variant?: ProductVariant }>();
   @Output() toggleWishlist = new EventEmitter<ProductCardData>();
 
+  private cartService = inject(CartService);
+
   selectedVariant?: ProductVariant;
   isWishlisted: boolean = false;
   addedFeedback: boolean = false;
   isHovered: boolean = false;
+
+  get cartItem(): CartItem | null {
+    const items = this.cartService.getCurrentCart()?.items || [];
+    const targetVariantId = this.selectedVariant?.id ?? null;
+    return items.find(
+      (i: CartItem) => i.productId === this.product.id && (i.variantId ?? null) === targetVariantId
+    ) || null;
+  }
+
+  get cartQuantity(): number {
+    return this.cartItem?.quantity || 0;
+  }
+
+  incrementCart(): void {
+    const item = this.cartItem;
+    if (!item) {
+      this.onAddToCart();
+      return;
+    }
+    this.cartService.updateQuantity(item.id, item.quantity + 1).subscribe({ error: () => {} });
+  }
+
+  decrementCart(): void {
+    const item = this.cartItem;
+    if (!item) return;
+    if (item.quantity <= 1) {
+      this.cartService.removeItem(item.id).subscribe({ error: () => {} });
+    } else {
+      this.cartService.updateQuantity(item.id, item.quantity - 1).subscribe({ error: () => {} });
+    }
+  }
 
   get displayImageUrl(): string {
     if (this.isHovered && this.product.backImageUrl) {
