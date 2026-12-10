@@ -47,6 +47,7 @@ export async function GET(request: NextRequest) {
         googlePlaceId: row.google_place_id,
         directionsUrl: row.directions_url,
         isVerified: Boolean(row.is_verified),
+        verifiedAt: row.verified_at || null,
       },
       "Shop location fetched"
     );

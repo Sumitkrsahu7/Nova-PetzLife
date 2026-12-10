@@ -77,7 +77,14 @@ export async function POST(request: NextRequest) {
           }
     );
 
-    return ok(result, "Delivery eligibility checked");
+    return ok(
+      {
+        ...result,
+        isEligible: result.eligible,
+        deliveryRadiusKm: maxRadiusKm,
+      },
+      "Delivery eligibility checked"
+    );
   } catch (err) {
     console.error("Delivery eligibility error:", err);
     return serverError("Failed to check delivery eligibility");

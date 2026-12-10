@@ -20,6 +20,44 @@ const updatePetSchema = z.object({
   foodSensitivities: z.string().max(1000).optional().nullable(),
 });
 
+export async function GET(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const ctx = await resolveCartContext(request);
+    if (!ctx.user || ctx.customerId === null) {
+      return unauthorized("Authentication required");
+    }
+
+    const { id } = await context.params;
+    if (!/^\d+$/.test(id)) return badRequest("Invalid pet ID");
+
+    const row = await queryOne<RowDataPacket>(
+      "SELECT * FROM pet_profiles WHERE id = ? AND customer_id = ? LIMIT 1",
+      [Number(id), ctx.customerId]
+    );
+    if (!row) return notFound("Pet profile not found");
+
+    return ok(
+      {
+        id: Number(row.id),
+        petName: row.pet_name,
+        petType: row.pet_type,
+        breed: row.breed,
+        lifeStage: row.life_stage,
+        dietaryPreferences: row.dietary_preferences,
+        foodSensitivities: row.food_sensitivities,
+        createdAt: row.created_at,
+      },
+      "Pet profile fetched"
+    );
+  } catch (err) {
+    console.error("Get pet error:", err);
+    return serverError("Failed to fetch pet profile");
+  }
+}
+
 export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
