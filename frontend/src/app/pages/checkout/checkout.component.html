@@ -123,6 +123,12 @@
               <input type="checkbox" [(ngModel)]="saveAddressToProfile">
               <span>Save this address to my profile for future orders</span>
             </label>
+
+            <div class="new-address-actions" style="margin-top: 0.75rem;">
+              <button type="button" class="btn-add-address" (click)="verifyAndSaveNewAddress()">
+                ✓ Verify &amp; Save Address
+              </button>
+            </div>
           </div>
 
           <!-- Live Delivery Eligibility Feedback -->

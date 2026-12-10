@@ -109,6 +109,36 @@ export class DashboardComponent implements OnInit {
         this.recentOrders = [];
       }
     });
+
+    // 3. Fetch live shop location, radius & owner verification status
+    this.orderService.getShopLocation().subscribe({
+      next: res => {
+        if (res?.success && res.data) {
+          const loc = res.data;
+          const radius = Number(loc.deliveryRadiusKm) || 20;
+          this.shopLocationData = {
+            shopName: loc.shopName || this.shopLocationData.shopName,
+            address: [loc.addressLine, loc.city, loc.state, loc.pinCode].filter(Boolean).join(', '),
+            city: loc.city || this.shopLocationData.city,
+            state: loc.state || this.shopLocationData.state,
+            pincode: loc.pinCode || this.shopLocationData.pincode,
+            googlePlaceId: loc.googlePlaceId || this.shopLocationData.googlePlaceId,
+            latitude: Number(loc.latitude) || this.shopLocationData.latitude,
+            longitude: Number(loc.longitude) || this.shopLocationData.longitude,
+            deliveryRadiusKm: radius,
+            isOwnerApproved: Boolean(loc.isVerified),
+            verifiedDate: loc.verifiedAt
+              ? new Date(loc.verifiedAt).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+              : null
+          };
+          this.kpiMetrics[1].value = `${radius} km`;
+          this.kpiMetrics[1].subtitle = `${loc.city || 'Kuravankonam'} Straight-Line Radius`;
+        }
+      },
+      error: () => {
+        // Keep defaults on error
+      }
+    });
   }
 
   toggleOwnerLocationApproval(): void {

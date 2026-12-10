@@ -200,6 +200,39 @@ export class CheckoutComponent implements OnInit {
     }
   }
 
+  verifyAndSaveNewAddress(): void {
+    this.errorMessage = '';
+    if (!this.recipientName.trim() || !this.phone.trim() || !this.addressLine1.trim() || !this.postalCode.trim()) {
+      this.errorMessage = 'Please fill in Full Name, Phone Number, Street Address, and PIN Code.';
+      return;
+    }
+    this.runDeliveryCheck();
+    if (this.saveAddressToProfile && this.authService.isAuthenticated()) {
+      this.http.post<any>(`${environment.apiUrl}/customer/addresses`, {
+        recipientName: this.recipientName.trim(),
+        phone: this.phone.trim(),
+        addressLine1: this.addressLine1.trim(),
+        addressLine2: this.addressLine2.trim() || undefined,
+        landmark: this.landmark.trim() || undefined,
+        city: this.city.trim() || 'Thiruvananthapuram',
+        state: this.state.trim() || 'Kerala',
+        postalCode: this.postalCode.trim(),
+        latitude: this.latitude,
+        longitude: this.longitude,
+        isDefault: this.savedAddresses.length === 0
+      }).subscribe({
+        next: (res: any) => {
+          if (res?.success && res.data) {
+            this.savedAddresses.unshift(res.data);
+            this.selectedAddressId = res.data.id;
+            this.useNewAddress = false;
+          }
+        },
+        error: () => {}
+      });
+    }
+  }
+
   prefillUserProfile(): void {
     const user = this.authService.getCurrentUser();
     if (user) {

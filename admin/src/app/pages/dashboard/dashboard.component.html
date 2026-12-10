@@ -76,7 +76,7 @@
     </div>
     <div class="card-details-col">
       <div class="title-strip">
-        <h3>Shop Location & 20 km Delivery Radius Configuration</h3>
+        <h3>Shop Location &amp; {{ shopLocationData.deliveryRadiusKm }} km Delivery Radius Configuration</h3>
         <span class="approval-badge" [class.badge-approved]="shopLocationData.isOwnerApproved">
           {{ shopLocationData.isOwnerApproved ? 'OWNER APPROVED & ACTIVE' : 'PENDING OWNER VERIFICATION' }}
         </span>
