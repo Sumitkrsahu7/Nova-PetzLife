@@ -501,10 +501,10 @@ export async function checkoutOrder(
     const deliveryCharge = delivEval.deliveryCharge;
     const finalPayableAmount = round2(remaining + deliveryCharge + codFee);
 
-    const orderNumber = `NPL-${Date.now()}-${crypto
-      .randomBytes(2)
-      .toString("hex")
-      .toUpperCase()}`;
+    const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    const ymd = nowIst.toISOString().slice(0, 10).replace(/-/g, "");
+    const suffix = crypto.randomInt(1000, 9999);
+    const orderNumber = `NPL-${ymd}-${suffix}`;
     const initialStatus = isCod ? "CONFIRMED" : "PENDING_PAYMENT";
 
     const [orderRes] = await conn.execute<ResultSetHeader>(

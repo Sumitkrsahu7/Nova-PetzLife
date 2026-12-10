@@ -27,9 +27,10 @@ export async function GET(
 
     const [items, history] = await Promise.all([
       query<RowDataPacket[]>(
-        `SELECT oi.*, p.name AS product_name
+        `SELECT oi.*, p.name AS joined_product_name, pv.variant_name
          FROM order_items oi
          LEFT JOIN products p ON p.id = oi.product_id
+         LEFT JOIN product_variants pv ON pv.id = oi.variant_id
          WHERE oi.order_id = ?`,
         [o.id]
       ),
@@ -71,11 +72,11 @@ export async function GET(
         items: items.map((it) => ({
           id: Number(it.id),
           productId: Number(it.product_id),
-          productName: it.product_name_snapshot || it.product_name || "Item",
-          variantLabel: it.variant_label_snapshot || null,
+          productName: it.product_name || it.joined_product_name || "Item",
+          variantLabel: it.variant_name || null,
           quantity: Number(it.quantity),
           unitPrice: Number(it.unit_price),
-          lineTotal: Number(it.line_total),
+          lineTotal: Number(it.total_price ?? Number(it.unit_price) * Number(it.quantity)),
         })),
         statusHistory: history.map((h) => ({
           status: h.status,

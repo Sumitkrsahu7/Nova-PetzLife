@@ -77,7 +77,11 @@ export class AuthService implements OnDestroy {
     );
   }
 
-  register(payload: { email: string; password: string; firstName: string; lastName?: string; phone?: string }): Observable<any> {
+  sendRegisterOtp(email: string): Observable<any> {
+    return this.http.post<any>(`${environment.apiUrl}/auth/register/send-otp`, { email });
+  }
+
+  register(payload: { email: string; password: string; firstName: string; lastName?: string; phone?: string; otp: string }): Observable<any> {
     return this.http.post<any>(`${environment.apiUrl}/auth/register`, payload, { withCredentials: true }).pipe(
       tap(res => {
         const authData = res?.data || res;
@@ -86,6 +90,10 @@ export class AuthService implements OnDestroy {
         }
       })
     );
+  }
+
+  resetPasswordWithOtp(payload: { email: string; otp: string; newPassword: string }): Observable<any> {
+    return this.http.post<any>(`${environment.apiUrl}/auth/reset-password`, payload);
   }
 
   loginWithGoogle(credential: string): Observable<any> {

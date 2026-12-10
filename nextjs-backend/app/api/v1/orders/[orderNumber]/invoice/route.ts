@@ -57,7 +57,15 @@ export async function GET(
 
     const [items, shop] = await Promise.all([
       query<RowDataPacket[]>(
-        "SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC",
+        `SELECT oi.*, p.name AS joined_product_name, p.sku AS joined_sku,
+                b.name AS joined_brand_name,
+                pv.variant_name AS joined_variant_name
+         FROM order_items oi
+         LEFT JOIN products p ON p.id = oi.product_id
+         LEFT JOIN brands b ON b.id = p.brand_id
+         LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+         WHERE oi.order_id = ?
+         ORDER BY oi.id ASC`,
         [order.id]
       ),
       queryOne<RowDataPacket>(
@@ -105,7 +113,7 @@ export async function GET(
         storePhone: process.env.STORE_PHONE || "+91 98765 43200",
         invoiceNumber:
           inv?.invoice_number || `INV-${order.order_number}`,
-        invoiceDate: inv?.invoice_date || order.created_at,
+        invoiceDate: inv?.created_at || order.created_at,
         orderNumber: order.order_number,
         orderDate: order.created_at,
         paymentMethod: order.payment_method,
@@ -121,22 +129,34 @@ export async function GET(
           String(addr.phone || order.cust_phone || ""),
         customerEmail: String(order.cust_email || ctx.user.email || ""),
         deliveryAddress: formattedAddress,
-        items: items.map((it, idx) => ({
-          itemNumber: idx + 1,
-          productName: it.product_name,
-          brandName: it.brand_name || "Novapetz",
-          sku: it.sku,
-          hsnCode: it.hsn_code || "2309",
-          quantity: Number(it.quantity),
-          unitPrice: Number(it.unit_price),
-          taxableAmount: Number(it.total_price),
-          cgstRate: Number(it.tax_rate || 0) / 2,
-          cgstAmount: Number(it.tax_amount || 0) / 2,
-          sgstRate: Number(it.tax_rate || 0) / 2,
-          sgstAmount: Number(it.tax_amount || 0) / 2,
-          grossTotal: Number(it.total_price),
-          returnPolicySummary: "7-Day Return Policy",
-        })),
+        items: items.map((it, idx) => {
+          const qty = Number(it.quantity || 1);
+          const unitPrice = Number(it.unit_price || 0);
+          const lineTotal = Number(it.total_price ?? unitPrice * qty);
+          const prodName =
+            it.product_name ||
+            it.joined_product_name ||
+            "Pet Care Item";
+          const variantLbl = it.joined_variant_name
+            ? ` (${it.joined_variant_name})`
+            : "";
+          return {
+            itemNumber: idx + 1,
+            productName: `${prodName}${variantLbl}`,
+            brandName: it.brand_name || it.joined_brand_name || "Novapetz",
+            sku: it.sku || it.joined_sku || "-",
+            hsnCode: it.hsn_code || "2309",
+            quantity: qty,
+            unitPrice,
+            taxableAmount: lineTotal,
+            cgstRate: Number(it.tax_rate || 0) / 2,
+            cgstAmount: Number(it.tax_amount || 0) / 2,
+            sgstRate: Number(it.tax_rate || 0) / 2,
+            sgstAmount: Number(it.tax_amount || 0) / 2,
+            grossTotal: lineTotal,
+            returnPolicySummary: "7-Day Return Policy",
+          };
+        }),
         totalTaxableValue: totalTaxable,
         totalCgst,
         totalSgst,
