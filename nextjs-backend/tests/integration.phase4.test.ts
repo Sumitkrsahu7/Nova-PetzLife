@@ -41,7 +41,18 @@ test("Phase 4 Admin RBAC, Pets, Marketing Consent & Security Suite", async (t) =
     }
   });
 
-  // Register Customer A and Customer B
+  // Register Customer A and Customer B with Email OTP
+  async function getTestOtp(email: string, otp = "123456") {
+    await api("/api/v1/auth/register/send-otp", { method: "POST", body: JSON.stringify({ email }) });
+    const c = await mysql.createConnection(process.env.DATABASE_URL!);
+    try {
+      const h = crypto.createHash("sha256").update(otp).digest("hex");
+      await c.execute("UPDATE email_otp_verifications SET otp_hash = ? WHERE LOWER(email) = ? AND purpose = 'REGISTER' AND is_used = 0", [h, email.toLowerCase()]);
+    } finally { await c.end(); }
+    return otp;
+  }
+
+  const otpA = await getTestOtp(emailA);
   const regA = await api("/api/v1/auth/register", {
     method: "POST",
     body: JSON.stringify({
@@ -49,12 +60,14 @@ test("Phase 4 Admin RBAC, Pets, Marketing Consent & Security Suite", async (t) =
       password: "TestPassword123!",
       firstName: "Pet",
       lastName: "ParentA",
+      otp: otpA,
     }),
   });
   assert.equal(regA.status, 201);
   const tokenA = regA.json.data.accessToken as string;
   const userAId = regA.json.data.user.id as number;
 
+  const otpB = await getTestOtp(emailB);
   const regB = await api("/api/v1/auth/register", {
     method: "POST",
     body: JSON.stringify({
@@ -62,6 +75,7 @@ test("Phase 4 Admin RBAC, Pets, Marketing Consent & Security Suite", async (t) =
       password: "TestPassword123!",
       firstName: "Pet",
       lastName: "ParentB",
+      otp: otpB,
     }),
   });
   assert.equal(regB.status, 201);

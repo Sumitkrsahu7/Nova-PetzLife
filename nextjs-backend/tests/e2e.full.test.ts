@@ -35,6 +35,13 @@ test("Full E2E: User + Super Admin + Sub-Admin + Hacker Penetration Suite", asyn
 
   await t.test("1. Customer Journey: Register, Profile, Address, Pet, Cart, Checkout, Review, Support, Delete Account", async () => {
     // Register (also test Role Injection / Mass Assignment!)
+    await api("/api/v1/auth/register/send-otp", { method: "POST", body: JSON.stringify({ email: custEmail }) });
+    const otpConn = await mysql.createConnection(process.env.DATABASE_URL!);
+    try {
+      const h = crypto.createHash("sha256").update("123456").digest("hex");
+      await otpConn.execute("UPDATE email_otp_verifications SET otp_hash = ? WHERE LOWER(email) = ? AND purpose = 'REGISTER' AND is_used = 0", [h, custEmail.toLowerCase()]);
+    } finally { await otpConn.end(); }
+
     const reg = await api("/api/v1/auth/register", {
       method: "POST",
       body: JSON.stringify({
@@ -43,6 +50,7 @@ test("Full E2E: User + Super Admin + Sub-Admin + Hacker Penetration Suite", asyn
         firstName: "E2E",
         lastName: "Customer",
         phone: "9876500001",
+        otp: "123456",
         roles: ["ROLE_SUPER_ADMIN"], // Hacker attempt: mass assignment
       }),
     });

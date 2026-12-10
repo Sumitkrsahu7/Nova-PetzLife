@@ -136,6 +136,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   if (token && !req.headers.has('Authorization') && !req.url.includes('/auth/refresh')) {
     if (!authService.isTokenExpired(token)) {
       modifiedReq = addTokenHeader(req, token);
+    } else {
+      authService.logout(false);
     }
   }
 

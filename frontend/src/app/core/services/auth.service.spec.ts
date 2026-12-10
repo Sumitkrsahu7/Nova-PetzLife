@@ -116,10 +116,11 @@ describe('AuthService Cross-Tab Synchronization & Logout', () => {
       lastName: 'Tab',
       roles: ['ROLE_CUSTOMER']
     };
-    service.updateCurrentUser(mockUser, 'active-customer-token');
+    const validJwt = `eyJhbGciOiJIUzI1NiJ9.${btoa(JSON.stringify({ exp: 9999999999 }))}.sig`;
+    service.updateCurrentUser(mockUser, validJwt);
 
     expect(service.getCurrentUser()).toEqual(mockUser);
-    expect(service.getToken()).toBe('active-customer-token');
+    expect(service.getToken()).toBe(validJwt);
 
     let rebroadcastReceived = false;
     if (peerChannel) {
@@ -153,7 +154,8 @@ describe('AuthService Cross-Tab Synchronization & Logout', () => {
       lastName: 'Isolated',
       roles: ['ROLE_CUSTOMER']
     };
-    service.updateCurrentUser(mockUser, 'customer-stay-logged-in');
+    const validJwt2 = `eyJhbGciOiJIUzI1NiJ9.${btoa(JSON.stringify({ exp: 9999999999 }))}.sig`;
+    service.updateCurrentUser(mockUser, validJwt2);
 
     if (adminPeerChannel) {
       // Post LOGOUT on the ADMIN channel
@@ -162,7 +164,7 @@ describe('AuthService Cross-Tab Synchronization & Logout', () => {
 
     setTimeout(() => {
       // Customer state should remain unaffected
-      expect(service.getToken()).toBe('customer-stay-logged-in');
+      expect(service.getToken()).toBe(validJwt2);
       expect(service.getCurrentUser()).toEqual(mockUser);
       httpMock.expectNone(`${environment.apiUrl}/auth/logout`);
       done();

@@ -38,18 +38,51 @@ async function sendOtpEmail(
       ? "Nova PetzLife — Verify Your Registration OTP"
       : "Nova PetzLife — Password Reset OTP";
   const text = `Your Nova PetzLife verification code is: ${otp}\n\nThis code is valid for 10 minutes. Do not share it with anyone.`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 10px;">
+      <h2 style="color: #14532d; margin-top: 0;">Nova PetzLife</h2>
+      <p>${purpose === "REGISTER" ? "Use this OTP to complete your registration:" : "Use this OTP to reset your password:"}</p>
+      <div style="font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #14532d; background: #f0fdf4; padding: 14px 20px; text-align: center; border-radius: 8px; margin: 16px 0;">
+        ${otp}
+      </div>
+      <p style="font-size: 13px; color: #64748b;">This code expires in 10 minutes. If you did not request this, please ignore this email.</p>
+    </div>
+  `;
 
+  // 1. SMTP (Gmail e.g. velanture@gmail.com or custom domain SMTP e.g. velanture.com)
+  const smtpHost = process.env.SMTP_HOST || (process.env.SMTP_USER?.endsWith("@gmail.com") ? "smtp.gmail.com" : "");
+  const smtpUser = process.env.SMTP_USER;
+  const smtpPass = process.env.SMTP_PASS;
+  if (smtpHost && smtpUser && smtpPass) {
+    try {
+      const nodemailer = await import("nodemailer");
+      const port = Number(process.env.SMTP_PORT || 465);
+      const transporter = nodemailer.default.createTransport({
+        host: smtpHost,
+        port,
+        secure: port === 465,
+        auth: { user: smtpUser, pass: smtpPass },
+      });
+      const from = process.env.EMAIL_FROM || `Nova PetzLife <${smtpUser}>`;
+      await transporter.sendMail({ from, to: toEmail, subject, text, html });
+      return { sent: true, channel: "SMTP" };
+    } catch (e) {
+      console.error("SMTP email error:", e);
+    }
+  }
+
+  // 2. Resend HTTP API (velanture.com verified domain)
   const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {
     try {
-      const from = process.env.EMAIL_FROM || "Nova PetzLife <noreply@novapetzlife.com>";
+      const from = process.env.EMAIL_FROM || "Nova PetzLife <noreply@velanture.com>";
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${resendKey}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ from, to: [toEmail], subject, text }),
+        body: JSON.stringify({ from, to: [toEmail], subject, text, html }),
       });
       if (res.ok) return { sent: true, channel: "RESEND" };
     } catch (e) {

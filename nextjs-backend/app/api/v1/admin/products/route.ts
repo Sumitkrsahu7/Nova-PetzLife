@@ -22,6 +22,7 @@ const createProductSchema = z.object({
   isFeatured: z.boolean().optional().default(false),
   initialStock: z.coerce.number().int().min(0).optional().default(10),
   imageUrl: z.string().max(500).optional().nullable(),
+  imageUrls: z.array(z.string().max(500)).optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -150,11 +151,18 @@ export async function POST(request: NextRequest) {
       [productId, d.initialStock, d.initialStock]
     );
 
-    if (d.imageUrl) {
+    const urlsToInsert =
+      d.imageUrls && d.imageUrls.length > 0
+        ? d.imageUrls.map((u) => u.trim()).filter(Boolean)
+        : d.imageUrl
+          ? [d.imageUrl.trim()]
+          : [];
+
+    for (let i = 0; i < urlsToInsert.length; i++) {
       await conn.execute(
         `INSERT INTO product_images (product_id, image_url, alt_text, display_order, is_primary, created_at)
-         VALUES (?, ?, ?, 0, 1, NOW())`,
-        [productId, d.imageUrl.trim(), d.name.trim()]
+         VALUES (?, ?, ?, ?, ?, NOW())`,
+        [productId, urlsToInsert[i], d.name.trim(), i, i === 0 ? 1 : 0]
       );
     }
 

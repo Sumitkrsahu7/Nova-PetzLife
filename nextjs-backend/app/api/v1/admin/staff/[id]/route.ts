@@ -41,6 +41,38 @@ export async function PATCH(
   }
 }
 
+export async function PUT(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return fail(auth.message, auth.status);
+
+  const { id } = await context.params;
+  if (!/^\d+$/.test(id)) return badRequest("Invalid staff ID");
+  const targetId = Number(id);
+
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return badRequest("Invalid staff payload");
+
+  try {
+    const firstName = String(body.firstName || "").trim();
+    const lastName = String(body.lastName || "").trim();
+    const phone = body.phone ? String(body.phone).trim() : null;
+    if (!firstName) return badRequest("First name is required");
+
+    const res = await execute(
+      "UPDATE users SET first_name = ?, last_name = ?, phone = ?, updated_at = NOW() WHERE id = ?",
+      [firstName, lastName, phone, targetId]
+    );
+    if (res.affectedRows === 0) return notFound("Staff account not found");
+    return ok({ id: targetId, firstName, lastName, phone }, "Staff profile updated");
+  } catch (err) {
+    console.error("Admin staff PUT error:", err);
+    return serverError("Failed to update staff account");
+  }
+}
+
 export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
