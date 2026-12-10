@@ -9,8 +9,10 @@ const adjustSchema = z.object({
   inventoryId: z.coerce.number().int().positive().optional(),
   productId: z.coerce.number().int().positive().optional(),
   adjustment: z.coerce.number().int().optional(),
+  quantityAdjustment: z.coerce.number().int().optional(),
   newStock: z.coerce.number().int().min(0).optional(),
   minThreshold: z.coerce.number().int().min(0).optional(),
+  reason: z.string().max(255).optional().nullable(),
 });
 
 export async function POST(request: NextRequest) {
@@ -37,10 +39,11 @@ export async function POST(request: NextRequest) {
 
     if (!row) return notFound("Inventory record not found");
 
+    const delta = d.adjustment ?? d.quantityAdjustment ?? 0;
     const nextStock =
       d.newStock !== undefined
         ? d.newStock
-        : Math.max(0, Number(row.available_stock) + (d.adjustment || 0));
+        : Math.max(0, Number(row.available_stock) + delta);
     const nextThresh =
       d.minThreshold !== undefined
         ? d.minThreshold
