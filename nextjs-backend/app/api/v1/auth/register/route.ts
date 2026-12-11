@@ -15,7 +15,7 @@ import {
   signAccessToken,
 } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { verifyEmailOtp } from "@/lib/email-otp";
+import { INDIAN_MOBILE_REGEX, verifyMobileOtp } from "@/lib/mobile-otp";
 import { pool } from "@/lib/db";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
@@ -24,8 +24,13 @@ const registerSchema = z.object({
   password: z.string().min(6).max(128),
   firstName: z.string().min(1).max(100),
   lastName: z.string().min(1).max(100),
-  phone: z.string().max(20).optional().nullable(),
-  otp: z.string().regex(/^\d{6}$/, "6-digit email OTP is required"),
+  phone: z
+    .string()
+    .regex(
+      INDIAN_MOBILE_REGEX,
+      "Please enter a valid 10-digit Indian mobile number (digits only, starting 6-9)"
+    ),
+  otp: z.string().regex(/^\d{6}$/, "6-digit mobile OTP is required"),
 });
 
 export async function POST(request: NextRequest) {
@@ -55,9 +60,17 @@ export async function POST(request: NextRequest) {
       return fail("An account with this email already exists", 409);
     }
 
-    const otpCheck = await verifyEmailOtp(email, "REGISTER", parsed.data.otp, true);
+    const [existingPhone] = await conn.query<RowDataPacket[]>(
+      "SELECT id FROM users WHERE phone = ? LIMIT 1",
+      [phone]
+    );
+    if (existingPhone.length > 0) {
+      return fail("An account with this mobile number already exists", 409);
+    }
+
+    const otpCheck = await verifyMobileOtp(phone, "REGISTER", parsed.data.otp, true);
     if (!otpCheck.ok) {
-      return badRequest(otpCheck.reason || "Invalid or expired email OTP");
+      return badRequest(otpCheck.reason || "Invalid or expired mobile OTP");
     }
 
     await conn.beginTransaction();

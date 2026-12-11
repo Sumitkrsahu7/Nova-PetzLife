@@ -13,6 +13,7 @@ export interface AuthUser {
   phone: string | null;
   isActive: boolean;
   roles: string[];
+  permissions?: string[];
 }
 
 export interface JwtPayload {
@@ -132,6 +133,18 @@ export async function getUserByEmailWithRoles(
     new Set(rows.map((r) => r.role_name).filter((r): r is string => Boolean(r)))
   );
 
+  let permissions: string[] = [];
+  if (roles.some((r) => r === "ROLE_SUPER_ADMIN" || r === "ROLE_STAFF_ADMIN")) {
+    const permRows = await query<(RowDataPacket & { name: string })[]>(
+      `SELECT p.name
+       FROM user_permissions up
+       INNER JOIN permissions p ON p.id = up.permission_id
+       WHERE up.user_id = ?`,
+      [Number(first.id)]
+    );
+    permissions = Array.from(new Set(permRows.map((p) => p.name).filter(Boolean)));
+  }
+
   return {
     id: Number(first.id),
     email: first.email,
@@ -141,6 +154,7 @@ export async function getUserByEmailWithRoles(
     phone: first.phone,
     isActive: Boolean(first.is_active),
     roles,
+    permissions,
   };
 }
 
@@ -182,6 +196,37 @@ export async function requireAdmin(
   return { ok: true, user };
 }
 
+export function hasAnyPermission(
+  user: AuthUser | null,
+  required: string | string[]
+): boolean {
+  if (!user || !user.isActive) return false;
+  if (user.roles.includes("ROLE_SUPER_ADMIN")) return true;
+  if (!user.roles.includes("ROLE_STAFF_ADMIN")) return false;
+  const list = Array.isArray(required) ? required : [required];
+  const userPerms = new Set(user.permissions || []);
+  return list.some((p) => userPerms.has(p));
+}
+
+export async function requireAdminPermission(
+  request: NextRequest,
+  required: string | string[]
+): Promise<
+  | { ok: true; user: AuthUser }
+  | { ok: false; status: 401 | 403; message: string }
+> {
+  const adminCheck = await requireAdmin(request);
+  if (!adminCheck.ok) return adminCheck;
+  if (!hasAnyPermission(adminCheck.user, required)) {
+    return {
+      ok: false,
+      status: 403,
+      message: "You do not have permission to perform this action",
+    };
+  }
+  return { ok: true, user: adminCheck.user };
+}
+
 export async function requireSuperAdmin(
   request: NextRequest
 ): Promise<
@@ -220,7 +265,7 @@ export function buildAuthResponsePayload(params: {
     lastName: user.lastName,
     phone: user.phone,
     roles: user.roles,
-    permissions: [] as string[],
+    permissions: user.permissions ?? [],
     user,
   };
 }

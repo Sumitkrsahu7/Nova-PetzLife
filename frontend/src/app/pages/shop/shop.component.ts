@@ -60,7 +60,7 @@ export class ShopComponent implements OnInit, OnDestroy {
   activeDepartmentId: string | null = null;
   activeDepartmentTitle: string = '';
   activeDepartmentSubtitle: string = '';
-  activeDepartmentIcon: string = '🐾';
+  activeDepartmentIcon: string = '';
 
   // Dynamic Hero Banners from Backend API
   heroSlides: HeroSlideItem[] = [];
@@ -91,36 +91,33 @@ export class ShopComponent implements OnInit, OnDestroy {
     {
       id: 'dog-food',
       name: 'Dog Food',
-      icon: '🥩',
+      icon: '',
       subtitle: 'Dry Kibble, Wet Gravy & Puppy Nutrition',
       tags: ['Dry Kibble', 'Wet Gravy', 'Puppy Nutrition'],
       imageUrl: 'assets/images/shop/cat-dog-food.jpg',
       bgTint: '#E9EFE6',
       petType: 'Dog',
-      categorySlug: 'dog-food'
-    },
+      categorySlug: 'dog-food' },
     {
       id: 'cat-food',
       name: 'Cat Food',
-      icon: '🐟',
+      icon: '',
       subtitle: 'Kitten & Adult Kibble, Gravy Pouches & Treats',
       tags: ['Kitten Formula', 'Ocean Fish', 'Gravy Pouches'],
       imageUrl: 'assets/images/shop/cat-cat-food.jpg',
       bgTint: '#F9F3DB',
       petType: 'Cat',
-      categorySlug: 'cat-food'
-    },
+      categorySlug: 'cat-food' },
     {
       id: 'all',
       name: 'Browse All Products',
-      icon: '📦',
+      icon: '',
       subtitle: 'Complete verified catalog across all categories & brands',
       tags: ['Full Catalog', 'All Categories', 'Every Pet Item'],
       imageUrl: 'assets/images/shop/cat-all.jpg',
       bgTint: '#F1ECE4',
       petType: 'All Pets',
-      categorySlug: 'all'
-    }
+      categorySlug: 'all' }
   ];
 
   // Pagination State
@@ -259,8 +256,7 @@ export class ShopComponent implements OnInit, OnDestroy {
             'cat-care': 'assets/images/shop/cat-cat-care.jpg',
             'cat-litter': 'assets/images/shop/cat-cat-care.jpg',
             'cat-toys': 'assets/images/shop/cat-cat-care.jpg',
-            'grooming': 'assets/images/shop/cat-grooming.jpg'
-          };
+            'grooming': 'assets/images/shop/cat-grooming.jpg' };
 
           const dynamicCards: DepartmentItem[] = res.data
             .filter((c: any) => c.slug && c.slug.toLowerCase() !== 'dogs' && c.slug.toLowerCase() !== 'cats')
@@ -271,7 +267,7 @@ export class ShopComponent implements OnInit, OnDestroy {
               return {
                 id: slug,
                 name: c.name,
-                icon: isCat ? '🐟' : (isDog ? '🥩' : '🐾'),
+                icon: isCat ? '' : (isDog ? '' : ''),
                 subtitle: c.description || `Explore ${c.name} in stock at Nova Petzlife`,
                 tags: [c.name],
                 imageUrl: imageMap[slug] || this.sanitizeImageUrl(c.imageUrl),
@@ -285,14 +281,13 @@ export class ShopComponent implements OnInit, OnDestroy {
           const allCard: DepartmentItem = {
             id: 'all',
             name: 'Browse All Products',
-            icon: '📦',
+            icon: '',
             subtitle: 'Complete verified catalog across all categories & brands',
             tags: ['Full Catalog', 'All Categories', 'Every Pet Item'],
             imageUrl: 'assets/images/shop/cat-all.jpg',
             bgTint: '#F1ECE4',
             petType: 'All Pets',
-            categorySlug: 'all'
-          };
+            categorySlug: 'all' };
 
           this.departmentCards = [...dynamicCards, allCard];
         }
@@ -346,8 +341,7 @@ export class ShopComponent implements OnInit, OnDestroy {
     } else if (this.bestsellerFilter === 'Cat') {
       list = list.filter(p => p.petType === 'Cat' || p.category?.toLowerCase().includes('cat'));
     } else if (this.bestsellerFilter === 'Grooming') {
-      list = list.filter(p =>
-        p.category?.toLowerCase().includes('grooming') ||
+      list = list.filter(p => p.category?.toLowerCase().includes('grooming') ||
         p.category?.toLowerCase().includes('hygiene')
       );
     }
@@ -458,8 +452,7 @@ export class ShopComponent implements OnInit, OnDestroy {
     this.activeHeroSlideIndex = clamped;
     container.scrollTo({
       left: clamped * container.clientWidth,
-      behavior: 'smooth'
-    });
+      behavior: 'smooth' });
   }
 
   pauseHeroAutoScroll(): void {
@@ -497,8 +490,7 @@ export class ShopComponent implements OnInit, OnDestroy {
     if (!el || el.clientWidth <= 0) return;
     el.scrollTo({
       left: this.activeHeroSlideIndex * el.clientWidth,
-      behavior: 'auto'
-    });
+      behavior: 'auto' });
   }
 
   onImageError(event: Event): void {
@@ -520,8 +512,7 @@ export class ShopComponent implements OnInit, OnDestroy {
       this.router.navigate([], {
         relativeTo: this.route,
         queryParams: { department: deptId },
-        queryParamsHandling: ''
-      });
+        queryParamsHandling: '' });
     }
   }
 
@@ -581,15 +572,15 @@ export class ShopComponent implements OnInit, OnDestroy {
       }
     } else if (this.activeDepartmentId === 'all') {
       this.activeDepartmentTitle = 'Complete Store Catalog';
-      this.activeDepartmentIcon = '🛍️';
+      this.activeDepartmentIcon = '';
       this.activeDepartmentSubtitle = 'Browsing all verified pet foods, grooming essentials & accessories in stock.';
     } else if (this.activeDepartmentId === 'grooming') {
       this.activeDepartmentTitle = 'Grooming & Hygiene';
-      this.activeDepartmentIcon = '✨';
+      this.activeDepartmentIcon = '';
       this.activeDepartmentSubtitle = 'Herbal shampoos, tick treatments, de-shedding tools & sanitary pads.';
     } else {
       this.activeDepartmentTitle = this.activeDepartmentId || 'Department Catalog';
-      this.activeDepartmentIcon = '🐾';
+      this.activeDepartmentIcon = '';
       this.activeDepartmentSubtitle = 'Verified products available for direct store dispatch in Thiruvananthapuram.';
     }
   }
@@ -697,8 +688,7 @@ export class ShopComponent implements OnInit, OnDestroy {
 
     // 1. Department Filter
     if (this.activeDepartmentId === 'dog-food') {
-      items = items.filter(p =>
-        p.petType === 'Dog' &&
+      items = items.filter(p => p.petType === 'Dog' &&
         (p.category.toLowerCase().includes('food') ||
          p.name.toLowerCase().includes('food') ||
          p.name.toLowerCase().includes('kibble') ||
@@ -706,14 +696,12 @@ export class ShopComponent implements OnInit, OnDestroy {
          p.name.toLowerCase().includes('gravy'))
       );
     } else if (this.activeDepartmentId === 'dog-care') {
-      items = items.filter(p =>
-        (p.petType === 'Dog' || p.petType === 'All Pets') &&
+      items = items.filter(p => (p.petType === 'Dog' || p.petType === 'All Pets') &&
         (p.category === 'Grooming' || p.category === 'Hygiene' || p.category === 'Accessories' || p.category === 'Supplements') &&
         !p.name.toLowerCase().includes('cat')
       );
     } else if (this.activeDepartmentId === 'cat-food') {
-      items = items.filter(p =>
-        p.petType === 'Cat' &&
+      items = items.filter(p => p.petType === 'Cat' &&
         (p.category.toLowerCase().includes('food') ||
          p.name.toLowerCase().includes('food') ||
          p.name.toLowerCase().includes('gravy') ||
@@ -721,8 +709,7 @@ export class ShopComponent implements OnInit, OnDestroy {
          p.name.toLowerCase().includes('fish'))
       );
     } else if (this.activeDepartmentId === 'cat-care') {
-      items = items.filter(p =>
-        (p.petType === 'Cat' || p.petType === 'All Pets') &&
+      items = items.filter(p => (p.petType === 'Cat' || p.petType === 'All Pets') &&
         (p.category === 'Hygiene' || p.category === 'Grooming' || p.category === 'Accessories') &&
         !p.name.toLowerCase().includes('puppy') &&
         !p.name.toLowerCase().includes('dog')
@@ -737,8 +724,7 @@ export class ShopComponent implements OnInit, OnDestroy {
     // 2. Search Query Filter
     if (this.searchQuery.trim()) {
       const q = this.searchQuery.trim().toLowerCase();
-      items = items.filter(p =>
-        p.name.toLowerCase().includes(q) ||
+      items = items.filter(p => p.name.toLowerCase().includes(q) ||
         p.brand.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q)
       );
@@ -914,7 +900,7 @@ export class ShopComponent implements OnInit, OnDestroy {
       primaryImageUrl: event.product.imageUrl,
       unitPrice: price,
       variantName: event.variant?.name,
-      availableStock: event.variant?.stock || event.product.stockQuantity || 15,
+      availableStock: event.variant?.stock ?? event.product.stockQuantity ?? 0,
       returnAllowed: event.product.returnAllowed ?? true,
       returnWindowDays: 7
     }).subscribe();

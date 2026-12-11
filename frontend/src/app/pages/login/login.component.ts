@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { IdleSessionService } from '../../core/services/idle-session.service';
 import { CartService } from '../../core/services/cart.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { RunningDogLoaderComponent } from '../../components/running-dog-loader/running-dog-loader.component';
@@ -21,6 +22,7 @@ export class LoginComponent implements OnInit {
   // Login fields
   identifier = '';
   password = '';
+  rememberMe = false;
   showPassword = false;
 
   // Register fields
@@ -55,7 +57,18 @@ export class LoginComponent implements OnInit {
       } else {
         this.mode = 'login';
       }
+      if (params['reason'] === 'inactivity') {
+        this.errorMessage = 'Your session expired after 30 minutes of inactivity. Please sign in again.';
+      }
     });
+
+    try {
+      const msg = sessionStorage.getItem(IdleSessionService.EXPIRED_MSG_KEY);
+      if (msg) {
+        this.errorMessage = msg;
+        sessionStorage.removeItem(IdleSessionService.EXPIRED_MSG_KEY);
+      }
+    } catch {}
 
     if (this.authService.isAuthenticated()) {
       this.router.navigateByUrl(this.returnUrl);
@@ -158,6 +171,8 @@ export class LoginComponent implements OnInit {
   regOtp = '';
   regOtpSent = false;
   isSendingOtp = false;
+  resendCooldownSeconds = 0;
+  private resendTimer: ReturnType<typeof setInterval> | null = null;
 
   setMode(newMode: 'login' | 'register'): void {
     this.mode = newMode;
@@ -165,6 +180,68 @@ export class LoginComponent implements OnInit {
     this.successMessage = '';
     this.regOtpSent = false;
     this.regOtp = '';
+    this.clearResendTimer();
+  }
+
+  private clearResendTimer(): void {
+    if (this.resendTimer) {
+      clearInterval(this.resendTimer);
+      this.resendTimer = null;
+    }
+    this.resendCooldownSeconds = 0;
+  }
+
+  private startResendCooldown(seconds: number = 60): void {
+    this.clearResendTimer();
+    this.resendCooldownSeconds = seconds;
+    this.resendTimer = setInterval(() => {
+      this.resendCooldownSeconds = Math.max(0, this.resendCooldownSeconds - 1);
+      if (this.resendCooldownSeconds === 0) {
+        this.clearResendTimer();
+      }
+    }, 1000);
+  }
+
+  onRegPhoneInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const digitsOnly = (input.value || '').replace(/\D/g, '').slice(0, 10);
+    this.regPhone = digitsOnly;
+    input.value = digitsOnly;
+    this.onInputChange();
+  }
+
+  onRegOtpInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const digitsOnly = (input.value || '').replace(/\D/g, '').slice(0, 6);
+    this.regOtp = digitsOnly;
+    input.value = digitsOnly;
+    this.onInputChange();
+  }
+
+  resendMobileOtp(): void {
+    if (this.isSendingOtp || this.resendCooldownSeconds > 0) return;
+    const phone = (this.regPhone || '').trim();
+    if (!/^[6-9]\d{9}$/.test(phone)) {
+      this.errorMessage = 'Please enter a valid 10-digit Indian mobile number (digits only, starting 6-9).';
+      return;
+    }
+    this.isSendingOtp = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.authService.sendRegisterMobileOtp(phone).subscribe({
+      next: res => {
+        this.isSendingOtp = false;
+        this.regOtpSent = true;
+        this.startResendCooldown(res?.data?.cooldownSeconds || 60);
+        this.successMessage = res?.message || `Verification OTP sent to +91 ${phone}.`;
+      },
+      error: err => {
+        this.isSendingOtp = false;
+        const retrySec = err?.error?.data?.retryAfterSeconds;
+        if (retrySec) this.startResendCooldown(Number(retrySec));
+        this.errorMessage = err.error?.message || 'Failed to resend mobile OTP. Please try again.';
+      }
+    });
   }
 
   togglePasswordVisibility(): void {
@@ -245,7 +322,7 @@ export class LoginComponent implements OnInit {
     this.isLoading = true;
     this.errorMessage = '';
 
-    this.authService.login({ email: rawId, password: this.password }).subscribe({
+    this.authService.login({ email: rawId, password: this.password, rememberMe: this.rememberMe }).subscribe({
       next: () => {
         this.cartService.mergeCartOnLogin().subscribe({
           next: () => {
@@ -277,11 +354,10 @@ export class LoginComponent implements OnInit {
       return;
     }
 
-    const rawDigits = (this.regPhone || '').replace(/\D/g, '');
-    const cleanPhone = rawDigits.length >= 10 ? rawDigits.slice(-10) : rawDigits;
+    const cleanPhone = (this.regPhone || '').trim();
     const phoneRegex = /^[6-9]\d{9}$/;
-    if (!cleanPhone || !phoneRegex.test(cleanPhone)) {
-      this.errorMessage = 'Please enter a valid 10-digit Indian mobile number.';
+    if (!phoneRegex.test(cleanPhone)) {
+      this.errorMessage = 'Please enter a valid 10-digit Indian mobile number (digits only, starting 6-9).';
       return;
     }
 
@@ -299,15 +375,18 @@ export class LoginComponent implements OnInit {
       this.isSendingOtp = true;
       this.errorMessage = '';
       this.successMessage = '';
-      this.authService.sendRegisterOtp(this.regEmail.trim().toLowerCase()).subscribe({
-        next: () => {
+      this.authService.sendRegisterMobileOtp(cleanPhone).subscribe({
+        next: res => {
           this.isSendingOtp = false;
           this.regOtpSent = true;
-          this.successMessage = `We sent a 6-digit verification OTP to ${this.regEmail.trim().toLowerCase()}. Please enter it below to complete registration.`;
+          this.startResendCooldown(res?.data?.cooldownSeconds || 60);
+          this.successMessage = res?.message || `Verification OTP sent to +91 ${cleanPhone}. Enter the 6-digit code below.`;
         },
         error: err => {
           this.isSendingOtp = false;
-          this.errorMessage = err.error?.message || 'Failed to send verification OTP. Please try again.';
+          const retrySec = err?.error?.data?.retryAfterSeconds;
+          if (retrySec) this.startResendCooldown(Number(retrySec));
+          this.errorMessage = err.error?.message || 'Failed to send mobile verification OTP. Please try again.';
         }
       });
       return;
@@ -315,7 +394,7 @@ export class LoginComponent implements OnInit {
 
     const cleanOtp = (this.regOtp || '').trim();
     if (!/^\d{6}$/.test(cleanOtp)) {
-      this.errorMessage = 'Please enter the 6-digit OTP sent to your email.';
+      this.errorMessage = 'Please enter the 6-digit OTP sent to your mobile number.';
       return;
     }
 

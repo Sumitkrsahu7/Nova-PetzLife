@@ -59,18 +59,19 @@ test("Phase 3 Checkout, Orders, Razorpay & Security Suite", async (t) => {
     assert.equal(wh.status, 401);
   });
 
-  // Register User A and User B with Email OTP
-  async function getTestOtp(email: string, otp = "123456") {
-    await api("/api/v1/auth/register/send-otp", { method: "POST", body: JSON.stringify({ email }) });
+  // Register User A and User B with Mobile OTP
+  async function getTestOtp(phone: string, otp = "123456") {
+    await api("/api/v1/auth/register/send-mobile-otp", { method: "POST", body: JSON.stringify({ phone }) });
     const c = await mysql.createConnection(process.env.DATABASE_URL!);
     try {
       const h = crypto.createHash("sha256").update(otp).digest("hex");
-      await c.execute("UPDATE email_otp_verifications SET otp_hash = ? WHERE LOWER(email) = ? AND purpose = 'REGISTER' AND is_used = 0", [h, email.toLowerCase()]);
+      await c.execute("UPDATE mobile_otp_verifications SET otp_hash = ? WHERE phone = ? AND purpose = 'REGISTER' AND is_used = 0", [h, phone]);
     } finally { await c.end(); }
     return otp;
   }
 
-  const otpA = await getTestOtp(emailA);
+  const phoneA = `98${String(Math.floor(10000000 + Math.random() * 89999999))}`;
+  const otpA = await getTestOtp(phoneA);
   const regA = await api("/api/v1/auth/register", {
     method: "POST",
     body: JSON.stringify({
@@ -78,6 +79,7 @@ test("Phase 3 Checkout, Orders, Razorpay & Security Suite", async (t) => {
       password: "TestPassword123!",
       firstName: "Phase3",
       lastName: "UserA",
+      phone: phoneA,
       otp: otpA,
     }),
   });
@@ -85,7 +87,8 @@ test("Phase 3 Checkout, Orders, Razorpay & Security Suite", async (t) => {
   const tokenA = regA.json.data.accessToken as string;
   const userAId = regA.json.data.user.id as number;
 
-  const otpB = await getTestOtp(emailB);
+  const phoneB = `97${String(Math.floor(10000000 + Math.random() * 89999999))}`;
+  const otpB = await getTestOtp(phoneB);
   const regB = await api("/api/v1/auth/register", {
     method: "POST",
     body: JSON.stringify({
@@ -93,6 +96,7 @@ test("Phase 3 Checkout, Orders, Razorpay & Security Suite", async (t) => {
       password: "TestPassword123!",
       firstName: "Phase3",
       lastName: "UserB",
+      phone: phoneB,
       otp: otpB,
     }),
   });

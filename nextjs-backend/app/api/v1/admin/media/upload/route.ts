@@ -3,20 +3,49 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { badRequest, fail, ok, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 const ALLOWED_EXT: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
+  "image/pjpeg": "jpg",
   "image/png": "png",
+  "image/x-png": "png",
   "image/webp": "webp",
   "image/gif": "gif",
 };
 
+const EXT_FALLBACK: Record<string, string> = {
+  ".jpg": "jpg",
+  ".jpeg": "jpg",
+  ".jfif": "jpg",
+  ".png": "png",
+  ".webp": "webp",
+  ".gif": "gif",
+};
+
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
+function detectImageSignature(buf: Buffer): string | null {
+  if (buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpg";
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "png";
+  if (buf.subarray(0, 4).toString("ascii") === "GIF8") return "gif";
+  if (
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "webp";
+  }
+  return null;
+}
+
 export async function POST(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, [
+    "PRODUCT_CREATE",
+    "PRODUCT_EDIT",
+    "MANAGE_PRODUCTS",
+  ]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   try {
@@ -26,16 +55,20 @@ export async function POST(request: NextRequest) {
       return badRequest("Image file is required");
     }
 
-    const ext = ALLOWED_EXT[file.type.toLowerCase()];
-    if (!ext) {
-      return badRequest("Only JPG, PNG, WEBP, and GIF images are allowed");
-    }
-
     if (file.size <= 0 || file.size > MAX_BYTES) {
       return badRequest("Image size must be between 1 byte and 5 MB");
     }
 
+    const mimeExt = ALLOWED_EXT[(file.type || "").toLowerCase()];
+    const nameExt = EXT_FALLBACK[path.extname(file.name || "").toLowerCase()];
     const buf = Buffer.from(await file.arrayBuffer());
+    const sigExt = detectImageSignature(buf);
+
+    const ext = sigExt || mimeExt || nameExt;
+    if (!ext || !sigExt) {
+      return badRequest("Unsupported or corrupted image file. Only valid JPG, PNG, WEBP, and GIF images are allowed.");
+    }
+
     const uploadDir = path.join(process.cwd(), "uploads", "products");
     await fs.mkdir(uploadDir, { recursive: true });
 

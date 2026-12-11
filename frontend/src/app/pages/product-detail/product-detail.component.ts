@@ -173,28 +173,81 @@ export class ProductDetailComponent implements OnInit {
     return this.product.discountedPrice || this.product.basePrice || 0;
   }
 
+  get activeVariant(): any {
+    if (!this.product?.variants?.length) return null;
+    return this.product.variants.find(v => v.id === this.selectedVariantId) || this.product.variants[0];
+  }
+
+  get maxAvailableStock(): number {
+    const v = this.activeVariant;
+    if (v && typeof (v.availableStock ?? v.stock) === 'number') {
+      return Math.max(0, Number(v.availableStock ?? v.stock));
+    }
+    return Math.max(0, Number(this.product?.availableStock ?? 0));
+  }
+
+  get currentCartQty(): number {
+    if (!this.product) return 0;
+    const targetVarId = this.selectedVariantId ?? null;
+    const item = (this.cartService.getCurrentCart()?.items || []).find(
+      i => i.productId === this.product!.id && (i.variantId ?? null) === targetVarId
+    );
+    return item?.quantity || 0;
+  }
+
+  get remainingAddableStock(): number {
+    return Math.max(0, this.maxAvailableStock - this.currentCartQty);
+  }
+
+  incrementQuantity(): void {
+    const cap = Math.max(1, this.remainingAddableStock);
+    if (this.quantity < cap) {
+      this.quantity++;
+    } else {
+      this.cartMessage = 'Maximum available stock reached.';
+      setTimeout(() => { this.cartMessage = ''; }, 2500);
+    }
+  }
+
   setRating(star: number): void {
     this.newRating = star;
   }
 
   addToCart(): void {
     if (!this.product) return;
+    if (this.maxAvailableStock <= 0) {
+      this.cartMessage = 'Out of Stock';
+      setTimeout(() => { this.cartMessage = ''; }, 3000);
+      return;
+    }
+    if (this.remainingAddableStock <= 0) {
+      this.cartMessage = 'Maximum available stock reached.';
+      setTimeout(() => { this.cartMessage = ''; }, 3000);
+      return;
+    }
+    const qtyToAdd = Math.min(Math.max(1, this.quantity), this.remainingAddableStock);
     const variant = this.selectedVariantId && this.product.variants
       ? this.product.variants.find(v => v.id === this.selectedVariantId)
       : null;
     const price = variant ? (variant.discountedPrice || variant.price) : (this.product.discountedPrice || this.product.basePrice);
-    this.cartService.addItem(this.product.id, this.selectedVariantId || undefined, this.quantity, {
+    this.cartService.addItem(this.product.id, this.selectedVariantId || undefined, qtyToAdd, {
       productName: this.product.name,
       brandName: this.product.brandName || 'Nova Petzlife',
       primaryImageUrl: this.product.images?.[0]?.imageUrl,
       unitPrice: price,
       variantName: variant?.variantName,
-      availableStock: this.product.availableStock || 15,
+      availableStock: this.maxAvailableStock,
       returnAllowed: this.product.returnPolicy?.returnAllowed ?? true,
       returnWindowDays: this.product.returnPolicy?.returnWindowDays || 7
-    }).subscribe();
-    this.cartMessage = `Added ${this.quantity} item(s) to cart!`;
-    setTimeout(() => { this.cartMessage = ''; }, 3500);
+    }).subscribe((res) => {
+      if (res && res.success === false) {
+        this.cartMessage = res.message || 'Maximum available stock reached.';
+      } else {
+        this.cartMessage = `Added ${qtyToAdd} item(s) to cart!`;
+        this.quantity = 1;
+      }
+      setTimeout(() => { this.cartMessage = ''; }, 3500);
+    });
   }
 
   submitReview(): void {

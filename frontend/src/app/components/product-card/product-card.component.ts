@@ -22,6 +22,33 @@ export class ProductCardComponent {
   isWishlisted: boolean = false;
   addedFeedback: boolean = false;
   isHovered: boolean = false;
+  stockLimitMessage: string = '';
+
+  get activeVariant(): ProductVariant | undefined {
+    return this.selectedVariant || (this.product.variants && this.product.variants.length > 0 ? this.product.variants[0] : undefined);
+  }
+
+  get maxAvailableStock(): number {
+    const v = this.activeVariant as any;
+    const variantStock = v?.availableStock ?? v?.stock;
+    if (typeof variantStock === 'number') {
+      return Math.max(0, variantStock);
+    }
+    const p = this.product as any;
+    const prodStock = p?.availableStock ?? this.product.stockQuantity;
+    if (typeof prodStock === 'number') {
+      return Math.max(0, prodStock);
+    }
+    return this.product.inStock ? 99 : 0;
+  }
+
+  get isOutOfStock(): boolean {
+    return !this.product.inStock || this.maxAvailableStock <= 0;
+  }
+
+  get isMaxStockReached(): boolean {
+    return this.maxAvailableStock > 0 && this.cartQuantity >= this.maxAvailableStock;
+  }
 
   get cartItem(): CartItem | null {
     const items = this.cartService.getCurrentCart()?.items || [];
@@ -41,6 +68,12 @@ export class ProductCardComponent {
       this.onAddToCart();
       return;
     }
+    if (this.isMaxStockReached) {
+      this.stockLimitMessage = 'Maximum available stock reached.';
+      setTimeout(() => { this.stockLimitMessage = ''; }, 2500);
+      return;
+    }
+    this.stockLimitMessage = '';
     this.cartService.updateQuantity(item.id, item.quantity + 1).subscribe({ error: () => {} });
   }
 
@@ -87,7 +120,13 @@ export class ProductCardComponent {
   }
 
   onAddToCart(): void {
-    if (!this.product.inStock) return;
+    if (this.isOutOfStock) return;
+    if (this.isMaxStockReached) {
+      this.stockLimitMessage = 'Maximum available stock reached.';
+      setTimeout(() => { this.stockLimitMessage = ''; }, 2500);
+      return;
+    }
+    this.stockLimitMessage = '';
     this.addToCart.emit({
       product: this.product,
       variant: this.selectedVariant

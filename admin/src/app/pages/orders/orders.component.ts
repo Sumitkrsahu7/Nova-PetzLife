@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { AdminOrderService, AdminOrderSummary, AdminOrderDetail, AdminOrderItem } from '../../core/services/admin-order.service';
+import { AdminAuthService } from '../../core/services/admin-auth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { PaginationComponent } from '../../components/pagination/pagination.component';
 
@@ -44,7 +45,18 @@ export class OrdersComponent implements OnInit {
   isCancellingItem = false;
   cancelItemError = '';
 
-  constructor(private adminOrderService: AdminOrderService) { }
+  constructor(
+    private adminOrderService: AdminOrderService,
+    private adminAuth: AdminAuthService
+  ) { }
+
+  get canEditOrders(): boolean {
+    return (
+      this.adminAuth.hasRole('ROLE_SUPER_ADMIN') ||
+      this.adminAuth.hasPermission('ORDER_EDIT') ||
+      this.adminAuth.hasPermission('MANAGE_ORDERS')
+    );
+  }
 
   ngOnInit(): void {
     this.fetchOrders();

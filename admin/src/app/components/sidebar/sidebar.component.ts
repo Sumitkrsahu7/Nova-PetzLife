@@ -11,6 +11,7 @@ export interface NavItem {
   badge?: string;
   badgeType?: 'warning' | 'danger' | 'success';
   permission?: string;
+  permissions?: string[];
   superAdminOnly?: boolean;
 }
 
@@ -48,7 +49,7 @@ export class SidebarComponent implements OnInit {
         { label: 'Orders & Dispatch', icon: '📦', route: '/orders', badge: 'Active', badgeType: 'success', permission: 'ORDER_VIEW' },
         { label: 'Customers & Accounts', icon: '👥', route: '/customers' },
         { label: 'Registered Pets', icon: '🐾', route: '/pets' },
-        { label: 'Inventory & Stock', icon: '📋', route: '/inventory', permission: 'INVENTORY_VIEW' },
+        { label: 'Inventory & Stock', icon: '📋', route: '/inventory', permissions: ['INVENTORY_VIEW', 'INVENTORY_EDIT', 'MANAGE_INVENTORY'] },
         { label: 'Returns & Refunds', icon: '🔄', route: '/returns', badge: 'Review', badgeType: 'warning', permission: 'ORDER_VIEW' },
         { label: 'Customer Inquiries', icon: '💬', route: '/support-tickets', badge: 'Help', badgeType: 'warning', permission: 'CUSTOMER_SUPPORT_VIEW' }
       ]
@@ -56,7 +57,7 @@ export class SidebarComponent implements OnInit {
     {
       title: 'CATALOG & PRICING',
       items: [
-        { label: 'Products & Variants', icon: '🏷️', route: '/products', permission: 'PRODUCT_VIEW' },
+        { label: 'Products & Variants', icon: '🏷️', route: '/products', permissions: ['PRODUCT_VIEW', 'PRODUCT_CREATE', 'PRODUCT_EDIT', 'MANAGE_PRODUCTS'] },
         { label: 'Category Hierarchy', icon: '📂', route: '/categories', permission: 'PRODUCT_VIEW' },
         { label: 'Brand Isolation', icon: '✨', route: '/brands', permission: 'PRODUCT_VIEW' },
         { label: 'Promotions & Coupons', icon: '🎟️', route: '/coupons', badge: 'Active', badgeType: 'success', permission: 'PRODUCT_VIEW' },
@@ -69,9 +70,9 @@ export class SidebarComponent implements OnInit {
     {
       title: 'SETTINGS & COMPLIANCE',
       items: [
-        { label: 'Business Analytics & Sales', icon: '📈', route: '/analytics', badge: 'Live', badgeType: 'success' },
-        { label: 'Sales Reports & Export', icon: '📑', route: '/sales-reports', badge: 'Audited', badgeType: 'success' },
-        { label: 'Store & Delivery Settings', icon: '📍', route: '/delivery-settings', permission: 'STORE_SETTINGS_EDIT' },
+        { label: 'Business Analytics & Sales', icon: '📈', route: '/analytics', badge: 'Live', badgeType: 'success', permission: 'VIEW_ANALYTICS' },
+        { label: 'Sales Reports & Export', icon: '📑', route: '/sales-reports', badge: 'Audited', badgeType: 'success', permission: 'VIEW_ANALYTICS' },
+        { label: 'Store & Delivery Settings', icon: '📍', route: '/delivery-settings', permissions: ['STORE_SETTINGS_EDIT', 'MANAGE_DELIVERY'] },
         { label: 'Staff & Permissions', icon: '👑', route: '/staff', permission: 'STAFF_MANAGE', superAdminOnly: true },
         { label: 'Website Product Reviews', icon: '⭐', route: '/reviews' },
         { label: 'Audit & Security Logs', icon: '🛡️', route: '/audit', superAdminOnly: true }
@@ -82,6 +83,9 @@ export class SidebarComponent implements OnInit {
   canShow(item: NavItem): boolean {
     if (this.currentUserRole === 'ROLE_SUPER_ADMIN') return true;
     if (item.superAdminOnly) return false;
+    if (item.permissions && item.permissions.length > 0) {
+      return this.adminAuthService.hasAnyPermission(item.permissions);
+    }
     if (item.permission) {
       return this.adminAuthService.hasPermission(item.permission);
     }
@@ -95,6 +99,10 @@ export class SidebarComponent implements OnInit {
 
     this.adminUi.isMobileDrawerOpen$.subscribe(open => {
       this.isMobileDrawerOpen = open;
+    });
+
+    this.adminUi.logoutRequested$.subscribe(() => {
+      this.requestLogout();
     });
 
     this.adminAuthService.currentUser$.subscribe(user => {
@@ -114,6 +122,9 @@ export class SidebarComponent implements OnInit {
   }
 
   requestLogout(): void {
+    if (typeof window !== 'undefined' && window.innerWidth <= 992) {
+      this.adminUi.closeDrawer();
+    }
     this.showLogoutConfirm = true;
   }
 

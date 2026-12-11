@@ -35,11 +35,12 @@ test("Full E2E: User + Super Admin + Sub-Admin + Hacker Penetration Suite", asyn
 
   await t.test("1. Customer Journey: Register, Profile, Address, Pet, Cart, Checkout, Review, Support, Delete Account", async () => {
     // Register (also test Role Injection / Mass Assignment!)
-    await api("/api/v1/auth/register/send-otp", { method: "POST", body: JSON.stringify({ email: custEmail }) });
+    const custPhone = `98${String(Math.floor(10000000 + Math.random() * 89999999))}`;
+    await api("/api/v1/auth/register/send-mobile-otp", { method: "POST", body: JSON.stringify({ phone: custPhone }) });
     const otpConn = await mysql.createConnection(process.env.DATABASE_URL!);
     try {
       const h = crypto.createHash("sha256").update("123456").digest("hex");
-      await otpConn.execute("UPDATE email_otp_verifications SET otp_hash = ? WHERE LOWER(email) = ? AND purpose = 'REGISTER' AND is_used = 0", [h, custEmail.toLowerCase()]);
+      await otpConn.execute("UPDATE mobile_otp_verifications SET otp_hash = ? WHERE phone = ? AND purpose = 'REGISTER' AND is_used = 0", [h, custPhone]);
     } finally { await otpConn.end(); }
 
     const reg = await api("/api/v1/auth/register", {
@@ -49,7 +50,7 @@ test("Full E2E: User + Super Admin + Sub-Admin + Hacker Penetration Suite", asyn
         password: "UserPass123!",
         firstName: "E2E",
         lastName: "Customer",
-        phone: "9876500001",
+        phone: custPhone,
         otp: "123456",
         roles: ["ROLE_SUPER_ADMIN"], // Hacker attempt: mass assignment
       }),
@@ -201,7 +202,27 @@ test("Full E2E: User + Super Admin + Sub-Admin + Hacker Penetration Suite", asyn
     });
     assert.equal(subStaffAttempt.status, 403);
 
-    // Sub-Admin CAN add, update, and archive a product
+    // Sub-Admin without PRODUCT_CREATE CANNOT add a product (403)
+    const deniedProd = await api("/api/v1/admin/products", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${subAdminToken}` },
+      body: JSON.stringify({
+        name: `Denied Treat ${rand}`,
+        sku: `DENY-${rand}`,
+        basePrice: 499,
+      }),
+    });
+    assert.equal(deniedProd.status, 403);
+
+    // Super Admin grants PRODUCT_CREATE, PRODUCT_EDIT, PRODUCT_VIEW to Sub-Admin
+    const grantPerms = await api(`/api/v1/admin/staff/${subAdminId}/permissions`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${superToken}` },
+      body: JSON.stringify({ permissionNames: ["PRODUCT_CREATE", "PRODUCT_EDIT", "PRODUCT_VIEW"] }),
+    });
+    assert.equal(grantPerms.status, 200);
+
+    // Sub-Admin CAN add, update, and archive a product after permission grant
     const addProd = await api("/api/v1/admin/products", {
       method: "POST",
       headers: { Authorization: `Bearer ${subAdminToken}` },

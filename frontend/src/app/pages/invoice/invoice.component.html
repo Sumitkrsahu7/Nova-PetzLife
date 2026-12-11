@@ -2,224 +2,210 @@
   <!-- Actions Bar (Hidden in Print) -->
   <div class="actions-bar no-print">
     <div class="actions-left">
-      <a routerLink="/" class="btn-link">← Back to Shop</a>
-      <a [routerLink]="['/track', orderNumber]" class="btn-link">Track Delivery 🚚</a>
+      <a routerLink="/" class="btn-link">Back to Shop</a>
+      <a [routerLink]="['/track', orderNumber]" class="btn-link">Track Delivery</a>
     </div>
     <div class="actions-right">
-      <button class="btn btn-outline" (click)="loadInvoice(orderNumber)">Refresh</button>
-      <button class="btn btn-primary" (click)="downloadPdf()" [disabled]="isDownloadingPdf">
+      <button type="button" class="btn btn-outline" (click)="loadInvoice(orderNumber)">Refresh</button>
+      <button type="button" class="btn btn-primary" (click)="downloadPdf()" [disabled]="isDownloadingPdf">
         <span *ngIf="isDownloadingPdf" class="spinner-sm"></span>
-        <span *ngIf="!isDownloadingPdf">📥 Download PDF</span>
+        <span *ngIf="!isDownloadingPdf">Download PDF</span>
       </button>
-      <button class="btn btn-secondary" (click)="printInvoice()">
-        🖨️ Print
-      </button>
+      <button type="button" class="btn btn-secondary" (click)="printInvoice()">Print</button>
     </div>
   </div>
 
   <!-- Loading & Error States -->
   <div *ngIf="isLoading" class="loading-state">
     <div class="spinner"></div>
-    <p>Loading order receipt / invoice...</p>
+    <p>Loading invoice...</p>
   </div>
 
   <div *ngIf="errorMessage && !isLoading" class="alert-error">
-    <p>⚠️ {{ errorMessage }}</p>
+    <p>{{ errorMessage }}</p>
   </div>
 
-  <!-- Printable Invoice / Receipt Sheet -->
+  <!-- Printable A4 Invoice Sheet -->
   <div *ngIf="invoice && !isLoading" class="invoice-sheet" id="printable-invoice">
-    <!-- Header -->
     <header class="invoice-header">
       <div class="brand-block">
-        <div class="brand-logo-text">
-          <span class="brand-icon">🐾</span>
-          <span class="brand-title">{{ invoice.storeName }}</span>
+        <div class="brand-title-row">
+          <span class="brand-mark">NP</span>
+          <div>
+            <div class="brand-title">{{ invoice.storeName }}</div>
+            <div class="brand-subtitle">Pet Nutrition &amp; Care Supplies</div>
+          </div>
         </div>
-        <p class="brand-subtitle">Premium Pet Nutrition & Accessories</p>
-        <p class="store-address">
+        <p class="store-meta">
           {{ invoice.storeAddress }}, {{ invoice.storeCity }}, {{ invoice.storeState }} - {{ invoice.storePinCode }}
         </p>
-        <p class="store-contact">Phone: {{ invoice.storePhone }} | State: {{ invoice.storeState }} (Code: {{ invoice.storeStateCode }})</p>
-        <p *ngIf="invoice.storeGstin" class="gstin-badge"><strong>GSTIN:</strong> {{ invoice.storeGstin }}</p>
-        <div *ngIf="!invoice.storeGstin" class="provisional-notice">
-          <strong>Notice:</strong> GST details are not configured. This document is not represented as a GST tax invoice.
-        </div>
+        <p class="store-meta">
+          Phone: {{ invoice.storePhone }} | State: {{ invoice.storeState }} ({{ invoice.storeStateCode }})
+          <span *ngIf="invoice.storeGstin"> | <strong>GSTIN:</strong> {{ invoice.storeGstin }}</span>
+        </p>
+        <p *ngIf="!invoice.storeGstin" class="provisional-notice">
+          Provisional Order Receipt (GST registration not configured).
+        </p>
       </div>
 
       <div class="meta-block">
-        <div class="invoice-title-tag">{{ invoice.storeGstin ? 'TAX INVOICE' : 'ORDER RECEIPT — PROVISIONAL' }}</div>
+        <div class="invoice-title-tag">{{ invoice.storeGstin ? 'TAX INVOICE' : 'ORDER RECEIPT' }}</div>
         <table class="meta-table">
           <tr>
-            <td><strong>{{ invoice.storeGstin ? 'Invoice No:' : 'Receipt No:' }}</strong></td>
+            <th>{{ invoice.storeGstin ? 'Invoice No:' : 'Receipt No:' }}</th>
             <td>{{ invoice.invoiceNumber }}</td>
           </tr>
           <tr>
-            <td><strong>{{ invoice.storeGstin ? 'Invoice Date:' : 'Receipt Date:' }}</strong></td>
-            <td>{{ invoice.invoiceDate | date:'medium':'+0530' }}</td>
+            <th>{{ invoice.storeGstin ? 'Invoice Date:' : 'Receipt Date:' }}</th>
+            <td>{{ invoice.invoiceDate | date:'dd MMM yyyy, hh:mm a':'+0530' }}</td>
           </tr>
           <tr>
-            <td><strong>Order No:</strong></td>
-            <td><a [routerLink]="['/track', invoice.orderNumber]">{{ invoice.orderNumber }}</a></td>
+            <th>Order No:</th>
+            <td><a [routerLink]="['/track', invoice.orderNumber]" class="order-link">{{ invoice.orderNumber }}</a></td>
           </tr>
           <tr>
-            <td><strong>Order Date:</strong></td>
-            <td>{{ invoice.orderDate | date:'medium':'+0530' }}</td>
+            <th>Order Date:</th>
+            <td>{{ invoice.orderDate | date:'dd MMM yyyy, hh:mm a':'+0530' }}</td>
           </tr>
           <tr>
-            <td><strong>Payment Method:</strong></td>
-            <td><span class="badge-payment">{{ invoice.paymentMethod }}</span></td>
+            <th>Payment:</th>
+            <td>{{ invoice.paymentMethod }} ({{ invoice.paymentStatus }})</td>
           </tr>
           <tr>
-            <td><strong>Payment Status:</strong></td>
-            <td>
-              <span class="badge-status" [class.success]="invoice.paymentStatus === 'COMPLETED'">
-                {{ invoice.paymentStatus }}
-              </span>
-            </td>
-          </tr>
-          <tr>
-            <td><strong>Delivery Slot:</strong></td>
+            <th>Delivery Slot:</th>
             <td>{{ invoice.deliverySlot || 'Standard Delivery' }}</td>
           </tr>
         </table>
       </div>
     </header>
 
-    <hr class="divider" />
-
-    <!-- Bill To / Ship To Grid -->
+    <!-- Billing & Shipping / Tax Details -->
     <section class="parties-grid">
       <div class="party-card">
-        <h3>Billed & Delivered To:</h3>
-        <p class="party-name"><strong>{{ invoice.customerName }}</strong></p>
-        <p class="party-address">{{ invoice.deliveryAddress }}</p>
-        <p *ngIf="invoice.customerPhone" class="party-phone">📞 {{ invoice.customerPhone }}</p>
-        <p *ngIf="invoice.customerEmail" class="party-email">✉️ {{ invoice.customerEmail }}</p>
+        <h3>Billed &amp; Delivered To</h3>
+        <p class="party-name">{{ invoice.customerName }}</p>
+        <p class="party-line">{{ invoice.deliveryAddress }}</p>
+        <p class="party-line">
+          <span *ngIf="invoice.customerPhone">Phone: {{ invoice.customerPhone }}</span>
+          <span *ngIf="invoice.customerPhone && invoice.customerEmail"> | </span>
+          <span *ngIf="invoice.customerEmail">Email: {{ invoice.customerEmail }}</span>
+        </p>
       </div>
 
-      <div *ngIf="invoice.storeGstin" class="party-card tax-specs">
-        <h3>Tax Details:</h3>
-        <p><strong>Place of Supply:</strong> {{ invoice.placeOfSupply }}</p>
-        <p><strong>Reverse Charge:</strong> {{ invoice.reverseCharge }}</p>
-        <p><strong>Tax Type:</strong> Intra-State Supply (CGST + SGST &#64; 9% each)</p>
-        <p><strong>Store Delivery Radius:</strong> Within 20 km (our store)</p>
-      </div>
-
-      <div *ngIf="!invoice.storeGstin" class="party-card tax-specs">
-        <h3>Document Details:</h3>
-        <p><strong>Document Type:</strong> Order Receipt — Provisional</p>
-        <p><strong>Store Delivery Radius:</strong> Within 20 km (our store)</p>
-        <p><strong>Jurisdiction:</strong> Thiruvananthapuram, Kerala</p>
+      <div class="party-card">
+        <h3>{{ invoice.storeGstin ? 'Tax & Supply Details' : 'Order & Fulfillment Details' }}</h3>
+        <ng-container *ngIf="invoice.storeGstin">
+          <p class="party-line"><strong>Place of Supply:</strong> {{ invoice.placeOfSupply }}</p>
+          <p class="party-line"><strong>Reverse Charge:</strong> {{ invoice.reverseCharge }}</p>
+          <p class="party-line"><strong>Tax Type:</strong> Intra-State (CGST + SGST)</p>
+        </ng-container>
+        <ng-container *ngIf="!invoice.storeGstin">
+          <p class="party-line"><strong>Document Type:</strong> Order Receipt — Provisional</p>
+          <p class="party-line"><strong>Jurisdiction:</strong> Thiruvananthapuram, Kerala</p>
+        </ng-container>
       </div>
     </section>
 
-    <!-- Itemized Goods Table -->
+    <!-- Compact Itemized Goods Table -->
     <section class="items-section">
       <table class="items-table">
         <thead>
           <tr *ngIf="invoice.storeGstin">
-            <th>#</th>
-            <th>Description of Goods</th>
+            <th class="col-num">#</th>
+            <th>Product Description</th>
             <th>HSN</th>
             <th class="text-center">Qty</th>
-            <th class="text-right">Unit Price</th>
-            <th class="text-right">Taxable Value</th>
-            <th class="text-right">CGST (9%)</th>
-            <th class="text-right">SGST (9%)</th>
+            <th class="text-right">Unit (₹)</th>
+            <th class="text-right">Taxable (₹)</th>
+            <th class="text-right">CGST (₹)</th>
+            <th class="text-right">SGST (₹)</th>
             <th class="text-right">Total (₹)</th>
           </tr>
           <tr *ngIf="!invoice.storeGstin">
-            <th>#</th>
-            <th>Description of Goods</th>
+            <th class="col-num">#</th>
+            <th>Product Description</th>
             <th>HSN</th>
             <th class="text-center">Qty</th>
-            <th class="text-right">Unit Price</th>
+            <th class="text-right">Unit Price (₹)</th>
             <th class="text-right">Total (₹)</th>
           </tr>
         </thead>
         <tbody>
           <tr *ngFor="let item of invoice.items">
-            <td>{{ item.itemNumber }}</td>
+            <td class="col-num">{{ item.itemNumber }}</td>
             <td>
               <div class="item-name">{{ item.productName }}</div>
-              <div class="item-brand">{{ item.brandName }} | SKU: {{ item.sku }}</div>
-              <div class="item-policy"><small>Policy: {{ item.returnPolicySummary }}</small></div>
+              <div class="item-sub">{{ item.brandName }} | SKU: {{ item.sku }} | {{ item.returnPolicySummary }}</div>
             </td>
             <td>{{ item.hsnCode || '-' }}</td>
             <td class="text-center">{{ item.quantity }}</td>
-            <td class="text-right">₹{{ item.unitPrice | number:'1.2-2' }}</td>
+            <td class="text-right">{{ item.unitPrice | number:'1.2-2' }}</td>
             <ng-container *ngIf="invoice.storeGstin">
-              <td class="text-right">₹{{ item.taxableAmount | number:'1.2-2' }}</td>
-              <td class="text-right">₹{{ item.cgstAmount | number:'1.2-2' }}</td>
-              <td class="text-right">₹{{ item.sgstAmount | number:'1.2-2' }}</td>
+              <td class="text-right">{{ item.taxableAmount | number:'1.2-2' }}</td>
+              <td class="text-right">{{ item.cgstAmount | number:'1.2-2' }}</td>
+              <td class="text-right">{{ item.sgstAmount | number:'1.2-2' }}</td>
             </ng-container>
-            <td class="text-right font-semibold">₹{{ item.grossTotal | number:'1.2-2' }}</td>
+            <td class="text-right font-semibold">{{ item.grossTotal | number:'1.2-2' }}</td>
           </tr>
         </tbody>
       </table>
     </section>
 
-    <!-- Financial Totals Section -->
+    <!-- Totals & Terms -->
     <section class="totals-section">
       <div class="words-column">
-        <p class="words-title"><strong>Amount in Words:</strong></p>
-        <p class="words-text">{{ invoice.amountInWords }}</p>
-
+        <div class="words-box">
+          <strong>Amount in Words:</strong> {{ invoice.amountInWords }}
+        </div>
         <div class="terms-block">
-          <p><strong>Terms & Conditions:</strong></p>
+          <strong>Terms &amp; Conditions</strong>
           <ol>
-            <li>Goods once sold are covered by the item-level return policy indicated above.</li>
-            <li>Damaged/defective claims must be reported within 48 hours with packaging photo/video.</li>
+            <li>Goods are covered by the item-level return policy stated above.</li>
+            <li>Damaged or defective claims must be reported within 48 hours of delivery.</li>
             <li>Subject to Thiruvananthapuram jurisdiction only.</li>
-            <li *ngIf="invoice.storeGstin">This is a computer generated authentic GST Tax Invoice.</li>
-            <li *ngIf="!invoice.storeGstin">GST details are not configured. This document is not represented as a GST tax invoice.</li>
           </ol>
         </div>
       </div>
 
       <div class="calculation-column">
         <table class="calc-table">
-          <tr *ngIf="invoice.storeGstin">
-            <td>Total Taxable Value:</td>
+          <tr>
+            <td>{{ invoice.storeGstin ? 'Taxable Value' : 'Subtotal' }}</td>
             <td class="text-right">₹{{ invoice.totalTaxableValue | number:'1.2-2' }}</td>
           </tr>
           <tr *ngIf="invoice.storeGstin">
-            <td>Central GST (CGST 9%):</td>
+            <td>CGST</td>
             <td class="text-right">₹{{ invoice.totalCgst | number:'1.2-2' }}</td>
           </tr>
           <tr *ngIf="invoice.storeGstin">
-            <td>State GST (SGST 9%):</td>
+            <td>SGST</td>
             <td class="text-right">₹{{ invoice.totalSgst | number:'1.2-2' }}</td>
           </tr>
-          <tr *ngIf="!invoice.storeGstin">
-            <td>Item Subtotal:</td>
-            <td class="text-right">₹{{ invoice.totalTaxableValue | number:'1.2-2' }}</td>
-          </tr>
           <tr *ngIf="invoice.discountAmount && invoice.discountAmount > 0">
-            <td>Discount:</td>
+            <td>Discount</td>
             <td class="text-right text-discount">-₹{{ invoice.discountAmount | number:'1.2-2' }}</td>
           </tr>
           <tr>
-            <td>Delivery & Handling Charge:</td>
+            <td>Delivery Charge</td>
             <td class="text-right">₹{{ invoice.deliveryCharge | number:'1.2-2' }}</td>
           </tr>
+          <tr *ngIf="invoice.codFee && invoice.codFee > 0">
+            <td>COD Fee</td>
+            <td class="text-right">₹{{ invoice.codFee | number:'1.2-2' }}</td>
+          </tr>
           <tr class="grand-total-row">
-            <td><strong>{{ invoice.storeGstin ? 'Grand Total (Inclusive of GST):' : 'Grand Total / Amount Payable:' }}</strong></td>
-            <td class="text-right"><strong>₹{{ (invoice.grandTotal || invoice.finalPayableAmount) | number:'1.2-2' }}</strong></td>
+            <td><strong>Final Payable</strong></td>
+            <td class="text-right"><strong>₹{{ (invoice.finalPayableAmount || invoice.grandTotal) | number:'1.2-2' }}</strong></td>
           </tr>
         </table>
-
         <div class="auth-signature">
-          <p class="sig-title">For NOVA PETZLIFE</p>
-          <div class="sig-space"></div>
-          <p class="sig-note">Authorised Signatory / Computer Generated</p>
+          For {{ invoice.storeName }} — Computer Generated Invoice
         </div>
       </div>
     </section>
 
     <footer class="invoice-footer">
-      <p>Thank you for shopping at <strong>NOVA PETZLIFE</strong>! Visit us at {{ shopAddress }}.</p>
+      Thank you for shopping with {{ invoice.storeName }} | {{ shopAddress }}
     </footer>
   </div>
 </div>

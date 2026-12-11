@@ -1,11 +1,11 @@
 import { NextRequest } from "next/server";
 import { fail, ok, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, ["VIEW_ANALYTICS"]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   try {

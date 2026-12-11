@@ -179,6 +179,7 @@ export async function hydrateProducts(rows: ProductRow[]) {
       isFeatured: Boolean(p.is_featured),
       inStock: totalStock > 0,
       availableStock: totalStock,
+      stockQuantity: totalStock,
       averageRating: reviewAgg ? reviewAgg.avg : 0,
       reviewCount: reviewAgg ? reviewAgg.count : 0,
       brandName: p.brand_name || null,
@@ -214,6 +215,7 @@ export async function hydrateProducts(rows: ProductRow[]) {
           v.discounted_price !== null ? Number(v.discounted_price) : null,
         weightGrams: v.weight_grams !== null ? Number(v.weight_grams) : null,
         availableStock: Number(v.available_stock || 0),
+        stock: Number(v.available_stock || 0),
         isActive: Boolean(v.is_active),
       })),
       returnPolicy: policy

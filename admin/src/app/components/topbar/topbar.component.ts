@@ -24,4 +24,8 @@ export class TopbarComponent {
   toggleDrawer(): void {
     this.adminUi.toggleDrawer();
   }
+
+  onMobileLogout(): void {
+    this.adminUi.requestLogout();
+  }
 }

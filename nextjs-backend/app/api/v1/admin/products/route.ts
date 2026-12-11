@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, created, fail, ok, parseSafeInt, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { hydrateProducts, ProductRow } from "@/lib/catalog";
 import { pool, query, queryOne } from "@/lib/db";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
@@ -26,7 +26,13 @@ const createProductSchema = z.object({
 });
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, [
+    "PRODUCT_VIEW",
+    "PRODUCT_CREATE",
+    "PRODUCT_EDIT",
+    "MANAGE_PRODUCTS",
+    "MANAGE_PRICING",
+  ]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   try {
@@ -77,7 +83,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, [
+    "PRODUCT_CREATE",
+    "MANAGE_PRODUCTS",
+  ]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const conn = await pool.getConnection();

@@ -19,11 +19,11 @@
   <section class="quick-actions-bar">
     <span class="bar-label">⚡ Routine Operations:</span>
     <div class="action-buttons">
-      <a routerLink="/products" [queryParams]="{action: 'new'}" class="btn-action">🏷️ Add Product</a>
-      <a routerLink="/inventory" [queryParams]="{action: 'adjust'}" class="btn-action">📋 Adjust Stock</a>
-      <a routerLink="/pricing" class="btn-action">💰 Update Prices</a>
-      <a routerLink="/returns" class="btn-action">🔄 Review Returns (1)</a>
-      <a routerLink="/delivery-settings" class="btn-action">📍 Delivery Settings</a>
+      <a *ngIf="adminAuth.hasAnyPermission(['PRODUCT_CREATE', 'MANAGE_PRODUCTS'])" routerLink="/products" [queryParams]="{action: 'new'}" class="btn-action">🏷️ Add Product</a>
+      <a *ngIf="adminAuth.hasAnyPermission(['INVENTORY_EDIT', 'MANAGE_INVENTORY'])" routerLink="/inventory" [queryParams]="{action: 'adjust'}" class="btn-action">📋 Adjust Stock</a>
+      <a *ngIf="adminAuth.hasAnyPermission(['MANAGE_PRICING', 'PRODUCT_EDIT', 'MANAGE_PRODUCTS'])" routerLink="/pricing" class="btn-action">💰 Update Prices</a>
+      <a *ngIf="adminAuth.hasAnyPermission(['MANAGE_RETURNS', 'ORDER_VIEW', 'ORDER_EDIT'])" routerLink="/returns" class="btn-action">🔄 Review Returns (1)</a>
+      <a *ngIf="adminAuth.hasAnyPermission(['STORE_SETTINGS_EDIT', 'MANAGE_DELIVERY'])" routerLink="/delivery-settings" class="btn-action">📍 Delivery Settings</a>
     </div>
   </section>
 

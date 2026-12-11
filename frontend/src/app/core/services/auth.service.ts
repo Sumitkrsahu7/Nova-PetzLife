@@ -26,6 +26,7 @@ export interface UserProfile {
 export class AuthService implements OnDestroy {
   private readonly TOKEN_KEY = 'nova_user_token';
   private readonly USER_KEY = 'nova_user_profile';
+  private readonly REMEMBER_KEY = 'nova_user_remember';
 
   private currentUserSubject = new BehaviorSubject<UserProfile | null>(this.getStoredUser());
   public currentUser$ = this.currentUserSubject.asObservable();
@@ -62,16 +63,37 @@ export class AuthService implements OnDestroy {
     try {
       localStorage.removeItem(this.TOKEN_KEY);
       localStorage.removeItem(this.USER_KEY);
+      localStorage.removeItem(this.REMEMBER_KEY);
+      sessionStorage.removeItem(this.TOKEN_KEY);
+      sessionStorage.removeItem(this.USER_KEY);
     } catch (_) { }
     this.currentUserSubject.next(null);
   }
 
-  login(credentials: { email: string; password: string }): Observable<any> {
-    return this.http.post<any>(`${environment.apiUrl}/auth/login`, credentials, { withCredentials: true }).pipe(
+  private isRemembered(): boolean {
+    try {
+      return localStorage.getItem(this.REMEMBER_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  private getStorage(rememberMe?: boolean): Storage {
+    const useLocal = rememberMe !== undefined ? rememberMe : this.isRemembered();
+    return useLocal ? localStorage : sessionStorage;
+  }
+
+  login(credentials: { email: string; password: string; rememberMe?: boolean }): Observable<any> {
+    const rememberMe = Boolean(credentials.rememberMe);
+    return this.http.post<any>(
+      `${environment.apiUrl}/auth/login`,
+      { ...credentials, rememberMe, portal: 'CUSTOMER' },
+      { withCredentials: true }
+    ).pipe(
       tap(res => {
         const authData = res?.data || res;
         if (authData?.token) {
-          this.handleAuthSuccess(authData);
+          this.handleAuthSuccess(authData, rememberMe);
         }
       })
     );
@@ -79,6 +101,14 @@ export class AuthService implements OnDestroy {
 
   sendRegisterOtp(email: string): Observable<any> {
     return this.http.post<any>(`${environment.apiUrl}/auth/register/send-otp`, { email });
+  }
+
+  sendRegisterMobileOtp(phone: string): Observable<any> {
+    return this.http.post<any>(`${environment.apiUrl}/auth/register/send-mobile-otp`, { phone });
+  }
+
+  verifyRegisterMobileOtp(phone: string, otp: string): Observable<any> {
+    return this.http.post<any>(`${environment.apiUrl}/auth/register/verify-mobile-otp`, { phone, otp });
   }
 
   register(payload: { email: string; password: string; firstName: string; lastName?: string; phone?: string; otp: string }): Observable<any> {
@@ -112,17 +142,25 @@ export class AuthService implements OnDestroy {
   }
 
   refreshToken(): Observable<any> {
-    return this.http.post<any>(`${environment.apiUrl}/auth/refresh`, {}, {
+    return this.http.post<any>(`${environment.apiUrl}/auth/refresh`, { portal: 'CUSTOMER' }, {
       withCredentials: true,
-      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Auth-Portal': 'CUSTOMER' }
     }).pipe(
       tap(res => {
         const authData = res?.data || res;
         if (authData?.token) {
-          this.handleAuthSuccess(authData);
+          this.handleAuthSuccess(authData, this.isRemembered());
         }
       })
     );
+  }
+
+  pingActivity(): Observable<any> {
+    return this.http.post<any>(
+      `${environment.apiUrl}/auth/ping`,
+      { portal: 'CUSTOMER' },
+      { headers: { 'X-Auth-Portal': 'CUSTOMER' } }
+    ).pipe(catchError(() => of(null)));
   }
 
   fetchCurrentProfile(): Observable<any> {
@@ -170,9 +208,9 @@ export class AuthService implements OnDestroy {
 
   logout(callApi: boolean = true, broadcast: boolean = true): void {
     if (callApi) {
-      this.http.post(`${environment.apiUrl}/auth/logout`, {}, {
+      this.http.post(`${environment.apiUrl}/auth/logout`, { portal: 'CUSTOMER' }, {
         withCredentials: true,
-        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Auth-Portal': 'CUSTOMER' }
       })
         .pipe(catchError(() => of(null)))
         .subscribe();
@@ -180,6 +218,9 @@ export class AuthService implements OnDestroy {
     try {
       localStorage.removeItem(this.TOKEN_KEY);
       localStorage.removeItem(this.USER_KEY);
+      localStorage.removeItem(this.REMEMBER_KEY);
+      sessionStorage.removeItem(this.TOKEN_KEY);
+      sessionStorage.removeItem(this.USER_KEY);
     } catch (_) { }
     this.currentUserSubject.next(null);
 
@@ -191,11 +232,15 @@ export class AuthService implements OnDestroy {
   }
 
   setToken(token: string): void {
-    localStorage.setItem(this.TOKEN_KEY, token);
+    this.getStorage().setItem(this.TOKEN_KEY, token);
   }
 
   getToken(): string | null {
-    return localStorage.getItem(this.TOKEN_KEY);
+    try {
+      return sessionStorage.getItem(this.TOKEN_KEY) || localStorage.getItem(this.TOKEN_KEY);
+    } catch {
+      return null;
+    }
   }
 
   isTokenExpired(token: string | null): boolean {
@@ -238,29 +283,44 @@ export class AuthService implements OnDestroy {
     this.currentUserSubject.next(user);
   }
 
-  private handleAuthSuccess(auth: AuthResponse): void {
-    localStorage.setItem(this.TOKEN_KEY, auth.token);
+  private handleAuthSuccess(auth: AuthResponse, rememberMe: boolean = true): void {
+    try {
+      localStorage.removeItem(this.TOKEN_KEY);
+      localStorage.removeItem(this.USER_KEY);
+      sessionStorage.removeItem(this.TOKEN_KEY);
+      sessionStorage.removeItem(this.USER_KEY);
+      if (rememberMe) {
+        localStorage.setItem(this.REMEMBER_KEY, '1');
+      } else {
+        localStorage.removeItem(this.REMEMBER_KEY);
+      }
+    } catch (_) { }
+
+    const storage = rememberMe ? localStorage : sessionStorage;
+    storage.setItem(this.TOKEN_KEY, auth.token);
     const profile: UserProfile = {
       email: auth.email,
       firstName: auth.firstName,
       lastName: auth.lastName,
       roles: auth.roles
     };
-    localStorage.setItem(this.USER_KEY, JSON.stringify(profile));
+    storage.setItem(this.USER_KEY, JSON.stringify(profile));
     this.currentUserSubject.next(profile);
   }
 
   private getStoredUser(): UserProfile | null {
     if (typeof window === 'undefined') return null;
-    const token = localStorage.getItem(this.TOKEN_KEY);
+    const token = this.getToken();
     if (!token || this.isTokenExpired(token)) {
       try {
         localStorage.removeItem(this.TOKEN_KEY);
         localStorage.removeItem(this.USER_KEY);
+        sessionStorage.removeItem(this.TOKEN_KEY);
+        sessionStorage.removeItem(this.USER_KEY);
       } catch (_) { }
       return null;
     }
-    const raw = localStorage.getItem(this.USER_KEY);
+    const raw = sessionStorage.getItem(this.USER_KEY) || localStorage.getItem(this.USER_KEY);
     if (!raw) return null;
     try {
       return JSON.parse(raw);

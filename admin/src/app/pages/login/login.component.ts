@@ -1,8 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AdminAuthService } from '../../core/services/admin-auth.service';
+import { IdleSessionService } from '../../core/services/idle-session.service';
 import { RunningDogLoaderComponent } from '../../components/running-dog-loader/running-dog-loader.component';
 
 @Component({
@@ -12,20 +13,34 @@ import { RunningDogLoaderComponent } from '../../components/running-dog-loader/r
   templateUrl: './login.component.html',
   styleUrls: ['./login.component.scss']
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
   identifier = '';
   password = '';
+  rememberMe = false;
   showPassword = false;
   errorMessage = '';
   isLoading = false;
 
   constructor(
     private adminAuthService: AdminAuthService,
-    private router: Router
+    private router: Router,
+    private route: ActivatedRoute
   ) {
     if (this.adminAuthService.isAuthenticated()) {
       this.router.navigate(['/dashboard']);
     }
+  }
+
+  ngOnInit(): void {
+    try {
+      const msg = sessionStorage.getItem(IdleSessionService.EXPIRED_MSG_KEY);
+      if (msg) {
+        this.errorMessage = msg;
+        sessionStorage.removeItem(IdleSessionService.EXPIRED_MSG_KEY);
+      } else if (this.route.snapshot.queryParamMap.get('reason') === 'inactivity') {
+        this.errorMessage = 'Your admin session expired after 30 minutes of inactivity. Please sign in again.';
+      }
+    } catch {}
   }
 
   togglePasswordVisibility(): void {
@@ -57,7 +72,7 @@ export class LoginComponent {
     this.isLoading = true;
     this.errorMessage = '';
 
-    this.adminAuthService.login({ email: rawId, password: this.password }).subscribe({
+    this.adminAuthService.login({ email: rawId, password: this.password, rememberMe: this.rememberMe }).subscribe({
       next: (res: any) => {
         this.isLoading = false;
         // Verify admin role authorization from payload or stored user

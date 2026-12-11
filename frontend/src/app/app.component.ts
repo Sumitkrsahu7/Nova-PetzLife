@@ -5,6 +5,7 @@ import { filter } from 'rxjs/operators';
 import { HeaderComponent } from './components/header/header.component';
 import { FooterComponent } from './components/footer/footer.component';
 import { OfferDogWidgetComponent } from './components/offer-dog-widget/offer-dog-widget.component';
+import { IdleSessionService } from './core/services/idle-session.service';
 
 @Component({
   selector: 'app-root',
@@ -49,7 +50,8 @@ export class AppComponent implements OnInit, OnDestroy {
   private focusInHandler?: (e: FocusEvent) => void;
   private focusOutHandler?: (e: FocusEvent) => void;
 
-  constructor(private router: Router) {
+  constructor(private router: Router, private idleSession: IdleSessionService) {
+    this.idleSession.start();
     this.updateAuthRouteFlag(this.router.url);
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))

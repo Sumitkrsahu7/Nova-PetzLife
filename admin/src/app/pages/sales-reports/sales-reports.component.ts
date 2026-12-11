@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
+import { AdminAuthService } from '../../core/services/admin-auth.service';
 
 export interface SalesReportOrder {
   orderId: number;
@@ -73,7 +74,14 @@ export class SalesReportsComponent implements OnInit {
   isExportingCsv = false;
   isExportingPdf = false;
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private adminAuth: AdminAuthService) {}
+
+  get canExportReports(): boolean {
+    return (
+      this.adminAuth.hasRole('ROLE_SUPER_ADMIN') ||
+      this.adminAuth.hasPermission('VIEW_ANALYTICS')
+    );
+  }
 
   ngOnInit(): void {
     this.loadReport();
@@ -109,9 +117,21 @@ export class SalesReportsComponent implements OnInit {
     });
   }
 
+  private async extractBlobError(err: any, fallback: string): Promise<string> {
+    if (err?.error instanceof Blob) {
+      try {
+        const txt = await err.error.text();
+        const parsed = JSON.parse(txt);
+        if (parsed?.message) return parsed.message;
+      } catch {}
+    }
+    return err?.error?.message || fallback;
+  }
+
   exportCsv(): void {
-    if (this.isExportingCsv) return;
+    if (this.isExportingCsv || !this.canExportReports) return;
     this.isExportingCsv = true;
+    this.errorMessage = '';
 
     const url = `${environment.apiUrl}/admin/reports/sales/export/csv?period=${this.period}&date=${this.selectedDate}`;
     this.http.get(url, { responseType: 'blob' }).subscribe({
@@ -120,39 +140,44 @@ export class SalesReportsComponent implements OnInit {
         const downloadUrl = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = downloadUrl;
-        a.download = `SalesReport-${this.period}-${this.selectedDate}.csv`;
+        a.download = `sales-report-${this.selectedDate}.csv`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         window.URL.revokeObjectURL(downloadUrl);
       },
-      error: err => {
+      error: async err => {
         this.isExportingCsv = false;
-        this.errorMessage = err.error?.message || 'Failed to download CSV export.';
+        this.errorMessage = await this.extractBlobError(err, 'Failed to download CSV export.');
       }
     });
   }
 
   exportPdf(): void {
-    if (this.isExportingPdf) return;
+    if (this.isExportingPdf || !this.canExportReports) return;
     this.isExportingPdf = true;
+    this.errorMessage = '';
 
     const url = `${environment.apiUrl}/admin/reports/sales/export/pdf?period=${this.period}&date=${this.selectedDate}`;
     this.http.get(url, { responseType: 'blob' }).subscribe({
       next: (blob: Blob) => {
         this.isExportingPdf = false;
+        if (!blob || blob.size === 0) {
+          this.errorMessage = 'Generated PDF was empty.';
+          return;
+        }
         const downloadUrl = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = downloadUrl;
-        a.download = `SalesReport-${this.period}-${this.selectedDate}.pdf`;
+        a.download = `sales-report-${this.selectedDate}.pdf`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         window.URL.revokeObjectURL(downloadUrl);
       },
-      error: err => {
+      error: async err => {
         this.isExportingPdf = false;
-        this.errorMessage = err.error?.message || 'Failed to download PDF export.';
+        this.errorMessage = await this.extractBlobError(err, 'Failed to download PDF export.');
       }
     });
   }
