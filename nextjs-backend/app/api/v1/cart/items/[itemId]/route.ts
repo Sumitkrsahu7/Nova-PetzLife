@@ -6,7 +6,7 @@ import {
   getOrCreateActiveCart,
   resolveCartContext,
 } from "@/lib/cart";
-import { execute, queryOne } from "@/lib/db";
+import { execute, pool } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
 const updateSchema = z.object({
@@ -33,41 +33,56 @@ export async function PUT(
     const ctx = await resolveCartContext(request);
     const cart = await getOrCreateActiveCart(ctx.customerId, ctx.sessionToken);
 
-    // Strict ownership check: item must belong to the caller's active cart
-    const item = await queryOne<
-      RowDataPacket & { id: number; product_id: number; variant_id: number | null }
-    >(
-      "SELECT id, product_id, variant_id FROM cart_items WHERE id = ? AND cart_id = ? LIMIT 1",
-      [id, cart.id]
-    );
-    if (!item) {
-      return notFound("Cart item not found");
-    }
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
 
-    if (parsed.data.quantity === 0) {
-      await execute("DELETE FROM cart_items WHERE id = ? AND cart_id = ?", [
-        id,
-        cart.id,
-      ]);
-    } else {
-      const inv = item.variant_id
-        ? await queryOne<RowDataPacket & { available_stock: number }>(
-            "SELECT COALESCE(available_stock, 0) AS available_stock FROM inventory WHERE variant_id = ? LIMIT 1",
-            [item.variant_id]
-          )
-        : await queryOne<RowDataPacket & { available_stock: number }>(
-            "SELECT COALESCE(SUM(available_stock), 0) AS available_stock FROM inventory WHERE product_id = ?",
-            [item.product_id]
-          );
-      const stock = Number(inv?.available_stock || 0);
-      if (stock <= 0 || parsed.data.quantity > stock) {
-        return badRequest(`Only ${stock} units available in stock`);
+      // Strict ownership check with row lock to serialize concurrent quantity updates
+      const [itemRows] = await conn.query<
+        (RowDataPacket & { id: number; product_id: number; variant_id: number | null })[]
+      >(
+        "SELECT id, product_id, variant_id FROM cart_items WHERE id = ? AND cart_id = ? LIMIT 1 FOR UPDATE",
+        [id, cart.id]
+      );
+      const item = itemRows[0];
+      if (!item) {
+        await conn.rollback();
+        return notFound("Cart item not found");
       }
 
-      await execute(
-        "UPDATE cart_items SET quantity = ?, updated_at = NOW() WHERE id = ? AND cart_id = ?",
-        [parsed.data.quantity, id, cart.id]
-      );
+      if (parsed.data.quantity === 0) {
+        await conn.execute("DELETE FROM cart_items WHERE id = ? AND cart_id = ?", [
+          id,
+          cart.id,
+        ]);
+      } else {
+        const [invRows] = item.variant_id
+          ? await conn.query<(RowDataPacket & { available_stock: number })[]>(
+              "SELECT COALESCE(available_stock, 0) AS available_stock FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE",
+              [item.variant_id]
+            )
+          : await conn.query<(RowDataPacket & { available_stock: number })[]>(
+              "SELECT COALESCE(SUM(available_stock), 0) AS available_stock FROM inventory WHERE product_id = ? FOR UPDATE",
+              [item.product_id]
+            );
+        const stock = Number(invRows[0]?.available_stock || 0);
+        if (stock <= 0 || parsed.data.quantity > stock) {
+          await conn.rollback();
+          return badRequest(`Only ${stock} units available in stock`);
+        }
+
+        await conn.execute(
+          "UPDATE cart_items SET quantity = ?, updated_at = NOW() WHERE id = ? AND cart_id = ?",
+          [parsed.data.quantity, id, cart.id]
+        );
+      }
+
+      await conn.commit();
+    } catch (txErr) {
+      await conn.rollback().catch(() => {});
+      throw txErr;
+    } finally {
+      conn.release();
     }
 
     const updated = await getCartDto(cart);

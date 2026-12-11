@@ -275,7 +275,7 @@ export class HomeComponent implements OnInit {
       primaryImageUrl: event.product.imageUrl,
       unitPrice: price,
       variantName: event.variant?.name,
-      availableStock: event.variant?.stock || event.product.stockQuantity || 15,
+      availableStock: event.variant?.stock ?? event.product.stockQuantity ?? 0,
       returnAllowed: event.product.returnAllowed ?? true,
       returnWindowDays: 7
     }).subscribe();

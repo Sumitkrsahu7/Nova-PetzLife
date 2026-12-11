@@ -1,22 +1,41 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
-import { execute, queryOne } from "@/lib/db";
+import { requireAdminPermission } from "@/lib/auth";
+import { pool } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
 const adjustSchema = z.object({
   inventoryId: z.coerce.number().int().positive().optional(),
   productId: z.coerce.number().int().positive().optional(),
-  adjustment: z.coerce.number().int().optional(),
-  quantityAdjustment: z.coerce.number().int().optional(),
+  direction: z.enum(["INCREASE", "DECREASE"]).optional(),
+  quantity: z.unknown().optional(),
+  adjustment: z.unknown().optional(),
+  quantityAdjustment: z.unknown().optional(),
   newStock: z.coerce.number().int().min(0).optional(),
   minThreshold: z.coerce.number().int().min(0).optional(),
   reason: z.string().max(255).optional().nullable(),
 });
 
+function parseWholeNumber(raw: unknown): number | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && Number.isInteger(raw) ? raw : null;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!/^[+-]?\d+$/.test(trimmed)) return null;
+    const n = Number(trimmed);
+    return Number.isSafeInteger(n) ? n : null;
+  }
+  return null;
+}
+
 export async function POST(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, [
+    "INVENTORY_EDIT",
+    "MANAGE_INVENTORY",
+  ]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const body = await request.json().catch(() => null);
@@ -24,42 +43,119 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return badRequest("Invalid inventory adjustment payload");
 
   const d = parsed.data;
+
+  // Compute signed delta cleanly and validate whole integers
+  let signedDelta: number | null = null;
+  if (d.direction) {
+    const qty = parseWholeNumber(d.quantity ?? d.adjustment ?? d.quantityAdjustment);
+    if (qty === null || qty <= 0) {
+      return badRequest("Please enter a valid whole number greater than 0.");
+    }
+    signedDelta = d.direction === "DECREASE" ? -qty : qty;
+  } else if (d.newStock === undefined) {
+    const rawDelta = d.adjustment ?? d.quantityAdjustment ?? d.quantity;
+    const delta = parseWholeNumber(rawDelta);
+    if (delta === null || delta === 0) {
+      return badRequest("Please enter a non-zero whole number for stock adjustment.");
+    }
+    signedDelta = delta;
+  }
+
+  const conn = await pool.getConnection();
   try {
-    const row = d.inventoryId
-      ? await queryOne<RowDataPacket>(
-          "SELECT id, available_stock, min_stock_threshold FROM inventory WHERE id = ? LIMIT 1",
+    await conn.beginTransaction();
+
+    const [rows] = d.inventoryId
+      ? await conn.query<RowDataPacket[]>(
+          "SELECT id, product_id, available_stock, min_stock_threshold FROM inventory WHERE id = ? LIMIT 1 FOR UPDATE",
           [d.inventoryId]
         )
       : d.productId
-        ? await queryOne<RowDataPacket>(
-            "SELECT id, available_stock, min_stock_threshold FROM inventory WHERE product_id = ? LIMIT 1",
+        ? await conn.query<RowDataPacket[]>(
+            "SELECT id, product_id, available_stock, min_stock_threshold FROM inventory WHERE product_id = ? LIMIT 1 FOR UPDATE",
             [d.productId]
           )
-        : null;
+        : [[] as RowDataPacket[]];
 
-    if (!row) return notFound("Inventory record not found");
+    const row = rows[0];
+    if (!row) {
+      await conn.rollback();
+      return notFound("Inventory record not found");
+    }
 
-    const delta = d.adjustment ?? d.quantityAdjustment ?? 0;
-    const nextStock =
-      d.newStock !== undefined
-        ? d.newStock
-        : Math.max(0, Number(row.available_stock) + delta);
+    const currentStock = Number(row.available_stock || 0);
+    let nextStock = currentStock;
+
+    if (d.newStock !== undefined) {
+      nextStock = d.newStock;
+      signedDelta = nextStock - currentStock;
+    } else if (signedDelta !== null) {
+      if (signedDelta < 0) {
+        if (currentStock <= 0) {
+          await conn.rollback();
+          return badRequest("Product is out of stock. No units are available to reduce.");
+        }
+        if (Math.abs(signedDelta) > currentStock) {
+          await conn.rollback();
+          return badRequest(
+            "Insufficient stock. You cannot reduce more units than are currently available."
+          );
+        }
+      }
+      nextStock = currentStock + signedDelta;
+    }
+
     const nextThresh =
       d.minThreshold !== undefined
         ? d.minThreshold
         : Number(row.min_stock_threshold || 5);
 
-    await execute(
+    await conn.execute(
       "UPDATE inventory SET available_stock = ?, current_stock = ?, min_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
       [nextStock, nextStock, nextThresh, row.id]
     );
 
+    const directionLabel = (signedDelta ?? 0) >= 0 ? "INCREASE" : "DECREASE";
+    const absQty = Math.abs(signedDelta ?? 0);
+    const reasonText = d.reason?.trim() || "Manual inventory adjustment";
+
+    // Record adjustment in audit_logs using exact table columns
+    const ip =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip") ||
+      "127.0.0.1";
+    await conn.execute(
+      `INSERT INTO audit_logs (entity_name, entity_id, action, changed_by, old_value, new_value, ip_address, created_at)
+       VALUES ('INVENTORY', ?, ?, ?, ?, ?, ?, NOW())`,
+      [
+        Number(row.id),
+        `STOCK_${directionLabel}`,
+        auth.user.email,
+        JSON.stringify({ availableStock: currentStock }),
+        JSON.stringify({ availableStock: nextStock, direction: directionLabel, quantity: absQty, reason: reasonText }),
+        ip,
+      ]
+    );
+
+    await conn.commit();
+
     return ok(
-      { id: Number(row.id), availableStock: nextStock, minThreshold: nextThresh },
+      {
+        id: Number(row.id),
+        productId: Number(row.product_id),
+        previousStock: currentStock,
+        availableStock: nextStock,
+        direction: directionLabel,
+        quantity: absQty,
+        minThreshold: nextThresh,
+      },
       "Inventory adjusted"
     );
   } catch (err) {
+    await conn.rollback().catch(() => {});
     console.error("Admin inventory adjust error:", err);
     return serverError("Failed to adjust inventory");
+  } finally {
+    conn.release();
   }
 }

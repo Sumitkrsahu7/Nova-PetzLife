@@ -64,7 +64,8 @@
             </span>
           </td>
           <td>
-            <button class="btn-sm btn-action" (click)="openAdjustModal(item)">Adjust Stock</button>
+            <button *ngIf="canAdjustInventory" class="btn-sm btn-action" (click)="openAdjustModal(item)">Adjust Stock</button>
+            <span *ngIf="!canAdjustInventory" class="text-muted" style="font-size: 0.78rem; color: #94a3b8;">View Only</span>
           </td>
         </tr>
       </tbody>
@@ -79,11 +80,11 @@
   </div>
 
   <!-- Adjust Stock Modal -->
-  <div *ngIf="showModal" class="modal-backdrop">
-    <div class="modal-card">
+  <div *ngIf="showModal" class="modal-backdrop" (click)="showModal = false">
+    <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
       <div class="modal-header">
         <h2>Adjust Stock: {{ selectedItem?.productName }}</h2>
-        <button (click)="showModal = false" class="close-btn">&times;</button>
+        <button type="button" (click)="showModal = false" class="close-btn" aria-label="Close modal">&times;</button>
       </div>
       <div class="modal-body">
         <div *ngIf="modalErrorMessage" class="alert alert-danger">{{ modalErrorMessage }}</div>
@@ -91,17 +92,81 @@
 
         <form (ngSubmit)="saveAdjustment()">
           <div class="form-group">
-            <label>Stock Adjustment Quantity (Use positive to restock, negative to write-off) *</label>
-            <input type="number" [(ngModel)]="adjustmentQty" name="adjustmentQty" required />
+            <label>Adjustment Action *</label>
+            <div class="direction-toggle">
+              <button
+                type="button"
+                class="dir-btn dir-increase"
+                [class.active]="adjustDirection === 'INCREASE'"
+                (click)="setAdjustDirection('INCREASE')"
+              >
+                + Increase Stock
+              </button>
+              <button
+                type="button"
+                class="dir-btn dir-decrease"
+                [class.active]="adjustDirection === 'DECREASE'"
+                (click)="setAdjustDirection('DECREASE')"
+              >
+                − Decrease Stock
+              </button>
+            </div>
           </div>
 
           <div class="form-group">
-            <label>Adjustment Reason *</label>
-            <input type="text" [(ngModel)]="adjustReason" name="adjustReason" required />
+            <label for="adjustmentQtyInput">Adjustment Quantity *</label>
+            <div class="qty-stepper-control">
+              <button
+                type="button"
+                class="stepper-btn stepper-minus"
+                (click)="decrementQty()"
+                [disabled]="(parsedAdjustmentQty ?? 1) <= 1"
+                aria-label="Decrease adjustment quantity"
+              >
+                −
+              </button>
+              <input
+                id="adjustmentQtyInput"
+                type="text"
+                inputmode="numeric"
+                [ngModel]="adjustmentInput"
+                (ngModelChange)="onAdjustmentInputChange($event)"
+                name="adjustmentInput"
+                class="stepper-input"
+                aria-label="Adjustment quantity"
+                required
+              />
+              <button
+                type="button"
+                class="stepper-btn stepper-plus"
+                (click)="incrementQty()"
+                aria-label="Increase adjustment quantity"
+              >
+                +
+              </button>
+            </div>
+            <div class="stock-preview" [class.preview-increase]="adjustDirection === 'INCREASE'" [class.preview-decrease]="adjustDirection === 'DECREASE'">
+              <span>Current: <strong>{{ selectedItem?.availableStock }}</strong></span>
+              <span class="arrow">→</span>
+              <span>Final Stock: <strong>{{ projectedFinalStock }} units</strong>
+                ({{ adjustDirection === 'INCREASE' ? '+' : '−' }}{{ parsedAdjustmentQty ?? 0 }})
+              </span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="adjustReasonInput">Adjustment Reason *</label>
+            <input id="adjustReasonInput" type="text" [(ngModel)]="adjustReason" name="adjustReason" required />
           </div>
 
           <div class="modal-actions">
-            <button type="submit" class="btn btn-primary">Confirm Stock Adjustment</button>
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="isSubmittingAdjustment || !!adjustmentValidationError"
+            >
+              {{ isSubmittingAdjustment ? 'Saving...' : (adjustDirection === 'INCREASE' ? 'Confirm Stock Increase' : 'Confirm Stock Decrease') }}
+            </button>
             <button type="button" (click)="showModal = false" class="btn btn-outline">Cancel</button>
           </div>
         </form>

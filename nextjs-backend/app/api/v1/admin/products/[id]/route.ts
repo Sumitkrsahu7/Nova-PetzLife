@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { hydrateProducts, ProductRow } from "@/lib/catalog";
 import { execute, query } from "@/lib/db";
 
@@ -21,7 +21,13 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, [
+    "PRODUCT_VIEW",
+    "PRODUCT_CREATE",
+    "PRODUCT_EDIT",
+    "MANAGE_PRODUCTS",
+    "MANAGE_PRICING",
+  ]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const { id } = await context.params;
@@ -50,7 +56,11 @@ export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, [
+    "PRODUCT_EDIT",
+    "MANAGE_PRODUCTS",
+    "MANAGE_PRICING",
+  ]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const { id } = await context.params;
@@ -96,7 +106,10 @@ export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, [
+    "PRODUCT_EDIT",
+    "MANAGE_PRODUCTS",
+  ]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const { id } = await context.params;

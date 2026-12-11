@@ -78,9 +78,9 @@
             <div class="action-buttons">
               <button (click)="viewOrder(order)" class="btn-action view">View</button>
               <button (click)="printInvoice(order.orderNumber)" class="btn-action invoice">Invoice</button>
-              <button *ngIf="order.orderStatus === 'CONFIRMED'" (click)="updateStatus(order.id, 'PACKED')" class="btn-action process">Pack</button>
-              <button *ngIf="order.orderStatus === 'PACKED'" (click)="updateStatus(order.id, 'DISPATCHED')" class="btn-action dispatch">Dispatch</button>
-              <button *ngIf="order.orderStatus === 'DISPATCHED' || order.orderStatus === 'OUT_FOR_DELIVERY'" (click)="updateStatus(order.id, 'DELIVERED')" class="btn-action deliver">Deliver</button>
+              <button *ngIf="canEditOrders && order.orderStatus === 'CONFIRMED'" (click)="updateStatus(order.id, 'PACKED')" class="btn-action process">Pack</button>
+              <button *ngIf="canEditOrders && order.orderStatus === 'PACKED'" (click)="updateStatus(order.id, 'OUT_FOR_DELIVERY')" class="btn-action dispatch">Dispatch</button>
+              <button *ngIf="canEditOrders && (order.orderStatus === 'DISPATCHED' || order.orderStatus === 'OUT_FOR_DELIVERY')" (click)="updateStatus(order.id, 'DELIVERED')" class="btn-action deliver">Deliver</button>
             </div>
           </td>
         </tr>

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { notFound, ok, serverError, unauthorized } from "@/lib/api-response";
+import { fail, notFound, ok, serverError, unauthorized } from "@/lib/api-response";
+import { hasAnyPermission, isAdminUser } from "@/lib/auth";
 import { resolveCartContext } from "@/lib/cart";
 import { pool, query, queryOne } from "@/lib/db";
 import { ensureInvoiceForOrder } from "@/lib/orders";
@@ -16,18 +17,33 @@ export async function GET(
 ) {
   try {
     const ctx = await resolveCartContext(request);
-    if (!ctx.user || ctx.customerId === null) {
+    if (!ctx.user) {
+      return unauthorized("Authentication required");
+    }
+
+    const isAdmin = isAdminUser(ctx.user);
+    if (isAdmin) {
+      if (!hasAnyPermission(ctx.user, ["ORDER_VIEW", "ORDER_EDIT", "MANAGE_ORDERS"])) {
+        return fail("You do not have permission to view order receipts", 403);
+      }
+    } else if (ctx.customerId === null) {
       return unauthorized("Authentication required");
     }
 
     const { orderNumber } = await context.params;
     const order = await queryOne<RowDataPacket & Record<string, unknown>>(
-      `SELECT o.*, c.first_name, c.last_name, c.email AS cust_email, c.phone AS cust_phone
-       FROM orders o
-       LEFT JOIN customers c ON c.id = o.customer_id
-       WHERE o.order_number = ? AND o.customer_id = ?
-       LIMIT 1`,
-      [orderNumber, ctx.customerId]
+      isAdmin
+        ? `SELECT o.*, c.first_name, c.last_name, c.email AS cust_email, c.phone AS cust_phone
+           FROM orders o
+           LEFT JOIN customers c ON c.id = o.customer_id
+           WHERE o.order_number = ?
+           LIMIT 1`
+        : `SELECT o.*, c.first_name, c.last_name, c.email AS cust_email, c.phone AS cust_phone
+           FROM orders o
+           LEFT JOIN customers c ON c.id = o.customer_id
+           WHERE o.order_number = ? AND o.customer_id = ?
+           LIMIT 1`,
+      isAdmin ? [orderNumber] : [orderNumber, ctx.customerId]
     );
 
     if (!order) {
@@ -127,7 +143,7 @@ export async function GET(
           `${order.first_name || ""} ${order.last_name || ""}`.trim(),
         customerPhone:
           String(addr.phone || order.cust_phone || ""),
-        customerEmail: String(order.cust_email || ctx.user.email || ""),
+        customerEmail: String(order.cust_email || (!isAdmin ? ctx.user.email : "") || ""),
         deliveryAddress: formattedAddress,
         items: items.map((it, idx) => {
           const qty = Number(it.quantity || 1);

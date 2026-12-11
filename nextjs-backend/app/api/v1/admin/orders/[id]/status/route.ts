@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
@@ -10,6 +10,7 @@ const statusSchema = z.object({
     "PENDING_PAYMENT",
     "CONFIRMED",
     "PACKED",
+    "DISPATCHED",
     "OUT_FOR_DELIVERY",
     "DELIVERED",
     "CANCELLED",
@@ -21,7 +22,10 @@ export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, [
+    "ORDER_EDIT",
+    "MANAGE_ORDERS",
+  ]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const { id } = await context.params;

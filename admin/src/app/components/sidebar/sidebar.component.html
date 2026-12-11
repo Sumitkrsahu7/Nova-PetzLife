@@ -79,19 +79,26 @@
       <span class="name">{{ currentUserName }}</span>
       <span class="role">{{ currentUserRole === 'ROLE_SUPER_ADMIN' ? 'SUPER ADMIN' : 'STAFF ADMIN' }}</span>
     </div>
-    <button type="button" (click)="logout()" class="logout-link" title="Logout" *ngIf="!isCollapsed || isMobileDrawerOpen">🚪</button>
-  </div>
-
-  <!-- Admin Logout Confirmation Modal -->
-  <div class="logout-modal-backdrop" *ngIf="showLogoutConfirm" (click)="cancelLogout()">
-    <div class="logout-modal-card" (click)="$event.stopPropagation()">
-      <div class="modal-badge-icon">🛡️</div>
-      <h3>Confirm Admin Logout</h3>
-      <p>Are you sure you want to end your administrative session for NOVA PETZLIFE?</p>
-      <div class="modal-actions">
-        <button type="button" class="btn-cancel" (click)="cancelLogout()">Cancel</button>
-        <button type="button" class="btn-confirm" (click)="confirmLogout()">Yes, Sign Out</button>
-      </div>
-    </div>
+    <button type="button" (click)="logout()" class="logout-link" title="Logout" aria-label="Sign out" *ngIf="!isCollapsed || isMobileDrawerOpen">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+        <polyline points="16 17 21 12 16 7"></polyline>
+        <line x1="21" y1="12" x2="9" y2="12"></line>
+      </svg>
+      <span class="logout-text">Logout</span>
+    </button>
   </div>
 </aside>
+
+<!-- Admin Logout Confirmation Modal (Placed outside transformed .sidebar-wrapper so position:fixed centers in viewport on mobile) -->
+<div class="logout-modal-backdrop" *ngIf="showLogoutConfirm" (click)="cancelLogout()" role="dialog" aria-modal="true" aria-labelledby="logoutDialogTitle">
+  <div class="logout-modal-card" (click)="$event.stopPropagation()">
+    <div class="modal-badge-icon">🛡️</div>
+    <h3 id="logoutDialogTitle">Confirm Admin Logout</h3>
+    <p>Are you sure you want to end your administrative session for NOVA PETZLIFE?</p>
+    <div class="modal-actions">
+      <button type="button" class="btn-cancel" (click)="cancelLogout()">Cancel</button>
+      <button type="button" class="btn-confirm" (click)="confirmLogout()">Yes, Sign Out</button>
+    </div>
+  </div>
+</div>

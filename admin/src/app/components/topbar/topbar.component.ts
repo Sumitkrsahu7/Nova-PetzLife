@@ -46,4 +46,8 @@ export class TopbarComponent implements OnInit {
   toggleDrawer(): void {
     this.adminUi.toggleDrawer();
   }
+
+  onMobileLogout(): void {
+    this.adminUi.requestLogout();
+  }
 }

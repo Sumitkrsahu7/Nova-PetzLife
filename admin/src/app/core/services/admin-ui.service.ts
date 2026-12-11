@@ -1,5 +1,5 @@
 import { Injectable, RendererFactory2, Renderer2 } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
 
@@ -12,6 +12,9 @@ export class AdminUiService {
 
   private isSidebarCollapsedSubject = new BehaviorSubject<boolean>(false);
   public isSidebarCollapsed$ = this.isSidebarCollapsedSubject.asObservable();
+
+  private logoutRequestedSubject = new Subject<void>();
+  public logoutRequested$ = this.logoutRequestedSubject.asObservable();
 
   private renderer: Renderer2;
 
@@ -74,6 +77,10 @@ export class AdminUiService {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('nova_admin_sidebar_collapsed', String(next));
     }
+  }
+
+  public requestLogout(): void {
+    this.logoutRequestedSubject.next();
   }
 
   public toggleDrawer(): void {

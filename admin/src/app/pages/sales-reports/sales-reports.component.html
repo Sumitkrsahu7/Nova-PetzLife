@@ -5,14 +5,14 @@
       <h1 class="page-title">📊 Management Sales Reports</h1>
       <p class="page-subtitle">Track revenue, order metrics, refunds, and download audited financial reports</p>
     </div>
-    <div class="header-actions">
+    <div class="header-actions" *ngIf="canExportReports">
       <button class="btn btn-outline" (click)="exportCsv()" [disabled]="isExportingCsv || isLoading">
         <span *ngIf="isExportingCsv" class="spinner-sm"></span>
-        <span *ngIf="!isExportingCsv">📥 Export CSV</span>
+        <span *ngIf="!isExportingCsv">Export CSV</span>
       </button>
       <button class="btn btn-primary" (click)="exportPdf()" [disabled]="isExportingPdf || isLoading">
         <span *ngIf="isExportingPdf" class="spinner-sm"></span>
-        <span *ngIf="!isExportingPdf">📄 Export PDF</span>
+        <span *ngIf="!isExportingPdf">Export PDF</span>
       </button>
     </div>
   </div>

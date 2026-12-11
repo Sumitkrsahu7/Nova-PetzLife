@@ -1,39 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fail } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
-import { query } from "@/lib/db";
-import type { RowDataPacket } from "mysql2/promise";
+import { requireAdminPermission } from "@/lib/auth";
+import { getSalesReportData } from "@/lib/sales-report";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, ["VIEW_ANALYTICS"]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   try {
-    const rows = await query<RowDataPacket[]>(
-      `SELECT o.order_number, o.created_at, o.order_status, o.payment_method, o.payment_status,
-              o.total_amount, o.discount_amount, o.delivery_charge, o.cod_fee, o.final_payable_amount,
-              c.email
-       FROM orders o
-       LEFT JOIN customers c ON c.id = o.customer_id
-       ORDER BY o.created_at DESC
-       LIMIT 1000`
-    );
+    const sp = request.nextUrl.searchParams;
+    const period = sp.get("period") || "WEEKLY";
+    const dateStr = sp.get("date")?.trim() || new Date().toISOString().slice(0, 10);
+    const report = await getSalesReportData(period, dateStr);
 
     const header =
-      "OrderNumber,Date,Status,PaymentMethod,PaymentStatus,Subtotal,Discount,Delivery,CodFee,FinalAmount,CustomerEmail";
-    const lines = rows.map((r) =>
+      "OrderNumber,Date,Status,PaymentMethod,PaymentStatus,Subtotal,Discount,Delivery,Tax,FinalAmount,CustomerEmail";
+    const lines = report.orders.map((r) =>
       [
-        r.order_number,
-        new Date(r.created_at as string | Date).toISOString().slice(0, 10),
-        r.order_status,
-        r.payment_method,
-        r.payment_status,
-        r.total_amount,
-        r.discount_amount,
-        r.delivery_charge,
-        r.cod_fee || 0,
-        r.final_payable_amount,
-        r.email || "",
+        r.orderNumber,
+        r.formattedDate,
+        r.orderStatus,
+        r.paymentMethod,
+        r.paymentStatus,
+        r.subtotal,
+        r.discountAmount,
+        r.shippingAmount,
+        r.taxAmount,
+        r.grandTotal,
+        r.customerEmail,
       ]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
         .join(",")
@@ -44,7 +38,8 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="sales-report.csv"',
+        "Content-Disposition": `attachment; filename="sales-report-${report.queryDate}.csv"`,
+        "Cache-Control": "no-store",
       },
     });
   } catch (err) {

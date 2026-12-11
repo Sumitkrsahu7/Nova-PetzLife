@@ -5,7 +5,7 @@
       <h1>Product Catalog, Pricing & GST Controls</h1>
       <p>Manage pet shop catalog items, pricing rules, and Indian GST tax configurations</p>
     </div>
-    <div class="header-btns">
+    <div class="header-btns" *ngIf="canCreateProduct">
       <button class="btn btn-primary" (click)="openCreateModal()">+ Add New Product</button>
     </div>
   </div>
@@ -114,6 +114,7 @@
             <td class="actions-cell">
               <ng-container *ngIf="!p.isArchived">
                 <button
+                  *ngIf="canEditProduct"
                   class="btn-sm"
                   [class.btn-danger]="p.isActive"
                   [class.btn-success]="!p.isActive"
@@ -121,18 +122,19 @@
                 >
                   {{ p.isActive ? 'Deactivate' : 'Activate' }}
                 </button>
-                <button class="btn-sm btn-outline-sm" (click)="openPriceModal(p)">
+                <button *ngIf="canEditPricing" class="btn-sm btn-outline-sm" (click)="openPriceModal(p)">
                   Edit Price
                 </button>
-                <button class="btn-sm btn-outline-sm btn-gallery-trigger" (click)="openGalleryModal(p)">
+                <button *ngIf="canEditProduct" class="btn-sm btn-outline-sm btn-gallery-trigger" (click)="openGalleryModal(p)">
                   🖼️ Gallery
                 </button>
-                <button class="btn-sm btn-danger-action" (click)="openRemoveProductModal(p)" title="Archive product from customer catalog">
+                <button *ngIf="canEditProduct" class="btn-sm btn-danger-action" (click)="openRemoveProductModal(p)" title="Archive product from customer catalog">
                   📦 Archive
                 </button>
+                <span *ngIf="!canEditProduct && !canEditPricing" style="font-size: 0.78rem; color: #94a3b8;">View Only</span>
               </ng-container>
               <ng-container *ngIf="p.isArchived">
-                <button class="btn-sm btn-success" (click)="restoreProduct(p)" title="Restore product to active catalog">
+                <button *ngIf="canEditProduct" class="btn-sm btn-success" (click)="restoreProduct(p)" title="Restore product to active catalog">
                   🔄 Restore
                 </button>
               </ng-container>
@@ -327,9 +329,10 @@
               </span>
             </td>
             <td>
-              <button class="btn-sm btn-action" (click)="openPriceModal(p)">
+              <button *ngIf="canEditPricing" class="btn-sm btn-action" (click)="openPriceModal(p)">
                 Update Price
               </button>
+              <span *ngIf="!canEditPricing" style="font-size: 0.78rem; color: #94a3b8;">View Only</span>
             </td>
           </tr>
         </tbody>
@@ -645,8 +648,10 @@
 
             <!-- Replace Input Inline -->
             <div class="replace-box" *ngIf="editingGalleryImageId === img.id">
+              <input type="file" accept="image/*" (change)="onReplaceGalleryFileUpload($event, img.id)" #replaceFileInput style="display: none;" />
               <input type="url" [(ngModel)]="replaceImageUrl" placeholder="Replacement Image URL" class="replace-input" />
               <div class="replace-btn-group">
+                <button type="button" class="btn btn-sm btn-secondary-sm" (click)="replaceFileInput.click()" [disabled]="isUploadingGalleryImage">Upload File</button>
                 <button type="button" class="btn btn-sm btn-primary" (click)="saveReplaceGalleryImage(img.id)">Save</button>
                 <button type="button" class="btn btn-sm btn-outline" (click)="editingGalleryImageId = null">Cancel</button>
               </div>

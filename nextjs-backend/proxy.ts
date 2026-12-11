@@ -40,7 +40,7 @@ export function proxy(request: NextRequest) {
     );
     response.headers.set(
       "Access-Control-Allow-Headers",
-      "Content-Type, Authorization, X-Requested-With, Accept, Origin, X-Session-Token, X-Guest-Access-Token, X-Refresh-Token"
+      "Content-Type, Authorization, X-Requested-With, Accept, Origin, X-Session-Token, X-Guest-Access-Token, X-Refresh-Token, X-Auth-Portal"
     );
     response.headers.set("Vary", "Origin");
     response.headers.set("Access-Control-Max-Age", "86400");
@@ -58,7 +58,7 @@ export function proxy(request: NextRequest) {
   );
   response.headers.set(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, X-Requested-With, Accept, Origin, X-Session-Token, X-Guest-Access-Token, X-Refresh-Token"
+    "Content-Type, Authorization, X-Requested-With, Accept, Origin, X-Session-Token, X-Guest-Access-Token, X-Refresh-Token, X-Auth-Portal"
   );
   response.headers.set("Vary", "Origin");
   return response;

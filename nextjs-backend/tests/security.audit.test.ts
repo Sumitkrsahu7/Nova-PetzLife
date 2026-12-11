@@ -5,17 +5,17 @@ import mysql from "mysql2/promise";
 
 const BASE = process.env.TEST_BASE_URL || "http://localhost:8081";
 
-async function issueTestOtp(email: string, otp = "123456") {
-  await rawReq("/api/v1/auth/register/send-otp", {
+async function issueTestOtp(phone: string, otp = "123456") {
+  await rawReq("/api/v1/auth/register/send-mobile-otp", {
     method: "POST",
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ phone }),
   });
   const conn = await mysql.createConnection(process.env.DATABASE_URL!);
   try {
     const hash = crypto.createHash("sha256").update(otp).digest("hex");
     await conn.execute(
-      "UPDATE email_otp_verifications SET otp_hash = ? WHERE LOWER(email) = ? AND purpose = 'REGISTER' AND is_used = 0",
-      [hash, email.toLowerCase()]
+      "UPDATE mobile_otp_verifications SET otp_hash = ? WHERE phone = ? AND purpose = 'REGISTER' AND is_used = 0",
+      [hash, phone]
     );
   } finally {
     await conn.end();
@@ -54,7 +54,8 @@ test("Black-Box Zero-Credential Security Audit", async (t) => {
 
   await t.test("Probe 2: Support ticket orderId IDOR check (linking foreign orderId)", async () => {
     const email = `audit_${crypto.randomBytes(4).toString("hex")}@example.com`;
-    const otp = await issueTestOtp(email);
+    const phone = `99${String(Math.floor(10000000 + Math.random() * 89999999))}`;
+    const otp = await issueTestOtp(phone);
     const reg = await rawReq("/api/v1/auth/register", {
       method: "POST",
       body: JSON.stringify({
@@ -62,6 +63,7 @@ test("Black-Box Zero-Credential Security Audit", async (t) => {
         password: "UserPass123!",
         firstName: "Audit",
         lastName: "User",
+        phone,
         otp,
       }),
     });

@@ -1,0 +1,149 @@
+import type { NextResponse } from "next/server";
+import { execute, queryOne } from "@/lib/db";
+import type { RowDataPacket } from "mysql2/promise";
+
+export const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+export const REMEMBER_ME_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+export const NORMAL_SESSION_EXPIRY_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+export type AuthPortal = "CUSTOMER" | "ADMIN";
+
+let sessionTableEnsured = false;
+
+export async function ensureSessionActivityTable(): Promise<void> {
+  if (sessionTableEnsured) return;
+  await execute(`
+    CREATE TABLE IF NOT EXISTS session_activity (
+      token_hash VARCHAR(64) PRIMARY KEY,
+      user_id BIGINT NOT NULL,
+      portal VARCHAR(20) NOT NULL DEFAULT 'CUSTOMER',
+      remember_me TINYINT(1) NOT NULL DEFAULT 0,
+      last_active_at DATETIME NOT NULL,
+      expires_at DATETIME NOT NULL,
+      INDEX idx_sa_user_portal (user_id, portal)
+    )
+  `);
+  sessionTableEnsured = true;
+}
+
+export function getRefreshCookieName(portal: AuthPortal): string {
+  return portal === "ADMIN" ? "nova_admin_rt" : "nova_cust_rt";
+}
+
+export function setRefreshCookie(
+  response: NextResponse,
+  portal: AuthPortal,
+  refreshToken: string,
+  rememberMe: boolean
+): void {
+  const isProd = process.env.NODE_ENV === "production";
+  response.cookies.set(getRefreshCookieName(portal), refreshToken, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: "lax",
+    path: "/",
+    ...(rememberMe ? { maxAge: Math.floor(REMEMBER_ME_EXPIRY_MS / 1000) } : {}),
+  });
+}
+
+export function clearRefreshCookie(response: NextResponse, portal: AuthPortal): void {
+  const isProd = process.env.NODE_ENV === "production";
+  response.cookies.set(getRefreshCookieName(portal), "", {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
+}
+
+export async function recordSessionLogin(params: {
+  tokenHash: string;
+  userId: number;
+  portal: AuthPortal;
+  rememberMe: boolean;
+  expiresAt: Date;
+}): Promise<void> {
+  await ensureSessionActivityTable();
+  await execute(
+    `INSERT INTO session_activity (token_hash, user_id, portal, remember_me, last_active_at, expires_at)
+     VALUES (?, ?, ?, ?, NOW(), ?)
+     ON DUPLICATE KEY UPDATE last_active_at = NOW(), expires_at = VALUES(expires_at)`,
+    [
+      params.tokenHash,
+      params.userId,
+      params.portal,
+      params.rememberMe ? 1 : 0,
+      params.expiresAt,
+    ]
+  );
+}
+
+export async function touchSessionOnRefresh(
+  oldTokenHash: string,
+  newTokenHash: string,
+  userId: number,
+  newExpiresAt: Date
+): Promise<{ ok: boolean; rememberMe: boolean; portal: AuthPortal; reason?: string }> {
+  await ensureSessionActivityTable();
+  const row = await queryOne<
+    RowDataPacket & {
+      last_active_at: Date;
+      remember_me: number;
+      portal: string;
+    }
+  >(
+    "SELECT last_active_at, remember_me, portal FROM session_activity WHERE token_hash = ? LIMIT 1",
+    [oldTokenHash]
+  );
+
+  if (!row) {
+    // Legacy refresh token without session_activity row: allow once & track
+    await recordSessionLogin({
+      tokenHash: newTokenHash,
+      userId,
+      portal: "CUSTOMER",
+      rememberMe: false,
+      expiresAt: newExpiresAt,
+    });
+    return { ok: true, rememberMe: false, portal: "CUSTOMER" };
+  }
+
+  const lastActiveMs = new Date(row.last_active_at).getTime();
+  if (Date.now() - lastActiveMs > INACTIVITY_TIMEOUT_MS) {
+    await execute("DELETE FROM session_activity WHERE token_hash = ?", [oldTokenHash]);
+    return {
+      ok: false,
+      rememberMe: Boolean(row.remember_me),
+      portal: row.portal === "ADMIN" ? "ADMIN" : "CUSTOMER",
+      reason: "Session expired due to 30 minutes of inactivity",
+    };
+  }
+
+  const portal: AuthPortal = row.portal === "ADMIN" ? "ADMIN" : "CUSTOMER";
+  const rememberMe = Boolean(row.remember_me);
+
+  await execute("DELETE FROM session_activity WHERE token_hash = ?", [oldTokenHash]);
+  await recordSessionLogin({
+    tokenHash: newTokenHash,
+    userId,
+    portal,
+    rememberMe,
+    expiresAt: newExpiresAt,
+  });
+
+  return { ok: true, rememberMe, portal };
+}
+
+export async function pingUserActivity(
+  userId: number,
+  portal: AuthPortal
+): Promise<void> {
+  await ensureSessionActivityTable();
+  await execute(
+    `UPDATE session_activity
+     SET last_active_at = NOW()
+     WHERE user_id = ? AND portal = ? AND expires_at > NOW()`,
+    [userId, portal]
+  );
+}

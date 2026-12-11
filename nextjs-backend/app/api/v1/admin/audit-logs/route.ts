@@ -1,24 +1,24 @@
 import { NextRequest } from "next/server";
 import { fail, ok, parseSafeInt, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireSuperAdmin } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireSuperAdmin(request);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   try {
     const sp = request.nextUrl.searchParams;
     const page = parseSafeInt(sp.get("page"), 0, 0, 10000);
-    const size = parseSafeInt(sp.get("size"), 50, 1, 200);
+    const size = parseSafeInt(sp.get("size"), 20, 1, 200);
     const entityType = sp.get("entityType")?.trim();
     const actionType = sp.get("actionType")?.trim();
 
     const where: string[] = [];
     const params: unknown[] = [];
     if (entityType && entityType !== "ALL") {
-      where.push("UPPER(entity_type) = UPPER(?)");
+      where.push("UPPER(entity_name) = UPPER(?)");
       params.push(entityType);
     }
     if (actionType && actionType !== "ALL") {
@@ -41,11 +41,11 @@ export async function GET(request: NextRequest) {
       {
         content: rows.map((r) => ({
           id: Number(r.id),
-          actorEmail: r.actor_email || r.performed_by || "system",
+          actorEmail: r.changed_by || r.actor_email || r.performed_by || "system",
           action: r.action,
-          entityType: r.entity_type,
+          entityType: r.entity_name || r.entity_type || "",
           entityId: r.entity_id,
-          details: r.details || r.description || "",
+          details: r.new_value || r.details || r.description || "",
           ipAddress: r.ip_address || "",
           createdAt: r.created_at,
         })),

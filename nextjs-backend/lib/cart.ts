@@ -316,25 +316,43 @@ export async function mergeGuestCartIntoCustomer(
       >("SELECT id, product_id, variant_id, quantity, unit_price FROM cart_items WHERE cart_id = ?", [guestCartId]);
 
       for (const gi of guestItems) {
+        const [invRows] = gi.variant_id !== null
+          ? await conn.query<(RowDataPacket & { available_stock: number })[]>(
+              "SELECT COALESCE(available_stock, 0) AS available_stock FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE",
+              [gi.variant_id]
+            )
+          : await conn.query<(RowDataPacket & { available_stock: number })[]>(
+              "SELECT COALESCE(SUM(available_stock), 0) AS available_stock FROM inventory WHERE product_id = ? FOR UPDATE",
+              [gi.product_id]
+            );
+        const availableStock = Math.max(0, Number(invRows[0]?.available_stock || 0));
+        if (availableStock <= 0) {
+          continue;
+        }
+
         const [existing] = await conn.query<(RowDataPacket & { id: number; quantity: number })[]>(
           gi.variant_id !== null
-            ? "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id = ? LIMIT 1"
-            : "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id IS NULL LIMIT 1",
+            ? "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id = ? FOR UPDATE"
+            : "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id IS NULL FOR UPDATE",
           gi.variant_id !== null
             ? [customerCart.id, gi.product_id, gi.variant_id]
             : [customerCart.id, gi.product_id]
         );
         if (existing.length > 0) {
+          const clampedQty = Math.min(Number(existing[0].quantity) + Number(gi.quantity), availableStock);
           await conn.execute(
-            "UPDATE cart_items SET quantity = quantity + ?, updated_at = NOW() WHERE id = ?",
-            [gi.quantity, existing[0].id]
+            "UPDATE cart_items SET quantity = ?, updated_at = NOW() WHERE id = ?",
+            [clampedQty, existing[0].id]
           );
         } else {
-          await conn.execute(
-            `INSERT INTO cart_items (cart_id, product_id, variant_id, quantity, unit_price, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
-            [customerCart.id, gi.product_id, gi.variant_id, gi.quantity, gi.unit_price]
-          );
+          const clampedQty = Math.min(Number(gi.quantity), availableStock);
+          if (clampedQty > 0) {
+            await conn.execute(
+              `INSERT INTO cart_items (cart_id, product_id, variant_id, quantity, unit_price, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
+              [customerCart.id, gi.product_id, gi.variant_id, clampedQty, gi.unit_price]
+            );
+          }
         }
       }
 

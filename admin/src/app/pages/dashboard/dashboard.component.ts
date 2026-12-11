@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { AdminAnalyticsService } from '../../core/services/admin-analytics.service';
 import { AdminOrderService } from '../../core/services/admin-order.service';
+import { AdminAuthService } from '../../core/services/admin-auth.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -64,7 +65,8 @@ export class DashboardComponent implements OnInit {
 
   constructor(
     private analyticsService: AdminAnalyticsService,
-    private orderService: AdminOrderService
+    private orderService: AdminOrderService,
+    public adminAuth: AdminAuthService
   ) {}
 
   ngOnInit(): void {
