@@ -1,5 +1,55 @@
-import { query } from "@/lib/db";
+import { query, queryOne } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
+
+const PAID_PAYMENT_STATUSES = new Set(["PAID", "CAPTURED", "PARTIALLY_REFUNDED"]);
+const EXCLUDED_ORDER_STATUSES = new Set(["CANCELLED", "FAILED", "REFUNDED"]);
+
+/**
+ * Computes authoritative Gross Sales from persisted orders, verified payment statuses,
+ * and completed refunds (excluding pending, failed, cancelled, and fully refunded orders).
+ */
+export async function computeVerifiedGrossSales(): Promise<{
+  grossSales: number;
+  totalRefunded: number;
+}> {
+  const orderRows = await query<RowDataPacket[]>(
+    `SELECT id, order_status, payment_status, final_payable_amount
+     FROM orders
+     WHERE UPPER(COALESCE(payment_status, '')) IN ('PAID', 'CAPTURED', 'PARTIALLY_REFUNDED')
+       AND UPPER(COALESCE(order_status, '')) NOT IN ('CANCELLED', 'FAILED', 'REFUNDED')`
+  );
+
+  const refundByOrder = new Map<number, number>();
+  try {
+    const rRows = await query<RowDataPacket[]>(
+      `SELECT order_id, COALESCE(SUM(amount), 0) AS amt
+       FROM refunds
+       WHERE UPPER(COALESCE(status, '')) IN ('PROCESSED', 'COMPLETED', 'REFUNDED')
+       GROUP BY order_id`
+    );
+    for (const r of rRows) {
+      refundByOrder.set(Number(r.order_id), Number(r.amt || 0));
+    }
+  } catch {
+    // refunds table optional in minimal schemas
+  }
+
+  let grossSales = 0;
+  let totalRefunded = 0;
+  for (const o of orderRows) {
+    const oid = Number(o.id);
+    const payable = Number(o.final_payable_amount || 0);
+    const refunded = refundByOrder.get(oid) || 0;
+    const retained = Math.max(0, payable - refunded);
+    grossSales += retained;
+    totalRefunded += Math.min(payable, refunded);
+  }
+
+  return {
+    grossSales: Math.round(grossSales * 100) / 100,
+    totalRefunded: Math.round(totalRefunded * 100) / 100,
+  };
+}
 
 export function getPeriodRange(period: string, dateStr: string) {
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
@@ -78,29 +128,57 @@ export async function getSalesReportData(periodInput: string, dateInput: string)
   let totalShipping = 0;
   let totalTax = 0;
   let totalUnitsSold = 0;
+  let totalRefunds = 0;
+
+  const refundByOrder = new Map<number, number>();
+  try {
+    const rRows = await query<RowDataPacket[]>(
+      `SELECT order_id, COALESCE(SUM(amount), 0) AS amt
+       FROM refunds
+       WHERE UPPER(COALESCE(status, '')) IN ('PROCESSED', 'COMPLETED', 'REFUNDED')
+       GROUP BY order_id`
+    );
+    for (const r of rRows) {
+      refundByOrder.set(Number(r.order_id), Number(r.amt || 0));
+    }
+  } catch {
+    // optional refunds table
+  }
 
   const orders = rows.map((o) => {
-    const status = String(o.order_status || "");
+    const oid = Number(o.id);
+    const status = String(o.order_status || "").toUpperCase();
+    const payStatus = String(o.payment_status || "").toUpperCase();
     const sub = Number(o.total_amount || 0);
     const disc = Number(o.discount_amount || 0);
     const ship = Number(o.delivery_charge || 0);
     const tax = Number(o.tax_amount || 0);
     const grand = Number(o.final_payable_amount || 0);
     const qty = Number(o.items_count || 0);
+    const refundedAmt =
+      payStatus === "REFUNDED" || status === "REFUNDED"
+        ? grand
+        : Math.min(grand, refundByOrder.get(oid) || 0);
+    const isPaidVerified =
+      PAID_PAYMENT_STATUSES.has(payStatus) && !EXCLUDED_ORDER_STATUSES.has(status);
+    const retainedAmount = isPaidVerified ? Math.max(0, grand - refundedAmt) : 0;
 
     if (status === "CANCELLED") cancelledOrders += 1;
-    else if (status === "REFUNDED") refundedOrders += 1;
-    else if (status === "FAILED") failedOrders += 1;
-    else if (status === "PENDING_PAYMENT") pendingOrders += 1;
+    else if (status === "REFUNDED" || payStatus === "REFUNDED") refundedOrders += 1;
+    else if (status === "FAILED" || payStatus === "FAILED") failedOrders += 1;
+    else if (status === "PENDING_PAYMENT" || payStatus === "PENDING") pendingOrders += 1;
     else successfulOrders += 1;
 
-    if (status !== "CANCELLED") {
+    if (isPaidVerified) {
       itemSubtotal += sub;
-      customerReceipts += grand;
+      customerReceipts += retainedAmount;
       totalDiscounts += disc;
       totalShipping += ship;
       totalTax += tax;
       totalUnitsSold += qty;
+      totalRefunds += refundedAmt;
+    } else if (status === "REFUNDED" || payStatus === "REFUNDED") {
+      totalRefunds += refundedAmt;
     }
 
     let addr: Record<string, unknown> = {};
@@ -132,8 +210,8 @@ export async function getSalesReportData(periodInput: string, dateInput: string)
       shippingAmount: ship,
       taxAmount: tax,
       grandTotal: grand,
-      refundAmount: 0,
-      netAmount: status === "CANCELLED" ? 0 : grand,
+      refundAmount: Math.round(refundedAmt * 100) / 100,
+      netAmount: Math.round(retainedAmount * 100) / 100,
       shippingCity: String(addr.city || ""),
       shippingPincode: String(addr.postalCode || ""),
       itemsSummary: String(o.items_summary || ""),
@@ -164,7 +242,7 @@ export async function getSalesReportData(periodInput: string, dateInput: string)
     totalDiscounts: Math.round(totalDiscounts * 100) / 100,
     totalShipping: Math.round(totalShipping * 100) / 100,
     totalTax: Math.round(totalTax * 100) / 100,
-    totalRefunds: 0,
+    totalRefunds: Math.round(totalRefunds * 100) / 100,
     netReceipts: Math.round(customerReceipts * 100) / 100,
     netSales: Math.round(customerReceipts * 100) / 100,
     totalUnitsSold,

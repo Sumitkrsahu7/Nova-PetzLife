@@ -5,7 +5,7 @@ import { Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { CartService, Cart } from '../../core/services/cart.service';
 import { AuthService } from '../../core/services/auth.service';
-import { DeliveryService, DeliveryEligibility, DeliverySlot } from '../../core/services/delivery.service';
+import { DeliveryService, DeliveryEligibility, DeliverySlot, DeliverySlotsMeta } from '../../core/services/delivery.service';
 import { OrderService, CheckoutPayload } from '../../core/services/order.service';
 import { ReturnService } from '../../core/services/return.service';
 import { PaymentService } from '../../core/services/payment.service';
@@ -40,6 +40,9 @@ export class CheckoutComponent implements OnInit {
   readonly shopAddress = environment.shopAddress;
   cart: Cart | null = null;
   slots: DeliverySlot[] = [];
+  slotsMeta: DeliverySlotsMeta | null = null;
+  selectedDeliveryDate = '';
+  slotBannerMessage = '';
   eligibility: DeliveryEligibility | null = null;
 
   // Address Selection & Management
@@ -133,14 +136,43 @@ export class CheckoutComponent implements OnInit {
     this.loadSavedAddresses();
     this.loadActiveCoupons();
 
-    this.deliveryService.getSlots().subscribe(res => {
+    this.loadDeliverySlots();
+  }
+
+  loadDeliverySlots(date?: string): void {
+    this.deliveryService.getSlots(date).subscribe(res => {
       if (res?.success && res.data) {
         this.slots = res.data;
-        if (this.slots.length > 0) {
-          this.selectedSlot = this.slots[0].slotName;
+        if (res.meta) {
+          this.slotsMeta = res.meta;
+          this.selectedDeliveryDate = res.meta.selectedDate;
+          if (res.meta.allTodayExpired) {
+            this.slotBannerMessage = "Today's delivery windows have ended. Your order will be scheduled for tomorrow.";
+          } else if (this.selectedDeliveryDate === res.meta.tomorrowDate) {
+            this.slotBannerMessage = "Your order will be delivered tomorrow. Please choose an available delivery window.";
+          } else {
+            this.slotBannerMessage = res.meta.bannerMessage || '';
+          }
+        }
+        const firstValid = this.slots.find(s => s.isAvailableForSelectedDate !== false);
+        if (firstValid) {
+          const curValid = this.slots.find(s => s.slotName === this.selectedSlot && s.isAvailableForSelectedDate !== false);
+          if (!curValid) {
+            this.selectedSlot = firstValid.slotName;
+          }
+        } else {
+          this.selectedSlot = '';
         }
       }
     });
+  }
+
+  selectDeliveryDate(date: string): void {
+    if (!date || date === this.selectedDeliveryDate) return;
+    if (this.slotsMeta && date === this.slotsMeta.todayDate && !this.slotsMeta.hasTodaySlots) {
+      return;
+    }
+    this.loadDeliverySlots(date);
   }
 
   loadSavedAddresses(): void {
@@ -506,6 +538,7 @@ export class CheckoutComponent implements OnInit {
       latitude: this.latitude,
       longitude: this.longitude,
       deliverySlot: this.selectedSlot,
+      deliveryDate: this.selectedDeliveryDate || undefined,
       paymentMethod: this.paymentMethod,
       couponCode: this.appliedCouponCode || undefined,
       notes: this.orderNotes.trim() || undefined

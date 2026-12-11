@@ -449,6 +449,8 @@
 
   .pricing-row {
     padding-top: 0.35rem;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.45rem;
 
     .current-price {
       font-size: 0.96rem;
@@ -459,7 +461,9 @@
     }
 
     .stock-pill {
-      font-size: 0.64rem;
+      font-size: 0.66rem;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
   }
 

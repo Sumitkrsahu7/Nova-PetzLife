@@ -28,6 +28,7 @@ const checkoutSchema = z.object({
     .nullable(),
   paymentMethod: z.enum(["COD", "UPI", "RAZORPAY", "ONLINE"]),
   deliverySlot: z.string().max(100).optional().nullable(),
+  deliveryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
   couponCode: z.string().max(50).optional().nullable(),
   sessionToken: z.string().optional().nullable(),
 });
@@ -74,6 +75,9 @@ export async function POST(request: NextRequest) {
     }
     if (msg.startsWith("DELIVERY_INELIGIBLE:")) {
       return badRequest(msg.slice("DELIVERY_INELIGIBLE:".length));
+    }
+    if (msg.startsWith("DELIVERY_SLOT_UNAVAILABLE:")) {
+      return badRequest(msg.slice("DELIVERY_SLOT_UNAVAILABLE:".length));
     }
     console.error("Checkout error:", err);
     return serverError("Checkout failed");

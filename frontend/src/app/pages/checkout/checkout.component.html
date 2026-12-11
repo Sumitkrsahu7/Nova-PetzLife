@@ -148,14 +148,62 @@
         <div class="step-badge">2</div>
         <div class="step-content">
           <h2>Select Delivery Window</h2>
-          <p class="step-desc">Pick a convenient delivery slot for same-day delivery</p>
+          <p class="step-desc">
+            Orders require approximately {{ slotsMeta?.bufferHours || 2 }} hours for preparation and delivery.
+            <span *ngIf="selectedDeliveryDate"> Selected Date: <strong>{{ selectedDeliveryDate }}</strong></span>
+          </p>
+
+          <!-- Date Selector (Today vs Tomorrow) -->
+          <div *ngIf="slotsMeta" style="display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
+            <button
+              type="button"
+              (click)="selectDeliveryDate(slotsMeta.todayDate)"
+              [disabled]="!slotsMeta.hasTodaySlots"
+              [style.background]="selectedDeliveryDate === slotsMeta.todayDate ? '#14532D' : '#F8FAFC'"
+              [style.color]="selectedDeliveryDate === slotsMeta.todayDate ? '#FFFFFF' : (!slotsMeta.hasTodaySlots ? '#94A3B8' : '#1E293B')"
+              [style.border]="selectedDeliveryDate === slotsMeta.todayDate ? '1px solid #14532D' : '1px solid #CBD5E1'"
+              [style.cursor]="!slotsMeta.hasTodaySlots ? 'not-allowed' : 'pointer'"
+              style="padding: 0.45rem 0.9rem; border-radius: 8px; font-size: 0.82rem; font-weight: 700;"
+            >
+              Today ({{ slotsMeta.todayDate }}) {{ !slotsMeta.hasTodaySlots ? '— Ended' : '' }}
+            </button>
+            <button
+              type="button"
+              (click)="selectDeliveryDate(slotsMeta.tomorrowDate)"
+              [style.background]="selectedDeliveryDate === slotsMeta.tomorrowDate ? '#14532D' : '#F8FAFC'"
+              [style.color]="selectedDeliveryDate === slotsMeta.tomorrowDate ? '#FFFFFF' : '#1E293B'"
+              [style.border]="selectedDeliveryDate === slotsMeta.tomorrowDate ? '1px solid #14532D' : '1px solid #CBD5E1'"
+              style="padding: 0.45rem 0.9rem; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;"
+            >
+              Tomorrow ({{ slotsMeta.tomorrowDate }})
+            </button>
+          </div>
+
+          <div *ngIf="slotBannerMessage" style="background: #FEF3C7; border: 1px solid #FDE68A; color: #92400E; padding: 0.6rem 0.85rem; border-radius: 8px; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.85rem;">
+            {{ slotBannerMessage }}
+          </div>
 
           <div class="slots-grid">
-            <label *ngFor="let slot of slots" class="slot-tile" [class.selected]="selectedSlot === slot.slotName">
-              <input type="radio" name="deliverySlot" [value]="slot.slotName" [(ngModel)]="selectedSlot">
+            <label
+              *ngFor="let slot of slots"
+              class="slot-tile"
+              [class.selected]="selectedSlot === slot.slotName && slot.isAvailableForSelectedDate !== false"
+              [style.opacity]="slot.isAvailableForSelectedDate === false ? 0.55 : 1"
+              [style.cursor]="slot.isAvailableForSelectedDate === false ? 'not-allowed' : 'pointer'"
+            >
+              <input
+                type="radio"
+                name="deliverySlot"
+                [value]="slot.slotName"
+                [(ngModel)]="selectedSlot"
+                [disabled]="slot.isAvailableForSelectedDate === false"
+              >
               <div class="slot-body">
                 <span class="slot-title">{{ slot.slotName }}</span>
                 <span class="slot-time">{{ slot.startTime }} - {{ slot.endTime }}</span>
+                <span *ngIf="slot.isAvailableForSelectedDate === false && slot.unavailableReason" style="display: block; font-size: 0.72rem; color: #B91C1C; font-weight: 600; margin-top: 0.2rem;">
+                  {{ slot.unavailableReason }}
+                </span>
               </div>
             </label>
           </div>

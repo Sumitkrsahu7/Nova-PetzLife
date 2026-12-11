@@ -97,7 +97,7 @@ export function scoreProductMatch(
     }
 
     // Typo tolerance / fuzzy match if no direct substring hit
-    if (tokScore === 0 && tok.length >= 4) {
+    if (tokScore === 0 && tok.length >= 3) {
       const maxDist = tok.length >= 6 ? 2 : 1;
       for (const w of nameWords) {
         if (Math.abs(w.length - tok.length) <= maxDist && levenshtein(tok, w) <= maxDist) {

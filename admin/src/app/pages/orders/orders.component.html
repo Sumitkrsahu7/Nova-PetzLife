@@ -10,13 +10,20 @@
 
   <!-- Status Tabs & Filter -->
   <div class="filter-bar">
-    <div class="status-tabs">
-      <button *ngFor="let tab of statusTabs"
-              (click)="setTab(tab)"
-              [class.active]="activeTab === tab"
-              class="tab-btn">
-        {{ tab }}
-      </button>
+    <div class="status-tabs-outer">
+      <button type="button" class="tab-scroll-btn" (click)="scrollTabs(-1)" aria-label="Scroll status tabs left">‹</button>
+      <div class="status-tabs" #statusTabsContainer role="tablist" aria-label="Order status filters">
+        <button *ngFor="let tab of statusTabs"
+                type="button"
+                role="tab"
+                [attr.aria-selected]="activeTab === tab"
+                (click)="setTab(tab, $event)"
+                [class.active]="activeTab === tab"
+                class="tab-btn">
+          {{ tab }}
+        </button>
+      </div>
+      <button type="button" class="tab-scroll-btn" (click)="scrollTabs(1)" aria-label="Scroll status tabs right">›</button>
     </div>
 
     <div class="search-box">

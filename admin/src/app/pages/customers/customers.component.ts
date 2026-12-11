@@ -14,6 +14,7 @@ export interface CustomerRecord {
   firstName: string;
   lastName?: string;
   isGuest: boolean;
+  isActive?: boolean;
   addresses?: any[];
 }
 
@@ -28,6 +29,9 @@ export class CustomersComponent implements OnInit {
   customers: CustomerRecord[] = [];
   isLoading = false;
   searchQuery = '';
+  togglingCustomerId: number | null = null;
+  statusMessage = '';
+  errorMessage = '';
 
   // Pagination state
   currentPage = 0;
@@ -82,11 +86,29 @@ export class CustomersComponent implements OnInit {
   }
 
   toggleStatus(c: CustomerRecord): void {
+    if (this.togglingCustomerId === c.id) return;
+    const prevActive = c.isActive !== false;
+    this.togglingCustomerId = c.id;
+    this.statusMessage = '';
+    this.errorMessage = '';
+    c.isActive = !prevActive;
+
     this.http.patch<any>(`${environment.apiUrl}/admin/customers/${c.id}/status`, {}).subscribe({
       next: res => {
+        this.togglingCustomerId = null;
         if (res?.success) {
-          alert('Status updated successfully');
+          c.isActive = res.data?.isActive !== undefined ? Boolean(res.data.isActive) : !prevActive;
+          this.statusMessage = `${c.firstName || c.email || 'Customer'} is now ${c.isActive ? 'Active' : 'Inactive'}.`;
+          setTimeout(() => { this.statusMessage = ''; }, 3500);
+        } else {
+          c.isActive = prevActive;
+          this.errorMessage = res?.message || 'Failed to update customer status.';
         }
+      },
+      error: err => {
+        this.togglingCustomerId = null;
+        c.isActive = prevActive;
+        this.errorMessage = err?.error?.message || 'Failed to update customer status.';
       }
     });
   }
