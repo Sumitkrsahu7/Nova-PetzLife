@@ -21,6 +21,9 @@ export interface ProductRow extends RowDataPacket {
   product_type: string | null;
   is_active: number;
   is_featured: number;
+  is_archived?: number | null;
+  archived_at?: Date | string | null;
+  archived_by?: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -177,6 +180,9 @@ export async function hydrateProducts(rows: ProductRow[]) {
       productType: p.product_type,
       isActive: Boolean(p.is_active),
       isFeatured: Boolean(p.is_featured),
+      isArchived: Boolean(p.is_archived),
+      archivedAt: p.archived_at ? new Date(p.archived_at).toISOString() : null,
+      archivedBy: p.archived_by || null,
       inStock: totalStock > 0,
       availableStock: totalStock,
       stockQuantity: totalStock,

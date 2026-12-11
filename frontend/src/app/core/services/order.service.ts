@@ -27,6 +27,7 @@ export interface CheckoutPayload {
   latitude: number;
   longitude: number;
   deliverySlot?: string;
+  deliveryDate?: string;
   paymentMethod: string;
   couponCode?: string;
   notes?: string;

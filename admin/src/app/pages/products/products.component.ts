@@ -20,6 +20,11 @@ export interface ProductItem {
   discountedPrice?: number;
   isActive: boolean;
   isArchived?: boolean;
+  archivedAt?: string | null;
+  archivedBy?: string | null;
+  primaryImageUrl?: string | null;
+  inStock?: boolean;
+  availableStock?: number;
   stock?: number;
 }
 
@@ -41,22 +46,32 @@ export interface TaxConfigItem {
   styleUrls: ['./products.component.scss']
 })
 export class ProductsComponent implements OnInit {
-  activeTab: 'catalog' | 'pricing' = 'catalog';
+  activeTab: 'catalog' | 'archived' | 'pricing' = 'catalog';
   products: ProductItem[] = [];
+  archivedProducts: ProductItem[] = [];
   categories: any[] = [];
   brands: any[] = [];
   isLoading = false;
+  isLoadingArchived = false;
   searchQuery = '';
+  archivedSearchQuery = '';
   selectedCategoryId = 'ALL';
-  statusFilter: 'ALL' | 'ACTIVE' | 'INACTIVE' | 'ARCHIVED' = 'ALL';
+  archivedCategoryId = 'ALL';
+  statusFilter: 'ALL' | 'ACTIVE' | 'INACTIVE' = 'ALL';
   sortBy: 'name-asc' | 'name-desc' | 'price-asc' | 'price-desc' | 'stock-asc' | 'stock-desc' = 'name-asc';
 
-  // Remove Product Modal State
+  // Remove / Archive Product Modal State
   showRemoveProductModal = false;
   selectedProductForRemoval: ProductItem | null = null;
   isRemovingProduct = false;
   removeErrorMessage = '';
   removeSuccessMessage = '';
+
+  // Restore Product Modal State
+  showRestoreProductModal = false;
+  selectedProductForRestore: ProductItem | null = null;
+  isRestoringProduct = false;
+  restoreErrorMessage = '';
 
   // Catalog Pagination
   catalogPage = 0;
@@ -70,8 +85,6 @@ export class ProductsComponent implements OnInit {
       list = list.filter(p => p.isActive && !p.isArchived);
     } else if (this.statusFilter === 'INACTIVE') {
       list = list.filter(p => !p.isActive && !p.isArchived);
-    } else if (this.statusFilter === 'ARCHIVED') {
-      list = list.filter(p => !!p.isArchived);
     }
 
     switch (this.sortBy) {
@@ -108,6 +121,28 @@ export class ProductsComponent implements OnInit {
   onCatalogPageSizeChange(size: number): void {
     this.catalogPageSize = size;
     this.catalogPage = 0;
+  }
+
+  // Archived Products Pagination
+  archivedPage = 0;
+  archivedPageSize = 10;
+
+  get paginatedArchivedProducts(): ProductItem[] {
+    const start = this.archivedPage * this.archivedPageSize;
+    return this.archivedProducts.slice(start, start + this.archivedPageSize);
+  }
+
+  get totalArchivedElements(): number {
+    return this.archivedProducts.length;
+  }
+
+  onArchivedPageChange(page: number): void {
+    this.archivedPage = page;
+  }
+
+  onArchivedPageSizeChange(size: number): void {
+    this.archivedPageSize = size;
+    this.archivedPage = 0;
   }
 
   // Pricing Table Pagination
@@ -228,6 +263,7 @@ export class ProductsComponent implements OnInit {
   ngOnInit(): void {
     this.fetchCatalogMeta();
     this.fetchProducts();
+    this.fetchArchivedProducts();
     this.fetchTaxConfigs();
 
     this.route.queryParams.subscribe(params => {
@@ -319,6 +355,7 @@ export class ProductsComponent implements OnInit {
         this.removeSuccessMessage = msg;
         setTimeout(() => this.removeSuccessMessage = '', 6000);
         this.fetchProducts();
+        this.fetchArchivedProducts();
       },
       error: err => {
         this.isRemovingProduct = false;
@@ -327,17 +364,64 @@ export class ProductsComponent implements OnInit {
     });
   }
 
-  restoreProduct(p: ProductItem): void {
-    this.http.post<any>(`${environment.apiUrl}/admin/products/${p.id}/restore`, {}).subscribe({
+  fetchArchivedProducts(): void {
+    this.isLoadingArchived = true;
+    this.archivedPage = 0;
+    let url = `${environment.apiUrl}/admin/products?archived=true&page=0&size=200`;
+    if (this.archivedSearchQuery.trim()) url += `&query=${encodeURIComponent(this.archivedSearchQuery.trim())}`;
+    if (this.archivedCategoryId !== 'ALL') url += `&categoryId=${encodeURIComponent(this.archivedCategoryId)}`;
+
+    this.http.get<any>(url).subscribe({
       next: res => {
-        this.removeSuccessMessage = `Product "${p.name}" restored to active catalog.`;
-        setTimeout(() => this.removeSuccessMessage = '', 6000);
-        this.fetchProducts();
+        this.isLoadingArchived = false;
+        if (res?.success && res.data?.content) {
+          this.archivedProducts = res.data.content;
+        }
       },
-      error: err => {
-        alert(err.error?.message || 'Failed to restore product.');
+      error: () => {
+        this.isLoadingArchived = false;
       }
     });
+  }
+
+  openRestoreProductModal(p: ProductItem): void {
+    this.selectedProductForRestore = p;
+    this.restoreErrorMessage = '';
+    this.removeSuccessMessage = '';
+    this.showRestoreProductModal = true;
+  }
+
+  closeRestoreProductModal(): void {
+    if (this.isRestoringProduct) return;
+    this.showRestoreProductModal = false;
+    this.selectedProductForRestore = null;
+    this.restoreErrorMessage = '';
+  }
+
+  confirmRestoreProduct(): void {
+    if (!this.selectedProductForRestore || this.isRestoringProduct) return;
+    this.isRestoringProduct = true;
+    this.restoreErrorMessage = '';
+    const p = this.selectedProductForRestore;
+    this.http.post<any>(`${environment.apiUrl}/admin/products/${p.id}/restore`, {}).subscribe({
+      next: res => {
+        this.isRestoringProduct = false;
+        this.showRestoreProductModal = false;
+        this.selectedProductForRestore = null;
+        this.removeSuccessMessage = res?.message || `Product "${p.name}" restored to active catalog.`;
+        setTimeout(() => this.removeSuccessMessage = '', 6000);
+        this.fetchProducts();
+        this.fetchArchivedProducts();
+      },
+      error: err => {
+        this.isRestoringProduct = false;
+        this.restoreErrorMessage = err.error?.message || 'Failed to restore product. Please try again.';
+      }
+    });
+  }
+
+  restoreProduct(p: ProductItem): void {
+    this.openRestoreProductModal(p);
   }
 
   fetchTaxConfigs(): void {

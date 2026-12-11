@@ -1,7 +1,13 @@
 import crypto from "crypto";
 import { AuthUser } from "./auth";
 import { pool, query, queryOne } from "./db";
-import { evaluateDeliveryEligibility, haversineDistanceKm } from "./delivery";
+import {
+  DEFAULT_PREP_BUFFER_MINUTES,
+  evaluateDeliveryEligibility,
+  getStoreTimeContext,
+  haversineDistanceKm,
+  parseTimeToMinutes,
+} from "./delivery";
 import {
   calculateCodFee,
   calculateCouponDiscount,
@@ -31,6 +37,7 @@ export interface CheckoutPayload {
   } | null;
   paymentMethod: "COD" | "UPI" | "RAZORPAY" | "ONLINE";
   deliverySlot?: string | null;
+  deliveryDate?: string | null;
   couponCode?: string | null;
   sessionToken?: string | null;
 }
@@ -501,6 +508,67 @@ export async function checkoutOrder(
     const deliveryCharge = delivEval.deliveryCharge;
     const finalPayableAmount = round2(remaining + deliveryCharge + codFee);
 
+    // 4b. Authoritative server-side delivery slot, 2-hour buffer & capacity check
+    let resolvedDeliverySlot: string | null = payload.deliverySlot || null;
+    if (payload.deliverySlot && payload.deliverySlot.trim()) {
+      const baseSlotName = payload.deliverySlot.split(" [")[0].trim();
+      const [slotRows] = await conn.query<
+        (RowDataPacket & {
+          id: number;
+          slot_name: string;
+          start_time: string;
+          end_time: string;
+          max_capacity: number;
+        })[]
+      >(
+        "SELECT id, slot_name, start_time, end_time, max_capacity FROM delivery_slots WHERE slot_name = ? AND is_active = 1 LIMIT 1 FOR UPDATE",
+        [baseSlotName]
+      );
+      if (slotRows.length > 0) {
+        const slot = slotRows[0];
+        const { todayDate, tomorrowDate, nowMinutes } = getStoreTimeContext();
+        const prepBuffer = Number(
+          delivEval.prepTimeMinutes || DEFAULT_PREP_BUFFER_MINUTES
+        );
+        const endMin = parseTimeToMinutes(slot.end_time);
+        const canFulfillToday =
+          nowMinutes < endMin && endMin >= nowMinutes + prepBuffer;
+        const targetDate =
+          payload.deliveryDate && /^\d{4}-\d{2}-\d{2}$/.test(payload.deliveryDate)
+            ? payload.deliveryDate
+            : canFulfillToday
+              ? todayDate
+              : tomorrowDate;
+
+        if (targetDate < todayDate) {
+          throw new Error(
+            "DELIVERY_SLOT_UNAVAILABLE:Selected delivery date has already passed. Please choose today or a future date."
+          );
+        }
+        if (targetDate === todayDate && !canFulfillToday) {
+          throw new Error(
+            `DELIVERY_SLOT_UNAVAILABLE:This order requires approximately ${Math.round((prepBuffer / 60) * 10) / 10} hours for preparation and delivery. Please select the next available delivery window.`
+          );
+        }
+
+        const [capRows] = await conn.query<(RowDataPacket & { cnt: number })[]>(
+          `SELECT COUNT(*) AS cnt
+           FROM orders
+           WHERE SUBSTRING_INDEX(delivery_slot, ' [', 1) = ?
+             AND (delivery_slot LIKE ? OR (delivery_slot NOT LIKE '%[%' AND DATE_FORMAT(created_at, '%Y-%m-%d') = ?))
+             AND order_status <> 'CANCELLED'
+           FOR UPDATE`,
+          [slot.slot_name, `%[${targetDate}]%`, targetDate]
+        );
+        if (Number(capRows[0]?.cnt || 0) >= Number(slot.max_capacity)) {
+          throw new Error(
+            "DELIVERY_SLOT_UNAVAILABLE:Selected delivery window is full. Please choose another available window."
+          );
+        }
+        resolvedDeliverySlot = `${slot.slot_name} [${targetDate}]`;
+      }
+    }
+
     const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
     const ymd = nowIst.toISOString().slice(0, 10).replace(/-/g, "");
     const suffix = crypto.randomInt(1000, 9999);
@@ -525,7 +593,7 @@ export async function checkoutOrder(
         payload.paymentMethod,
         JSON.stringify(addressSnapshot),
         distanceKm,
-        payload.deliverySlot || null,
+        resolvedDeliverySlot,
         codFee,
         quantityDiscount,
         welcomeDiscount,
@@ -533,17 +601,45 @@ export async function checkoutOrder(
     );
     const orderId = orderRes.insertId;
 
-    const defaultReturnSnapshot = JSON.stringify({
-      returnAllowed: true,
-      returnWindowDays: 7,
-      originalPackagingRequired: true,
-    });
-    const defaultRefundSnapshot = JSON.stringify({
-      refundAllowed: true,
-      refundMethod: "ORIGINAL_PAYMENT",
-    });
+    const prodIdsForPolicy = Array.from(new Set(preparedItems.map((it) => it.productId)));
+    const policyMap = new Map<number, { returnAllowed: boolean; returnWindowDays: number; originalPackagingRequired: boolean; refundAllowed: boolean; refundMethod: string }>();
+    if (prodIdsForPolicy.length > 0) {
+      const ph = prodIdsForPolicy.map(() => "?").join(",");
+      const [policyRows] = await conn.query<RowDataPacket[]>(
+        `SELECT product_id, return_allowed, return_window_days, original_packaging_required, refund_allowed, refund_method
+         FROM product_return_policies
+         WHERE product_id IN (${ph})`,
+        prodIdsForPolicy
+      );
+      for (const pr of policyRows) {
+        policyMap.set(Number(pr.product_id), {
+          returnAllowed: pr.return_allowed !== null && pr.return_allowed !== undefined ? Boolean(pr.return_allowed) : true,
+          returnWindowDays: pr.return_window_days !== null && pr.return_window_days !== undefined ? Number(pr.return_window_days) : 7,
+          originalPackagingRequired: pr.original_packaging_required !== null && pr.original_packaging_required !== undefined ? Boolean(pr.original_packaging_required) : true,
+          refundAllowed: pr.refund_allowed !== null && pr.refund_allowed !== undefined ? Boolean(pr.refund_allowed) : true,
+          refundMethod: pr.refund_method ? String(pr.refund_method) : "ORIGINAL_PAYMENT",
+        });
+      }
+    }
 
     for (const item of preparedItems) {
+      const pol = policyMap.get(item.productId) || {
+        returnAllowed: true,
+        returnWindowDays: 7,
+        originalPackagingRequired: true,
+        refundAllowed: true,
+        refundMethod: "ORIGINAL_PAYMENT",
+      };
+      const itemReturnSnapshot = JSON.stringify({
+        returnAllowed: pol.returnAllowed,
+        returnWindowDays: pol.returnWindowDays,
+        originalPackagingRequired: pol.originalPackagingRequired,
+      });
+      const itemRefundSnapshot = JSON.stringify({
+        refundAllowed: pol.refundAllowed,
+        refundMethod: pol.refundMethod,
+      });
+
       await conn.execute(
         `INSERT INTO order_items (
           order_id, product_id, variant_id, product_name, brand_name, sku,
@@ -560,8 +656,8 @@ export async function checkoutOrder(
           item.quantity,
           item.unitPrice,
           item.lineTotal,
-          defaultReturnSnapshot,
-          defaultRefundSnapshot,
+          itemReturnSnapshot,
+          itemRefundSnapshot,
         ]
       );
     }

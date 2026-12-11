@@ -3,7 +3,8 @@ import { z } from "zod";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
 import { requireAdminPermission } from "@/lib/auth";
 import { hydrateProducts, ProductRow } from "@/lib/catalog";
-import { execute, query } from "@/lib/db";
+import { execute, query, queryOne } from "@/lib/db";
+import type { RowDataPacket } from "mysql2/promise";
 
 const updateSchema = z.object({
   name: z.string().min(1).max(255),
@@ -114,17 +115,63 @@ export async function DELETE(
 
   const { id } = await context.params;
   if (!/^\d+$/.test(id)) return badRequest("Invalid product ID");
+  const productId = Number(id);
 
   try {
+    const existing = await queryOne<
+      RowDataPacket & {
+        id: number;
+        sku: string;
+        name: string;
+        is_archived: number | null;
+        is_active: number;
+      }
+    >(
+      "SELECT id, sku, name, is_archived, is_active FROM products WHERE id = ? LIMIT 1",
+      [productId]
+    );
+    if (!existing) return notFound("Product not found");
+
+    if (existing.is_archived) {
+      return ok(
+        { id: productId, isArchived: true, alreadyArchived: true },
+        "Product is already archived"
+      );
+    }
+
     // Archive product cleanly to preserve historical order_items references
-    const res = await execute(
+    await execute(
       `UPDATE products
        SET is_active = 0, is_archived = 1, archived_at = NOW(), archived_by = ?, updated_at = NOW()
        WHERE id = ?`,
-      [auth.user.email, Number(id)]
+      [auth.user.email, productId]
     );
-    if (res.affectedRows === 0) return notFound("Product not found");
-    return ok(null, "Product archived");
+
+    try {
+      await execute(
+        `INSERT INTO audit_logs (entity_name, entity_id, action, changed_by, old_value, new_value, ip_address, created_at)
+         VALUES ('PRODUCT', ?, 'PRODUCT_ARCHIVED', ?, ?, ?, ?, NOW())`,
+        [
+          productId,
+          auth.user.email,
+          JSON.stringify({
+            isArchived: false,
+            isActive: Boolean(existing.is_active),
+            sku: existing.sku,
+            name: existing.name,
+          }),
+          JSON.stringify({
+            isArchived: true,
+            isActive: false,
+            sku: existing.sku,
+            name: existing.name,
+          }),
+          request.headers.get("x-forwarded-for") || "127.0.0.1",
+        ]
+      );
+    } catch {}
+
+    return ok({ id: productId, isArchived: true }, "Product archived");
   } catch (err) {
     console.error("Admin product DELETE error:", err);
     return serverError("Failed to archive product");

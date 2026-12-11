@@ -4,6 +4,7 @@ import { badRequest, created, fail, ok, parseSafeInt, serverError } from "@/lib/
 import { requireAdminPermission } from "@/lib/auth";
 import { hydrateProducts, ProductRow } from "@/lib/catalog";
 import { pool, query, queryOne } from "@/lib/db";
+import { scoreProductMatch } from "@/lib/search";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 const createProductSchema = z.object({
@@ -38,15 +39,63 @@ export async function GET(request: NextRequest) {
   try {
     const sp = request.nextUrl.searchParams;
     const page = parseSafeInt(sp.get("page"), 0, 0, 10000);
-    const size = parseSafeInt(sp.get("size"), 20, 1, 100);
-    const search = sp.get("search")?.trim();
+    const size = parseSafeInt(sp.get("size"), 20, 1, 200);
+    const search = sp.get("search")?.trim() || sp.get("query")?.trim();
+    const categoryId = sp.get("categoryId")?.trim();
+    const archivedParam = (sp.get("archived") || "").trim().toLowerCase();
 
-    const where = ["COALESCE(p.is_archived, 0) = 0"];
+    const where: string[] = [];
+    if (archivedParam === "true" || archivedParam === "1") {
+      where.push("COALESCE(p.is_archived, 0) = 1");
+    } else if (archivedParam === "all") {
+      where.push("1 = 1");
+    } else {
+      where.push("COALESCE(p.is_archived, 0) = 0");
+    }
     const params: unknown[] = [];
+    if (categoryId && /^\d+$/.test(categoryId)) {
+      where.push("p.category_id = ?");
+      params.push(Number(categoryId));
+    }
+
     if (search) {
-      const like = `%${search}%`;
-      where.push("(p.name LIKE ? OR p.sku LIKE ?)");
-      params.push(like, like);
+      const candidateRows = await query<ProductRow[]>(
+        `SELECT p.*, b.name AS brand_name, b.slug AS brand_slug,
+                c.name AS category_name, c.slug AS category_slug
+         FROM products p
+         LEFT JOIN categories c ON c.id = p.category_id
+         LEFT JOIN brands b ON b.id = p.brand_id
+         WHERE ${where.join(" AND ")}`,
+        params
+      );
+      const ranked = candidateRows
+        .map((row) => ({
+          row,
+          score: scoreProductMatch(
+            {
+              name: row.name,
+              description: row.description,
+              sku: row.sku,
+              brandName: row.brand_name,
+              categoryName: row.category_name,
+              petType: row.pet_type,
+              lifeStage: row.life_stage,
+              productType: row.product_type,
+              isFeatured: row.is_featured,
+            },
+            search
+          ),
+        }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score || Number(b.row.id) - Number(a.row.id));
+
+      const totalElements = ranked.length;
+      const pagedRows = ranked.slice(page * size, page * size + size).map((x) => x.row);
+      const content = await hydrateProducts(pagedRows);
+      return ok(
+        { content, page, size, totalElements },
+        "Admin products fetched"
+      );
     }
 
     const countRow = await queryOne<RowDataPacket & { total: number }>(

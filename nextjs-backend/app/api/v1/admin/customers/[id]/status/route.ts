@@ -36,6 +36,11 @@ export async function PATCH(
       cust.user_id,
     ]);
 
+    if (nextActive === 0) {
+      await execute("DELETE FROM session_activity WHERE user_id = ? AND portal = 'CUSTOMER'", [cust.user_id]).catch(() => {});
+      await execute("DELETE FROM refresh_tokens WHERE user_id = ?", [cust.user_id]).catch(() => {});
+    }
+
     return ok({ id: Number(id), isActive: Boolean(nextActive) }, "Customer status updated");
   } catch (err) {
     console.error("Admin customer status PATCH error:", err);

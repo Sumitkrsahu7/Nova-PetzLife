@@ -23,6 +23,14 @@
     <button
       type="button"
       class="tab-btn"
+      [class.active]="activeTab === 'archived'"
+      (click)="activeTab = 'archived'; fetchArchivedProducts()"
+    >
+      🗄️ Archived Products ({{ archivedProducts.length }})
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
       [class.active]="activeTab === 'pricing'"
       (click)="activeTab = 'pricing'"
     >
@@ -56,7 +64,6 @@
           <option value="ALL">All Status</option>
           <option value="ACTIVE">Active Only</option>
           <option value="INACTIVE">Inactive Only</option>
-          <option value="ARCHIVED">Archived Only</option>
         </select>
       </div>
       <div class="filter-group">
@@ -153,6 +160,107 @@
 
       <div *ngIf="!isLoading && products.length === 0" class="empty-state">
         <p>No products found matching the criteria.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 1B: ARCHIVED PRODUCTS -->
+  <div *ngIf="activeTab === 'archived'">
+    <div class="filters-card">
+      <div class="search-box">
+        <input
+          type="text"
+          [(ngModel)]="archivedSearchQuery"
+          (keyup.enter)="fetchArchivedProducts()"
+          placeholder="Search archived products by name, brand, or SKU..."
+        />
+        <button (click)="fetchArchivedProducts()" class="btn btn-outline">Search</button>
+      </div>
+      <div class="filter-group">
+        <label>Category:</label>
+        <select [(ngModel)]="archivedCategoryId" (change)="fetchArchivedProducts()">
+          <option value="ALL">All Categories</option>
+          <option *ngFor="let c of categories" [value]="c.id">{{ c.name }}</option>
+        </select>
+      </div>
+    </div>
+
+    <div *ngIf="removeSuccessMessage" class="alert alert-success">{{ removeSuccessMessage }}</div>
+
+    <div class="table-card">
+      <div *ngIf="isLoadingArchived" class="loading">Loading archived products...</div>
+      <table *ngIf="!isLoadingArchived && archivedProducts.length > 0" class="data-table">
+        <thead>
+          <tr>
+            <th>Image</th>
+            <th>Product Name</th>
+            <th>SKU</th>
+            <th>Brand</th>
+            <th>Category</th>
+            <th>Price (INR)</th>
+            <th>Stock</th>
+            <th>Archived Date</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let p of paginatedArchivedProducts">
+            <td>
+              <img
+                *ngIf="p.primaryImageUrl"
+                [src]="p.primaryImageUrl"
+                [alt]="p.name"
+                style="width: 42px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0;"
+              />
+              <span *ngIf="!p.primaryImageUrl" style="font-size: 1.25rem; color: #94a3b8;">📦</span>
+            </td>
+            <td><strong>{{ p.name }}</strong></td>
+            <td><code>{{ p.sku }}</code></td>
+            <td>{{ p.brandName || '-' }}</td>
+            <td><span class="category-badge">{{ p.categoryName || '-' }}</span></td>
+            <td>
+              <span class="price">₹{{ p.basePrice }}</span>
+              <span *ngIf="p.discountedPrice && p.discountedPrice < p.basePrice" class="discount-price">
+                (₹{{ p.discountedPrice }})
+              </span>
+            </td>
+            <td>
+              <span class="status-pill" [class.active]="(p.availableStock ?? 0) > 0" [class.inactive]="(p.availableStock ?? 0) <= 0">
+                {{ (p.availableStock ?? 0) > 0 ? ('In Stock (' + p.availableStock + ')') : 'Out of Stock' }}
+              </span>
+            </td>
+            <td>
+              <div style="font-size: 0.82rem; color: #334155;">{{ p.archivedAt ? (p.archivedAt | date:'mediumDate') : '-' }}</div>
+              <div *ngIf="p.archivedBy" style="font-size: 0.72rem; color: #64748b;">by {{ p.archivedBy }}</div>
+            </td>
+            <td><span class="status-pill archived">Archived</span></td>
+            <td class="actions-cell">
+              <button
+                *ngIf="canEditProduct"
+                type="button"
+                class="btn-sm btn-success"
+                (click)="openRestoreProductModal(p)"
+                title="Restore product to active catalog"
+              >
+                Restore Product
+              </button>
+              <span *ngIf="!canEditProduct" style="font-size: 0.78rem; color: #94a3b8;">View Only</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <app-pagination
+        [currentPage]="archivedPage"
+        [pageSize]="archivedPageSize"
+        [totalElements]="totalArchivedElements"
+        (pageChange)="onArchivedPageChange($event)"
+        (pageSizeChange)="onArchivedPageSizeChange($event)"
+      ></app-pagination>
+
+      <div *ngIf="!isLoadingArchived && archivedProducts.length === 0" class="empty-state">
+        <p>No archived products found.</p>
       </div>
     </div>
   </div>
@@ -733,6 +841,48 @@
           <button type="button" class="btn btn-warning-action" style="background: #D97706; color: white; border: none; padding: 0.5rem 1rem; border-radius: 6px; font-weight: 500; cursor: pointer;" (click)="confirmRemoveProduct()" [disabled]="isRemovingProduct">
             <span *ngIf="isRemovingProduct">Archiving...</span>
             <span *ngIf="!isRemovingProduct">📦 Confirm Archive</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Restore Product Confirmation Modal -->
+  <div class="modal" *ngIf="showRestoreProductModal" (click)="closeRestoreProductModal()">
+    <div class="modal-content" (click)="$event.stopPropagation()" style="max-width: 540px;">
+      <div class="modal-header">
+        <h3 style="color: #047857; display: flex; align-items: center; gap: 0.5rem;">
+          Restore Archived Product
+        </h3>
+        <button class="close-btn" (click)="closeRestoreProductModal()">&times;</button>
+      </div>
+
+      <div class="modal-body" *ngIf="selectedProductForRestore">
+        <div *ngIf="restoreErrorMessage" class="alert alert-danger" style="margin-bottom: 1rem;">
+          {{ restoreErrorMessage }}
+        </div>
+
+        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 1rem; margin-bottom: 1.25rem;">
+          <h4 style="margin: 0 0 0.5rem 0; font-size: 1.05rem; color: #1E293B;">{{ selectedProductForRestore.name }}</h4>
+          <div style="font-size: 0.85rem; color: #64748B; display: flex; flex-direction: column; gap: 0.25rem;">
+            <div><strong>SKU:</strong> <code>{{ selectedProductForRestore.sku }}</code></div>
+            <div><strong>Category:</strong> {{ selectedProductForRestore.categoryName }} • <strong>Brand:</strong> {{ selectedProductForRestore.brandName }}</div>
+            <div><strong>Price:</strong> ₹{{ selectedProductForRestore.basePrice }} • <strong>Stock:</strong> {{ (selectedProductForRestore.availableStock ?? 0) > 0 ? (selectedProductForRestore.availableStock + ' in stock') : 'Out of Stock' }}</div>
+          </div>
+        </div>
+
+        <div style="background: #ECFDF5; border-left: 4px solid #10B981; padding: 0.85rem 1rem; border-radius: 4px; margin-bottom: 1.25rem;">
+          <p style="margin: 0; font-size: 0.875rem; color: #065F46; line-height: 1.5;">
+            <strong>Restore this product to the active catalog?</strong>
+            The original product ID, SKU, images, pricing, inventory, and historical order records will remain intact. Customer visibility and purchasability will follow standard stock and publication rules.
+          </p>
+        </div>
+
+        <div class="modal-actions" style="margin-top: 1.5rem; display: flex; justify-content: flex-end; gap: 0.75rem;">
+          <button type="button" class="btn btn-outline" (click)="closeRestoreProductModal()" [disabled]="isRestoringProduct">Cancel</button>
+          <button type="button" class="btn btn-success" (click)="confirmRestoreProduct()" [disabled]="isRestoringProduct">
+            <span *ngIf="isRestoringProduct">Restoring...</span>
+            <span *ngIf="!isRestoringProduct">Confirm Restore</span>
           </button>
         </div>
       </div>

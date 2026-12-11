@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     }
 
     const prod = await queryOne<RowDataPacket & { id: number; name: string }>(
-      "SELECT id, name FROM products WHERE id = ? AND is_active = 1 LIMIT 1",
+      "SELECT id, name FROM products WHERE id = ? AND is_active = 1 AND COALESCE(is_archived, 0) = 0 LIMIT 1",
       [parsed.data.productId]
     );
     if (!prod) return notFound("Product not found");

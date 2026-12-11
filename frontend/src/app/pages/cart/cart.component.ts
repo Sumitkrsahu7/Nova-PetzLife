@@ -4,6 +4,7 @@ import { Router, RouterModule } from '@angular/router';
 import { CartService, Cart, CartItem } from '../../core/services/cart.service';
 import { AuthService } from '../../core/services/auth.service';
 import { StorefrontGrowthService } from '../../core/services/storefront-growth.service';
+import { DeliveryService, DeliverySlot, DeliverySlotsMeta } from '../../core/services/delivery.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 
 @Component({
@@ -20,11 +21,15 @@ export class CartComponent implements OnInit {
   quantityDiscount = 0;
   welcomeDiscount = 0;
   appliedQuantityRules: string[] = [];
+  deliverySlots: DeliverySlot[] = [];
+  deliverySlotsMeta: DeliverySlotsMeta | null = null;
+  deliveryWindowNotice = '';
 
   constructor(
     public cartService: CartService,
     private authService: AuthService,
     private growthService: StorefrontGrowthService,
+    private deliveryService: DeliveryService,
     private router: Router
   ) {}
 
@@ -40,6 +45,20 @@ export class CartComponent implements OnInit {
       }
     });
     this.cartService.loadCart().subscribe();
+    this.deliveryService.getSlots().subscribe({
+      next: res => {
+        if (res?.success && res.data) {
+          this.deliverySlots = res.data;
+          this.deliverySlotsMeta = res.meta || null;
+          if (res.meta?.allTodayExpired) {
+            this.deliveryWindowNotice = "Today's delivery windows have ended. Your order will be scheduled for tomorrow (" + res.meta.tomorrowDate + ").";
+          } else if (res.meta?.bannerMessage) {
+            this.deliveryWindowNotice = res.meta.bannerMessage;
+          }
+        }
+      },
+      error: () => {}
+    });
   }
 
   refreshPricingPreview(): void {

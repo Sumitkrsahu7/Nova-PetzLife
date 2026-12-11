@@ -23,6 +23,24 @@ export interface DeliverySlot {
   endTime: string;
   maxCapacity: number;
   isActive: boolean;
+  isAvailableToday?: boolean;
+  isAvailableForSelectedDate?: boolean;
+  unavailableReason?: string | null;
+  remainingCapacity?: number;
+  selectedDate?: string;
+}
+
+export interface DeliverySlotsMeta {
+  todayDate: string;
+  tomorrowDate: string;
+  selectedDate: string;
+  earliestAvailableDate: string;
+  hasTodaySlots: boolean;
+  allTodayExpired: boolean;
+  bufferMinutes: number;
+  bufferHours: number;
+  timeZone: string;
+  bannerMessage: string;
 }
 
 export interface ShopInfo {
@@ -54,8 +72,9 @@ export class DeliveryService {
     });
   }
 
-  public getSlots(): Observable<{ success: boolean; data: DeliverySlot[] }> {
-    return this.http.get<{ success: boolean; data: DeliverySlot[] }>(`${this.apiUrl}/slots`);
+  public getSlots(date?: string): Observable<{ success: boolean; data: DeliverySlot[]; meta?: DeliverySlotsMeta }> {
+    const query = date ? `?date=${encodeURIComponent(date)}` : '';
+    return this.http.get<{ success: boolean; data: DeliverySlot[]; meta?: DeliverySlotsMeta }>(`${this.apiUrl}/slots${query}`);
   }
 
   public getShopInfo(): Observable<{ success: boolean; data: ShopInfo }> {
