@@ -62,7 +62,7 @@
     width: 42px;
     height: 42px;
     background-color: #000000;
-    border-radius: 10px;
+    border-radius: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -75,6 +75,7 @@
       object-fit: cover;
       object-position: center;
       display: block;
+      border-radius: 50%;
     }
   }
 
@@ -167,7 +168,8 @@
         border-bottom: none;
       }
 
-      &:hover, &.selected {
+      &:hover,
+      &.selected {
         background: #F0FDF4;
       }
 
@@ -530,8 +532,13 @@
 }
 
 @keyframes fadeInBackdrop {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @media (max-width: 992px) {
@@ -734,6 +741,7 @@
 
     @media (max-width: 360px) {
       max-width: calc(100% - 46px);
+
       .brand-sub {
         display: none !important;
       }
@@ -925,6 +933,7 @@
     opacity: 0;
     transform: scale(0.92);
   }
+
   to {
     opacity: 1;
     transform: scale(1);

@@ -1,5 +1,6 @@
 package com.novapetzlife.category;
 
+import com.novapetzlife.product.ProductRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,9 +16,11 @@ public class CategoryService {
     private static final Pattern WHITESPACE = Pattern.compile("[\\s]");
 
     private final CategoryRepository categoryRepository;
+    private final ProductRepository productRepository;
 
-    public CategoryService(CategoryRepository categoryRepository) {
+    public CategoryService(CategoryRepository categoryRepository, ProductRepository productRepository) {
         this.categoryRepository = categoryRepository;
+        this.productRepository = productRepository;
     }
 
     @Transactional(readOnly = true)
@@ -107,6 +110,31 @@ public class CategoryService {
                 .orElseThrow(() -> new IllegalArgumentException("Category not found with id: " + id));
         category.setIsActive(!Boolean.TRUE.equals(category.getIsActive()));
         categoryRepository.save(category);
+    }
+
+    @Transactional
+    public void deleteCategory(Long id) {
+        Category category = categoryRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Category not found with id: " + id));
+
+        long productCount = productRepository.countByCategoryId(id);
+        if (productCount > 0) {
+            throw new IllegalStateException(
+                    "Cannot delete category '" + category.getName() + "' because " + productCount
+                            + " product(s) are assigned to it. Reassign those products or deactivate this category instead."
+            );
+        }
+
+        // Detach child subcategories before deleting so CascadeType.ALL does not delete them
+        if (category.getSubcategories() != null && !category.getSubcategories().isEmpty()) {
+            for (Category sub : category.getSubcategories()) {
+                sub.setParent(null);
+                categoryRepository.save(sub);
+            }
+            category.getSubcategories().clear();
+        }
+
+        categoryRepository.delete(category);
     }
 
     public static String toSlug(String input) {

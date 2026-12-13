@@ -19,6 +19,7 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     Optional<Product> findBySku(String sku);
     boolean existsBySku(String sku);
     boolean existsBySlug(String slug);
+    long countByCategoryId(Long categoryId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Product p WHERE p.id = :id")

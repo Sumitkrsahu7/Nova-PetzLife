@@ -63,14 +63,14 @@
           </td>
           <td>
             <div class="date-range">
-              <span>{{ coupon.validFrom }}</span>
+              <span>{{ coupon.startDate ? (coupon.startDate | date:'mediumDate') : 'Immediate' }}</span>
               <span class="arrow">➔</span>
-              <span>{{ coupon.validUntil }}</span>
+              <span>{{ coupon.endDate ? (coupon.endDate | date:'mediumDate') : 'No Expiry' }}</span>
             </div>
           </td>
           <td>
             <div class="usage-stats">
-              <strong>{{ coupon.currentUsageCount }}</strong> / {{ coupon.totalUsageLimit || '∞' }}
+              <strong>{{ coupon.usageCount ?? 0 }}</strong> / {{ coupon.usageLimit || '∞' }}
             </div>
           </td>
           <td>
@@ -107,6 +107,10 @@
       </div>
 
       <form (ngSubmit)="saveCoupon()" class="coupon-form">
+        <div *ngIf="modalErrorMessage" class="alert alert-error">
+          ⚠️ {{ modalErrorMessage }}
+        </div>
+
         <div class="form-row">
           <div class="field-group">
             <label>Coupon Code *</label>
@@ -139,7 +143,7 @@
 
           <div class="field-group">
             <label>Minimum Order Value (₹) *</label>
-            <input type="number" step="0.01" [(ngModel)]="newCoupon.minOrderValue" name="minOrderValue" required>
+            <input type="number" step="1" min="0" [(ngModel)]="newCoupon.minOrderValue" name="minOrderValue" required>
           </div>
         </div>
 

@@ -67,4 +67,12 @@ public class CategoryController {
         categoryService.toggleActiveStatus(id);
         return ResponseEntity.ok(ApiResponse.ok("Category status toggled successfully", null));
     }
+
+    @DeleteMapping("/admin/categories/{id}")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN', 'ROLE_STAFF_ADMIN', 'PRODUCT_DELETE', 'PRODUCT_EDIT')")
+    @Operation(summary = "Delete unused category (Admin only)")
+    public ResponseEntity<ApiResponse<Void>> deleteCategory(@PathVariable Long id) {
+        categoryService.deleteCategory(id);
+        return ResponseEntity.ok(ApiResponse.ok("Category deleted successfully", null));
+    }
 }

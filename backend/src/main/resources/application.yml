@@ -9,6 +9,10 @@ spring:
     timeout-per-shutdown-phase: 30s
   application:
     name: nova-petzlife-backend
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
   datasource:

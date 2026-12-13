@@ -59,6 +59,14 @@ export class CategoriesComponent implements OnInit {
   };
   modalErrorMessage = '';
 
+  // Delete Category Modal State
+  showDeleteModal = false;
+  categoryToDelete: CategoryItem | null = null;
+  isDeletingCategory = false;
+  deleteErrorMessage = '';
+  actionSuccessMessage = '';
+  actionErrorMessage = '';
+
   constructor(private http: HttpClient) {}
 
   ngOnInit(): void {
@@ -141,5 +149,45 @@ export class CategoriesComponent implements OnInit {
         }
       });
     }
+  }
+
+  openDeleteModal(c: CategoryItem): void {
+    this.categoryToDelete = c;
+    this.deleteErrorMessage = '';
+    this.actionSuccessMessage = '';
+    this.actionErrorMessage = '';
+    this.showDeleteModal = true;
+  }
+
+  closeDeleteModal(): void {
+    if (this.isDeletingCategory) return;
+    this.showDeleteModal = false;
+    this.categoryToDelete = null;
+    this.deleteErrorMessage = '';
+  }
+
+  confirmDeleteCategory(): void {
+    if (!this.categoryToDelete || this.isDeletingCategory) return;
+    this.isDeletingCategory = true;
+    this.deleteErrorMessage = '';
+
+    const target = this.categoryToDelete;
+    this.http.delete<any>(`${environment.apiUrl}/admin/categories/${target.id}`).subscribe({
+      next: () => {
+        this.isDeletingCategory = false;
+        this.showDeleteModal = false;
+        this.categoryToDelete = null;
+        this.actionSuccessMessage = `Category "${target.name}" deleted successfully.`;
+        setTimeout(() => { this.actionSuccessMessage = ''; }, 5000);
+        if (this.currentPage > 0 && this.paginatedCategories.length <= 1) {
+          this.currentPage = Math.max(0, this.currentPage - 1);
+        }
+        this.fetchCategories();
+      },
+      error: err => {
+        this.isDeletingCategory = false;
+        this.deleteErrorMessage = err.error?.message || 'Failed to delete category. Ensure no products are assigned to it.';
+      }
+    });
   }
 }
