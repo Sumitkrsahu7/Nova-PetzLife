@@ -193,20 +193,36 @@ export class HeroBannersComponent implements OnInit {
   }
 
   toggle(id: number): void {
-    this.growthService.toggleBanner(id).subscribe({ next: () => this.load() });
+    this.errorMsg = '';
+    this.growthService.toggleBanner(id).subscribe({
+      next: () => this.load(),
+      error: err => { this.errorMsg = err?.error?.message || 'Failed to update banner status'; }
+    });
   }
 
   move(index: number, delta: number): void {
     const target = index + delta;
     if (target < 0 || target >= this.banners.length) return;
+    this.errorMsg = '';
     const copy = [...this.banners];
     const [item] = copy.splice(index, 1);
     copy.splice(target, 0, item);
-    this.growthService.reorderBanners(copy.map(b => b.id)).subscribe({ next: () => this.load() });
+    this.growthService.reorderBanners(copy.map(b => b.id)).subscribe({
+      next: () => {
+        this.successMsg = 'Banner hierarchy updated.';
+        setTimeout(() => { this.successMsg = ''; }, 3000);
+        this.load();
+      },
+      error: err => { this.errorMsg = err?.error?.message || 'Failed to reorder banners'; }
+    });
   }
 
   remove(id: number): void {
     if (!confirm('Delete this banner permanently?')) return;
-    this.growthService.deleteBanner(id).subscribe({ next: () => this.load() });
+    this.errorMsg = '';
+    this.growthService.deleteBanner(id).subscribe({
+      next: () => this.load(),
+      error: err => { this.errorMsg = err?.error?.message || 'Failed to delete banner'; }
+    });
   }
 }

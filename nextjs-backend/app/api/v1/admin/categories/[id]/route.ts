@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
 import { requireAdmin } from "@/lib/auth";
-import { execute } from "@/lib/db";
+import { execute, queryOne } from "@/lib/db";
+import type { RowDataPacket } from "mysql2/promise";
 
 const catUpdateSchema = z.object({
   name: z.string().min(1).max(150),
@@ -58,16 +59,35 @@ export async function DELETE(
 
   const { id } = await context.params;
   if (!/^\d+$/.test(id)) return badRequest("Invalid category ID");
+  const categoryId = Number(id);
 
   try {
-    const res = await execute(
-      "UPDATE categories SET is_active = 0, updated_at = NOW() WHERE id = ?",
-      [Number(id)]
+    const existing = await queryOne<RowDataPacket & { id: number; name: string }>(
+      "SELECT id, name FROM categories WHERE id = ? LIMIT 1",
+      [categoryId]
     );
-    if (res.affectedRows === 0) return notFound("Category not found");
-    return ok(null, "Category deactivated");
+    if (!existing) return notFound("Category not found");
+
+    const prodCountRow = await queryOne<RowDataPacket & { cnt: number }>(
+      "SELECT COUNT(*) AS cnt FROM products WHERE category_id = ?",
+      [categoryId]
+    );
+    const productCount = Number(prodCountRow?.cnt || 0);
+    if (productCount > 0) {
+      return badRequest(
+        `Cannot delete category '${existing.name}' because ${productCount} product(s) are assigned to it. Reassign those products or deactivate this category instead.`
+      );
+    }
+
+    await execute(
+      "UPDATE categories SET parent_id = NULL, updated_at = NOW() WHERE parent_id = ?",
+      [categoryId]
+    );
+    await execute("DELETE FROM categories WHERE id = ?", [categoryId]);
+
+    return ok(null, "Category deleted successfully");
   } catch (err) {
     console.error("Admin category DELETE error:", err);
-    return serverError("Failed to deactivate category");
+    return serverError("Failed to delete category");
   }
 }

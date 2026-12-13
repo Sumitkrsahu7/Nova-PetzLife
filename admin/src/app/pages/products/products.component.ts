@@ -502,10 +502,6 @@ export class ProductsComponent implements OnInit {
     });
   }
 
-  restoreProduct(p: ProductItem): void {
-    this.openRestoreProductModal(p);
-  }
-
   fetchTaxConfigs(): void {
     this.isLoadingTax = true;
     this.http.get<any>(`${environment.apiUrl}/admin/tax/configurations`).subscribe({

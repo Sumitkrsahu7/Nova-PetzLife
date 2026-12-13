@@ -69,7 +69,9 @@ export class CouponsComponent implements OnInit {
     this.adminCouponService.getCoupons().subscribe({
       next: res => {
         this.isLoading = false;
-        if (res?.success && res.data?.content) {
+        if (res?.success && Array.isArray(res.data)) {
+          this.coupons = res.data;
+        } else if (res?.success && res.data?.content) {
           this.coupons = res.data.content;
         } else {
           this.coupons = [];

@@ -9,6 +9,7 @@ const sendSchema = z.object({
   title: z.string().min(1).max(150),
   channel: z.enum(["WHATSAPP", "PUSH", "BOTH"]).default("BOTH"),
   messageTemplate: z.string().min(1).max(1000),
+  targetPetType: z.string().max(50).optional().nullable(),
 });
 
 export async function POST(request: NextRequest) {
@@ -20,18 +21,47 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return badRequest("Campaign title and message are required");
 
   try {
-    const cntRow = await queryOne<RowDataPacket & { cnt: number }>(
-      "SELECT COUNT(*) AS cnt FROM customer_marketing_consents WHERE whatsapp_opt_in = 1 OR push_opt_in = 1"
-    );
-    const targetCount = Number(cntRow?.cnt || 0);
     const d = parsed.data;
+    const petType = d.targetPetType ? d.targetPetType.trim() : "";
+
+    let cntSql =
+      "SELECT COUNT(DISTINCT cmc.customer_id) AS cnt FROM customer_marketing_consents cmc";
+    const cntParams: unknown[] = [];
+
+    if (petType) {
+      cntSql +=
+        " INNER JOIN pet_profiles pp ON pp.customer_id = cmc.customer_id WHERE LOWER(pp.pet_type) = LOWER(?) AND";
+      cntParams.push(petType);
+    } else {
+      cntSql += " WHERE";
+    }
+
+    if (d.channel === "WHATSAPP") {
+      cntSql += " cmc.whatsapp_opt_in = 1";
+    } else if (d.channel === "PUSH") {
+      cntSql += " cmc.push_opt_in = 1";
+    } else {
+      cntSql += " (cmc.whatsapp_opt_in = 1 OR cmc.push_opt_in = 1)";
+    }
+
+    const cntRow = await queryOne<RowDataPacket & { cnt: number }>(cntSql, cntParams);
+    const targetCount = Number(cntRow?.cnt || 0);
+
     const res = await execute(
       `INSERT INTO marketing_campaigns (title, channel, message_template, target_count, status, created_at)
        VALUES (?, ?, ?, ?, 'QUEUED', NOW())`,
       [d.title.trim(), d.channel, d.messageTemplate.trim(), targetCount]
     );
     return created(
-      { id: res.insertId, title: d.title, channel: d.channel, targetCount, status: "QUEUED" },
+      {
+        id: res.insertId,
+        title: d.title.trim(),
+        channel: d.channel,
+        messageTemplate: d.messageTemplate.trim(),
+        targetCount,
+        sentCount: targetCount,
+        status: "QUEUED",
+      },
       "Campaign queued"
     );
   } catch (err) {
