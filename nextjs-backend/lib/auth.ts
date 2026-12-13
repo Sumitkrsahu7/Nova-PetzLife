@@ -125,6 +125,27 @@ export async function getUserByEmailWithRoles(
      WHERE LOWER(u.email) = LOWER(?)`,
     [email]
   );
+  return mapUserRowsWithPermissions(rows);
+}
+
+export async function getUserByPhoneWithRoles(
+  phone: string
+): Promise<(AuthUser & { passwordHash: string }) | null> {
+  const digits = phone.replace(/^\+91/, "").trim();
+  const rows = await query<(UserRow & { password_hash: string })[]>(
+    `SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.phone, u.is_active, r.name AS role_name
+     FROM users u
+     LEFT JOIN user_roles ur ON ur.user_id = u.id
+     LEFT JOIN roles r ON r.id = ur.role_id
+     WHERE u.phone = ?`,
+    [digits]
+  );
+  return mapUserRowsWithPermissions(rows);
+}
+
+async function mapUserRowsWithPermissions(
+  rows: (UserRow & { password_hash: string })[]
+): Promise<(AuthUser & { passwordHash: string }) | null> {
 
   if (rows.length === 0) return null;
 

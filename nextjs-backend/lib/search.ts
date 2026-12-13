@@ -56,79 +56,118 @@ export function scoreProductMatch(
   const desc = (p.description || "").toLowerCase();
   const sku = (p.sku || "").toLowerCase();
 
-  let score = 0;
-
-  // Phrase & prefix boosts
-  if (name === q) score += 150;
-  else if (name.startsWith(q)) score += 90;
-  else if (name.includes(q)) score += 60;
-
-  if (sku === q) score += 140;
-  if (brand === q || brand.startsWith(q)) score += 50;
-  if (category === q || category.includes(q)) score += 40;
-
   const tokens = tokenizeQuery(q);
-  if (tokens.length === 0) return score;
-
   const nameWords = name.split(/[^a-z0-9]+/).filter(Boolean);
-  const metaWords = `${brand} ${category} ${petType} ${lifeStage} ${productType}`
+  const brandWords = brand.split(/[^a-z0-9]+/).filter(Boolean);
+  const metaWords = `${category} ${petType} ${lifeStage} ${productType}`
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
 
-  let matchedTokens = 0;
+  // Strict Hierarchical Tiers:
+  // 1. Product Name (10000+)
+  // 2. Brand Name (5000 - 9999)
+  // 3. Others: SKU, Category, Pet Type, Life Stage, Product Type, Description (1 - 4999)
+  let baseTier = 0;
 
-  for (const tok of tokens) {
-    let tokScore = 0;
-
-    if (name.includes(tok)) {
-      tokScore = Math.max(tokScore, nameWords.includes(tok) ? 30 : 22);
-    }
-    if (
-      brand.includes(tok) ||
-      category.includes(tok) ||
-      petType.includes(tok) ||
-      lifeStage.includes(tok) ||
-      productType.includes(tok)
-    ) {
-      tokScore = Math.max(tokScore, 20);
-    }
-    if (desc.includes(tok) || sku.includes(tok)) {
-      tokScore = Math.max(tokScore, 10);
-    }
-
-    // Typo tolerance / fuzzy match if no direct substring hit
-    if (tokScore === 0 && tok.length >= 3) {
+  // --- Tier 1: Product Name ---
+  if (name === q) {
+    baseTier = 14000;
+  } else if (name.startsWith(q)) {
+    baseTier = 13000;
+  } else if (nameWords.some((w) => w.startsWith(q))) {
+    baseTier = 12000;
+  } else if (name.includes(q)) {
+    baseTier = 11000;
+  } else if (tokens.length > 0 && tokens.some((t) => name.includes(t))) {
+    baseTier = 10500;
+  } else if (
+    tokens.length > 0 &&
+    tokens.some((tok) => {
+      if (tok.length < 3) return false;
       const maxDist = tok.length >= 6 ? 2 : 1;
-      for (const w of nameWords) {
-        if (Math.abs(w.length - tok.length) <= maxDist && levenshtein(tok, w) <= maxDist) {
-          tokScore = Math.max(tokScore, 14);
-          break;
-        }
-      }
-      if (tokScore === 0) {
-        for (const w of metaWords) {
-          if (Math.abs(w.length - tok.length) <= maxDist && levenshtein(tok, w) <= maxDist) {
-            tokScore = Math.max(tokScore, 11);
-            break;
-          }
-        }
+      return nameWords.some(
+        (w) => Math.abs(w.length - tok.length) <= maxDist && levenshtein(tok, w) <= maxDist
+      );
+    })
+  ) {
+    baseTier = 10000;
+  }
+
+  // --- Tier 2: Brand Name ---
+  if (baseTier === 0) {
+    if (brand === q) {
+      baseTier = 8000;
+    } else if (brand.startsWith(q)) {
+      baseTier = 7000;
+    } else if (brandWords.some((w) => w.startsWith(q))) {
+      baseTier = 6500;
+    } else if (brand.includes(q)) {
+      baseTier = 6000;
+    } else if (tokens.length > 0 && tokens.some((t) => brand.includes(t))) {
+      baseTier = 5500;
+    } else if (
+      tokens.length > 0 &&
+      tokens.some((tok) => {
+        if (tok.length < 3) return false;
+        const maxDist = tok.length >= 6 ? 2 : 1;
+        return brandWords.some(
+          (w) => Math.abs(w.length - tok.length) <= maxDist && levenshtein(tok, w) <= maxDist
+        );
+      })
+    ) {
+      baseTier = 5000;
+    }
+  }
+
+  // --- Tier 3: Other Fields (SKU, Category, Pet Type, Life Stage, Product Type, Description) ---
+  if (baseTier === 0) {
+    if (sku === q) {
+      baseTier = 3500;
+    } else if (sku.includes(q)) {
+      baseTier = 3000;
+    } else if (category === q || category.startsWith(q)) {
+      baseTier = 2500;
+    } else if (
+      category.includes(q) ||
+      petType.includes(q) ||
+      lifeStage.includes(q) ||
+      productType.includes(q)
+    ) {
+      baseTier = 2000;
+    } else if (desc.includes(q)) {
+      baseTier = 1000;
+    } else if (tokens.length > 0) {
+      const otherText = `${sku} ${category} ${petType} ${lifeStage} ${productType} ${desc}`;
+      if (tokens.some((t) => otherText.includes(t))) {
+        baseTier = 800;
+      } else if (
+        tokens.some((tok) => {
+          if (tok.length < 3) return false;
+          const maxDist = tok.length >= 6 ? 2 : 1;
+          return metaWords.some(
+            (w) => Math.abs(w.length - tok.length) <= maxDist && levenshtein(tok, w) <= maxDist
+          );
+        })
+      ) {
+        baseTier = 400;
       }
     }
+  }
 
-    if (tokScore > 0) {
-      matchedTokens += 1;
-      score += tokScore;
+  if (baseTier === 0) return 0;
+
+  // Fine-grained tie-breakers within the same tier (max ~300, never crosses tiers)
+  let tieBreaker = 0;
+  if (tokens.length > 0) {
+    const fullText = `${name} ${brand} ${sku} ${category} ${petType} ${lifeStage} ${productType} ${desc}`;
+    const matchedTokens = tokens.filter((t) => fullText.includes(t)).length;
+    tieBreaker += matchedTokens * 25;
+    if (matchedTokens === tokens.length && tokens.length > 1) {
+      tieBreaker += 100;
     }
   }
+  if (brand && (brand.startsWith(q) || brand.includes(q))) tieBreaker += 30;
+  if (p.isFeatured) tieBreaker += 10;
 
-  // Bonus when ALL query tokens match
-  if (matchedTokens === tokens.length && tokens.length > 1) {
-    score += 35;
-  }
-
-  if (score > 0 && p.isFeatured) {
-    score += 3;
-  }
-
-  return score;
+  return baseTier + tieBreaker;
 }

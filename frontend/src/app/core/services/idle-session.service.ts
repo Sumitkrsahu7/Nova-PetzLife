@@ -96,25 +96,9 @@ export class IdleSessionService implements OnDestroy {
   }
 
   private checkExpiration(): void {
-    if (!this.authService.isAuthenticated()) return;
-    let lastActive = this.lastRecordedWrite;
-    try {
-      const stored = Number(localStorage.getItem(this.ACTIVITY_KEY) || 0);
-      if (stored > lastActive) lastActive = stored;
-    } catch {}
-
-    if (lastActive > 0 && Date.now() - lastActive >= IdleSessionService.INACTIVITY_LIMIT_MS) {
-      this.ngZone.run(() => {
-        try {
-          sessionStorage.setItem(
-            IdleSessionService.EXPIRED_MSG_KEY,
-            'Your session expired after 30 minutes of inactivity. Please sign in again.'
-          );
-        } catch {}
-        this.authService.logout(true, true);
-        this.router.navigate(['/login'], { queryParams: { reason: 'inactivity' } });
-      });
-    }
+    // Customer storefront sessions do not auto-logout on short idle periods;
+    // session lifetime is managed via sliding refresh tokens (Admin retains 30-min idle timeout).
+    return;
   }
 
   ngOnDestroy(): void {

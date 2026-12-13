@@ -348,9 +348,10 @@ export class LoginComponent implements OnInit {
       return;
     }
 
+    const cleanEmail = (this.regEmail || '').trim();
     const emailRegex = /^[a-zA-Z0-9_+&*-]+(?:\.[a-zA-Z0-9_+&*-]+)*@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/;
-    if (!this.regEmail.trim() || !emailRegex.test(this.regEmail.trim())) {
-      this.errorMessage = 'Please provide a valid email address.';
+    if (cleanEmail && !emailRegex.test(cleanEmail)) {
+      this.errorMessage = 'Please provide a valid email address or leave it blank.';
       return;
     }
 
@@ -402,7 +403,7 @@ export class LoginComponent implements OnInit {
     this.errorMessage = '';
 
     const payload = {
-      email: this.regEmail.trim().toLowerCase(),
+      email: this.regEmail.trim() ? this.regEmail.trim().toLowerCase() : undefined,
       password: this.regPassword,
       firstName: this.regFirstName.trim(),
       lastName: this.regLastName ? this.regLastName.trim() : undefined,

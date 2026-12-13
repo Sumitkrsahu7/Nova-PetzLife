@@ -2,11 +2,22 @@ import type { NextResponse } from "next/server";
 import { execute, queryOne } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
-export const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+export const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes (Admin only)
+export const CUSTOMER_DEFAULT_SESSION_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 export const REMEMBER_ME_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-export const NORMAL_SESSION_EXPIRY_MS = 12 * 60 * 60 * 1000; // 12 hours
+export const NORMAL_SESSION_EXPIRY_MS = 12 * 60 * 60 * 1000; // 12 hours (Admin default)
 
 export type AuthPortal = "CUSTOMER" | "ADMIN";
+
+export function getSessionLifetimeMs(
+  portal: AuthPortal,
+  rememberMe: boolean
+): number {
+  if (rememberMe) return REMEMBER_ME_EXPIRY_MS;
+  return portal === "CUSTOMER"
+    ? CUSTOMER_DEFAULT_SESSION_EXPIRY_MS
+    : NORMAL_SESSION_EXPIRY_MS;
+}
 
 let sessionTableEnsured = false;
 
@@ -37,12 +48,17 @@ export function setRefreshCookie(
   rememberMe: boolean
 ): void {
   const isProd = process.env.NODE_ENV === "production";
+  const maxAgeSeconds =
+    portal === "CUSTOMER" || rememberMe
+      ? Math.floor(getSessionLifetimeMs(portal, rememberMe) / 1000)
+      : undefined;
+
   response.cookies.set(getRefreshCookieName(portal), refreshToken, {
     httpOnly: true,
     secure: isProd,
-    sameSite: "lax",
+    sameSite: isProd ? "none" : "lax",
     path: "/",
-    ...(rememberMe ? { maxAge: Math.floor(REMEMBER_ME_EXPIRY_MS / 1000) } : {}),
+    ...(maxAgeSeconds !== undefined ? { maxAge: maxAgeSeconds } : {}),
   });
 }
 
@@ -51,7 +67,7 @@ export function clearRefreshCookie(response: NextResponse, portal: AuthPortal): 
   response.cookies.set(getRefreshCookieName(portal), "", {
     httpOnly: true,
     secure: isProd,
-    sameSite: "lax",
+    sameSite: isProd ? "none" : "lax",
     path: "/",
     maxAge: 0,
   });
@@ -109,19 +125,27 @@ export async function touchSessionOnRefresh(
     return { ok: true, rememberMe: false, portal: "CUSTOMER" };
   }
 
-  const lastActiveMs = new Date(row.last_active_at).getTime();
-  if (Date.now() - lastActiveMs > INACTIVITY_TIMEOUT_MS) {
-    await execute("DELETE FROM session_activity WHERE token_hash = ?", [oldTokenHash]);
-    return {
-      ok: false,
-      rememberMe: Boolean(row.remember_me),
-      portal: row.portal === "ADMIN" ? "ADMIN" : "CUSTOMER",
-      reason: "Session expired due to 30 minutes of inactivity",
-    };
-  }
-
   const portal: AuthPortal = row.portal === "ADMIN" ? "ADMIN" : "CUSTOMER";
   const rememberMe = Boolean(row.remember_me);
+
+  // Enforce 30-minute inactivity timeout strictly for ADMIN sessions;
+  // CUSTOMER storefront sessions use sliding expiration without abrupt idle logouts.
+  if (portal === "ADMIN") {
+    const lastActiveMs = new Date(row.last_active_at).getTime();
+    if (Date.now() - lastActiveMs > INACTIVITY_TIMEOUT_MS) {
+      await execute("DELETE FROM session_activity WHERE token_hash = ?", [oldTokenHash]);
+      return {
+        ok: false,
+        rememberMe,
+        portal,
+        reason: "Session expired due to 30 minutes of inactivity",
+      };
+    }
+  }
+
+  const slidingExpiresAt = new Date(
+    Date.now() + getSessionLifetimeMs(portal, rememberMe)
+  );
 
   await execute("DELETE FROM session_activity WHERE token_hash = ?", [oldTokenHash]);
   await recordSessionLogin({
@@ -129,7 +153,7 @@ export async function touchSessionOnRefresh(
     userId,
     portal,
     rememberMe,
-    expiresAt: newExpiresAt,
+    expiresAt: slidingExpiresAt,
   });
 
   return { ok: true, rememberMe, portal };

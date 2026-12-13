@@ -133,11 +133,42 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const token = authService.getToken();
 
   let modifiedReq = req;
-  if (token && !req.headers.has('Authorization') && !req.url.includes('/auth/refresh')) {
+  const isAuthEndpoint =
+    req.url.includes('/auth/login') ||
+    req.url.includes('/auth/register') ||
+    req.url.includes('/auth/refresh') ||
+    req.url.includes('/auth/logout');
+
+  if (token && !req.headers.has('Authorization') && !isAuthEndpoint) {
     if (!authService.isTokenExpired(token)) {
       modifiedReq = addTokenHeader(req, token);
-    } else {
-      authService.logout(false);
+    } else if (!req.headers.has('X-Refresh-Retry')) {
+      // Silently refresh expired access token before sending the request
+      if (remoteRefreshSubject$) {
+        return remoteRefreshSubject$.asObservable().pipe(
+          first(),
+          timeout({
+            each: 10000,
+            with: () => {
+              remoteRefreshSubject$ = null;
+              return of<RemoteRefreshResult>({ success: false });
+            }
+          }),
+          switchMap((result: RemoteRefreshResult) => {
+            if (result.success && result.token) {
+              const retryReq = req.clone({
+                setHeaders: {
+                  Authorization: `Bearer ${result.token}`,
+                  'X-Refresh-Retry': 'true'
+                }
+              });
+              return next(retryReq);
+            }
+            return executeLocalRefresh(req, next, authService, router);
+          })
+        );
+      }
+      return executeLocalRefresh(req, next, authService, router);
     }
   }
 
