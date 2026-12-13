@@ -20,6 +20,7 @@ export class CouponsComponent implements OnInit {
   showCreateModal = false;
   successMessage = '';
   errorMessage = '';
+  modalErrorMessage = '';
 
   // Pagination state
   currentPage = 0;
@@ -43,17 +44,17 @@ export class CouponsComponent implements OnInit {
     this.currentPage = 0;
   }
 
-  newCoupon: CreateCouponPayload = {
+  newCoupon = {
     code: '',
     description: '',
-    discountType: 'PERCENTAGE',
+    discountType: 'PERCENTAGE' as 'PERCENTAGE' | 'FIXED',
     discountValue: 10,
     minOrderValue: 500,
-    maxDiscountAmount: 200,
+    maxDiscountAmount: 200 as number | null | undefined,
     validFrom: new Date().toISOString().split('T')[0],
     validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
     isActive: true,
-    totalUsageLimit: 100,
+    totalUsageLimit: 100 as number | null | undefined,
     perCustomerUsageLimit: 1
   };
 
@@ -68,7 +69,9 @@ export class CouponsComponent implements OnInit {
     this.adminCouponService.getCoupons().subscribe({
       next: res => {
         this.isLoading = false;
-        if (res?.success && res.data?.content) {
+        if (res?.success && Array.isArray(res.data)) {
+          this.coupons = res.data;
+        } else if (res?.success && res.data?.content) {
           this.coupons = res.data.content;
         } else {
           this.coupons = [];
@@ -97,34 +100,82 @@ export class CouponsComponent implements OnInit {
     };
     this.showCreateModal = true;
     this.errorMessage = '';
+    this.modalErrorMessage = '';
     this.successMessage = '';
   }
 
   closeModal(): void {
     this.showCreateModal = false;
+    this.modalErrorMessage = '';
   }
 
   saveCoupon(): void {
+    this.modalErrorMessage = '';
+
     if (!this.newCoupon.code.trim() || !this.newCoupon.description.trim()) {
-      this.errorMessage = 'Coupon code and description are required.';
+      this.modalErrorMessage = 'Coupon code and description are required.';
       return;
     }
 
-    this.newCoupon.code = this.newCoupon.code.trim().toUpperCase();
-    this.isSaving = true;
-    this.errorMessage = '';
+    const discountVal = Number(this.newCoupon.discountValue);
+    if (!Number.isFinite(discountVal) || discountVal <= 0) {
+      this.modalErrorMessage = 'Discount value must be greater than zero.';
+      return;
+    }
 
-    this.adminCouponService.createCoupon(this.newCoupon).subscribe({
-      next: res => {
+    if (this.newCoupon.discountType === 'PERCENTAGE' && discountVal > 100) {
+      this.modalErrorMessage = 'Percentage discount cannot exceed 100%.';
+      return;
+    }
+
+    const minOrderVal = Number(this.newCoupon.minOrderValue ?? 0);
+    if (!Number.isFinite(minOrderVal) || minOrderVal < 0) {
+      this.modalErrorMessage = 'Minimum order value cannot be negative.';
+      return;
+    }
+
+    if (this.newCoupon.validFrom && this.newCoupon.validUntil && this.newCoupon.validFrom > this.newCoupon.validUntil) {
+      this.modalErrorMessage = 'Valid From date cannot be after Valid Until date.';
+      return;
+    }
+
+    const code = this.newCoupon.code.trim().toUpperCase();
+    this.newCoupon.code = code;
+
+    const payload: CreateCouponPayload = {
+      code,
+      description: this.newCoupon.description.trim(),
+      discountType: this.newCoupon.discountType,
+      discountValue: discountVal,
+      minOrderValue: minOrderVal,
+      maxDiscountAmount: this.newCoupon.maxDiscountAmount && Number(this.newCoupon.maxDiscountAmount) > 0
+        ? Number(this.newCoupon.maxDiscountAmount)
+        : null,
+      usageLimit: this.newCoupon.totalUsageLimit && Number(this.newCoupon.totalUsageLimit) > 0
+        ? Number(this.newCoupon.totalUsageLimit)
+        : null,
+      startDate: this.newCoupon.validFrom ? new Date(`${this.newCoupon.validFrom}T00:00:00Z`).toISOString() : undefined,
+      endDate: this.newCoupon.validUntil ? new Date(`${this.newCoupon.validUntil}T23:59:59Z`).toISOString() : undefined,
+      isActive: this.newCoupon.isActive ?? true
+    };
+
+    this.isSaving = true;
+
+    this.adminCouponService.createCoupon(payload).subscribe({
+      next: () => {
         this.isSaving = false;
         this.showCreateModal = false;
-        this.successMessage = `Coupon "${this.newCoupon.code}" created successfully!`;
+        this.modalErrorMessage = '';
+        this.successMessage = `Coupon "${code}" created successfully!`;
         this.fetchCoupons();
         setTimeout(() => this.successMessage = '', 4000);
       },
       error: err => {
         this.isSaving = false;
-        this.errorMessage = err.error?.message || 'Failed to create coupon code.';
+        const details = Array.isArray(err.error?.errors) && err.error.errors.length > 0
+          ? `: ${err.error.errors.join(', ')}`
+          : '';
+        this.modalErrorMessage = (err.error?.message || 'Failed to create coupon code.') + details;
       }
     });
   }

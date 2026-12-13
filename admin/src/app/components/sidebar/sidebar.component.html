@@ -14,7 +14,9 @@
 >
   <!-- Brand Header -->
   <div class="sidebar-brand">
-    <div class="brand-paw" [title]="(isCollapsed && !isMobileDrawerOpen) ? 'NOVA PETZLIFE Admin' : ''">🐾</div>
+    <div class="brand-paw" [title]="(isCollapsed && !isMobileDrawerOpen) ? 'NOVA PETZLIFE Admin' : ''">
+      <img src="assets/logo.jpeg" alt="NOVA PETZLIFE Logo" class="brand-logo-img" />
+    </div>
     <div class="brand-titles" *ngIf="!isCollapsed || isMobileDrawerOpen">
       <span class="shop-name">NOVA PETZLIFE</span>
       <span class="portal-badge">ADMIN CONTROL</span>

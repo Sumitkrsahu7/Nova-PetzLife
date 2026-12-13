@@ -13,7 +13,9 @@ export interface ProductItem {
   id: number;
   sku: string;
   name: string;
+  brandId?: number;
   brandName: string;
+  categoryId?: number;
   categoryName: string;
   petType: string;
   basePrice: number;
@@ -57,13 +59,14 @@ export class ProductsComponent implements OnInit {
   archivedSearchQuery = '';
   selectedCategoryId = 'ALL';
   archivedCategoryId = 'ALL';
-  statusFilter: 'ALL' | 'ACTIVE' | 'INACTIVE' = 'ALL';
-  sortBy: 'name-asc' | 'name-desc' | 'price-asc' | 'price-desc' | 'stock-asc' | 'stock-desc' = 'name-asc';
+  statusFilter: 'ALL' | 'ACTIVE' | 'INACTIVE' | 'ARCHIVED' = 'ALL';
+  sortBy: 'default' | 'name-asc' | 'name-desc' | 'brand-asc' | 'brand-desc' | 'price-asc' | 'price-desc' | 'stock-asc' | 'stock-desc' = 'default';
 
   // Remove / Archive Product Modal State
   showRemoveProductModal = false;
   selectedProductForRemoval: ProductItem | null = null;
   isRemovingProduct = false;
+  restoringProductId: number | null = null;
   removeErrorMessage = '';
   removeSuccessMessage = '';
 
@@ -77,6 +80,33 @@ export class ProductsComponent implements OnInit {
   catalogPage = 0;
   catalogPageSize = 10;
 
+  get hasActiveFilters(): boolean {
+    return !!this.searchQuery.trim()
+      || this.selectedCategoryId !== 'ALL'
+      || this.statusFilter !== 'ALL'
+      || this.sortBy !== 'default';
+  }
+
+  onSearchChange(): void {
+    this.catalogPage = 0;
+  }
+
+  onFilterChange(): void {
+    this.catalogPage = 0;
+  }
+
+  onSortChange(): void {
+    this.catalogPage = 0;
+  }
+
+  resetFilters(): void {
+    this.searchQuery = '';
+    this.selectedCategoryId = 'ALL';
+    this.statusFilter = 'ALL';
+    this.sortBy = 'default';
+    this.catalogPage = 0;
+  }
+
   get sortedProducts(): ProductItem[] {
     let list = [...this.products];
 
@@ -87,19 +117,51 @@ export class ProductsComponent implements OnInit {
       list = list.filter(p => !p.isActive && !p.isArchived);
     }
 
+    // Category Filter
+    if (this.selectedCategoryId !== 'ALL') {
+      const selectedCat = this.categories.find(c => String(c.id) === String(this.selectedCategoryId));
+      list = list.filter(p =>
+        String(p.categoryId ?? '') === String(this.selectedCategoryId) ||
+        (selectedCat && p.categoryName && p.categoryName.toLowerCase() === String(selectedCat.name).toLowerCase())
+      );
+    }
+
+    // Live Search Filter
+    const q = this.searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(p =>
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.sku || '').toLowerCase().includes(q) ||
+        (p.brandName || '').toLowerCase().includes(q) ||
+        (p.categoryName || '').toLowerCase().includes(q) ||
+        (p.petType || '').toLowerCase().includes(q)
+      );
+    }
+
     switch (this.sortBy) {
       case 'name-asc':
         return list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
       case 'name-desc':
         return list.sort((a, b) => (b.name || '').localeCompare(a.name || ''));
+      case 'brand-asc':
+        return list.sort((a, b) => {
+          const brandCmp = (a.brandName || '').localeCompare(b.brandName || '');
+          return brandCmp !== 0 ? brandCmp : (a.name || '').localeCompare(b.name || '');
+        });
+      case 'brand-desc':
+        return list.sort((a, b) => {
+          const brandCmp = (b.brandName || '').localeCompare(a.brandName || '');
+          return brandCmp !== 0 ? brandCmp : (a.name || '').localeCompare(b.name || '');
+        });
       case 'price-asc':
         return list.sort((a, b) => (a.discountedPrice ?? a.basePrice) - (b.discountedPrice ?? b.basePrice));
       case 'price-desc':
         return list.sort((a, b) => (b.discountedPrice ?? b.basePrice) - (a.discountedPrice ?? a.basePrice));
       case 'stock-asc':
-        return list.sort((a, b) => (a.stock ?? 0) - (b.stock ?? 0));
+        return list.sort((a, b) => (a.availableStock ?? a.stock ?? 0) - (b.availableStock ?? b.stock ?? 0));
       case 'stock-desc':
-        return list.sort((a, b) => (b.stock ?? 0) - (a.stock ?? 0));
+        return list.sort((a, b) => (b.availableStock ?? b.stock ?? 0) - (a.availableStock ?? a.stock ?? 0));
+      case 'default':
       default:
         return list;
     }
@@ -298,9 +360,7 @@ export class ProductsComponent implements OnInit {
   fetchProducts(): void {
     this.isLoading = true;
     this.catalogPage = 0;
-    let url = `${environment.apiUrl}/admin/products?page=0&size=200`;
-    if (this.searchQuery.trim()) url += `&query=${encodeURIComponent(this.searchQuery.trim())}`;
-    if (this.selectedCategoryId !== 'ALL') url += `&categoryId=${encodeURIComponent(this.selectedCategoryId)}`;
+    const url = `${environment.apiUrl}/admin/products?page=0&size=1000`;
 
     this.http.get<any>(url).subscribe({
       next: res => {
@@ -311,7 +371,7 @@ export class ProductsComponent implements OnInit {
       },
       error: () => {
         // Fallback to public products endpoint if needed
-        this.http.get<any>(`${environment.apiUrl}/products?page=0&size=200`).subscribe({
+        this.http.get<any>(`${environment.apiUrl}/products?page=0&size=1000`).subscribe({
           next: fallbackRes => {
             this.isLoading = false;
             if (fallbackRes?.success && fallbackRes.data?.content) {
@@ -360,6 +420,28 @@ export class ProductsComponent implements OnInit {
       error: err => {
         this.isRemovingProduct = false;
         this.removeErrorMessage = err.error?.message || 'Failed to archive product. Please try again.';
+      }
+    });
+  }
+
+  restoreProduct(p: ProductItem): void {
+    if (this.restoringProductId === p.id) return;
+    this.restoringProductId = p.id;
+    this.removeErrorMessage = '';
+    this.removeSuccessMessage = '';
+
+    this.http.post<any>(`${environment.apiUrl}/admin/products/${p.id}/restore?activate=true`, {}).subscribe({
+      next: () => {
+        this.restoringProductId = null;
+        this.removeSuccessMessage = `Product "${p.name}" restored to active catalog.`;
+        setTimeout(() => this.removeSuccessMessage = '', 6000);
+        this.fetchProducts();
+        this.fetchArchivedProducts();
+      },
+      error: err => {
+        this.restoringProductId = null;
+        this.removeErrorMessage = err.error?.message || 'Failed to restore product. Please try again.';
+        setTimeout(() => this.removeErrorMessage = '', 6000);
       }
     });
   }
@@ -418,10 +500,6 @@ export class ProductsComponent implements OnInit {
         this.restoreErrorMessage = err.error?.message || 'Failed to restore product. Please try again.';
       }
     });
-  }
-
-  restoreProduct(p: ProductItem): void {
-    this.openRestoreProductModal(p);
   }
 
   fetchTaxConfigs(): void {

@@ -252,30 +252,61 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
             </select>
           </div>
           <div class="form-field full">
-            <label>Message Template * (supports <code>{{'{{petName}}'}}</code>, <code>{{'{{petType}}'}}</code>, <code>{{'{{customerName}}'}}</code>)</label>
-            <textarea rows="3" [(ngModel)]="campaignForm.messageTemplate" name="cMsg" required></textarea>
+            <label>Message Template *</label>
+            <textarea rows="3" [(ngModel)]="campaignForm.messageTemplate" name="cMsg" required placeholder="Write a personalized promotional message for pet parents..."></textarea>
           </div>
           <div class="form-actions full">
-            <button type="submit" class="btn-primary" [disabled]="isSaving">Send Consented Campaign</button>
+            <button type="submit" class="btn-primary" [disabled]="isSaving">
+              {{ isSaving ? 'Sending...' : 'Send Consented Campaign' }}
+            </button>
           </div>
         </form>
 
-        <div class="table-wrap">
+        <div class="table-wrap" *ngIf="segments.length > 0">
           <table>
             <thead>
               <tr>
-                <th>Customer</th>
-                <th>Pets</th>
+                <th>Segment / Customer</th>
+                <th>Details</th>
                 <th>WhatsApp Consent</th>
                 <th>Push Active</th>
               </tr>
             </thead>
             <tbody>
               <tr *ngFor="let s of segments">
-                <td><strong>{{ s.customerName }}</strong><br /><small>{{ s.maskedEmail }} • {{ s.maskedPhone }}</small></td>
-                <td>{{ s.petNames.join(', ') }} ({{ s.petTypes.join(', ') }})</td>
-                <td>{{ s.whatsappOptIn ? '✓ Opted In' : 'No' }}</td>
-                <td>{{ s.pushOptIn ? ('✓ ' + s.activePushSubscriptions + ' device(s)') : 'No' }}</td>
+                <td>
+                  <strong>{{ s.customerName || s.petType || 'Segment' }}</strong>
+                  <br *ngIf="s.maskedEmail || s.maskedPhone" />
+                  <small *ngIf="s.maskedEmail || s.maskedPhone">{{ s.maskedEmail }} • {{ s.maskedPhone }}</small>
+                </td>
+                <td>
+                  <span *ngIf="s.petNames?.length">{{ s.petNames.join(', ') }} ({{ s.petTypes?.join(', ') }})</span>
+                  <span *ngIf="!s.petNames?.length">{{ s.customerCount ?? 0 }} customer(s) • {{ s.petCount ?? 0 }} pet(s)</span>
+                </td>
+                <td>{{ s.whatsappOptIn ? '✓ Opted In' : (consentSummary ? consentSummary.whatsappOptedIn + ' opted in' : 'No') }}</td>
+                <td>{{ s.pushOptIn ? ('✓ ' + s.activePushSubscriptions + ' device(s)') : (consentSummary ? consentSummary.pushOptedIn + ' opted in' : 'No') }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="table-wrap" *ngIf="campaigns.length > 0" style="margin-top: 1.25rem;">
+          <h3 style="margin: 0 0 0.65rem; font-size: 1rem; color: #1E293B;">Recent Campaigns ({{ campaigns.length }})</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Channel</th>
+                <th>Target Count</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let c of campaigns">
+                <td><strong>{{ c.title }}</strong><br /><small>{{ c.messageTemplate || c.message_template }}</small></td>
+                <td>{{ c.channel }}</td>
+                <td>{{ c.targetCount ?? c.target_count ?? 0 }}</td>
+                <td><span class="status-pill active">{{ c.status }}</span></td>
               </tr>
             </tbody>
           </table>
@@ -345,10 +376,12 @@ export class MarketingHubComponent implements OnInit {
   };
 
   segments: any[] = [];
+  campaigns: any[] = [];
+  consentSummary: any = null;
   segmentFilter = { petType: '', diet: '', whatsappOnly: false, pushOnly: false };
   campaignForm = {
     title: '', channel: 'BOTH',
-    messageTemplate: "{{petName}}'s favourite food is available with a special discount today!"
+    messageTemplate: "Your pet's favourite food is available with a special discount today!"
   };
 
   constructor(private growthService: AdminGrowthService) {}
@@ -357,6 +390,7 @@ export class MarketingHubComponent implements OnInit {
     this.loadWelcome();
     this.loadDailyOffers();
     this.loadSegments();
+    this.loadCampaigns();
   }
 
   private flash(msg: string, isError = false): void {
@@ -456,7 +490,7 @@ export class MarketingHubComponent implements OnInit {
     const path = cat ? `/shop?department=${encodeURIComponent(cat)}` : '/shop?view=all';
     const link = `${window.location.origin.replace(':4201', ':4200')}${path}${offer.couponCode ? '&coupon=' + encodeURIComponent(offer.couponCode) : ''}`;
     this.campaignForm.title = offer.title;
-    this.campaignForm.messageTemplate = `Hi {{customerName}}! Special Offer of the Day for {{petName}}: ${offer.title} — ${offer.description}.${codePart} View offer: ${link}`;
+    this.campaignForm.messageTemplate = `Special Offer of the Day: ${offer.title} — ${offer.description}.${codePart} View offer: ${link}`;
   }
 
   loadSegments(): void {
@@ -465,19 +499,49 @@ export class MarketingHubComponent implements OnInit {
       this.segmentFilter.diet || undefined,
       this.segmentFilter.whatsappOnly,
       this.segmentFilter.pushOnly
-    ).subscribe({ next: res => { this.segments = res?.data || []; } });
+    ).subscribe({
+      next: res => {
+        const data = res?.data;
+        if (Array.isArray(data)) {
+          this.segments = data;
+          this.consentSummary = null;
+        } else if (data && typeof data === 'object') {
+          this.segments = Array.isArray(data.petSegments) ? data.petSegments : [];
+          this.consentSummary = data.consentSummary || null;
+        } else {
+          this.segments = [];
+          this.consentSummary = null;
+        }
+      }
+    });
+  }
+
+  loadCampaigns(): void {
+    this.growthService.getCampaigns().subscribe({
+      next: res => {
+        this.campaigns = Array.isArray(res?.data) ? res.data : [];
+      }
+    });
   }
 
   dispatchCampaign(): void {
+    if (!this.campaignForm.title.trim() || !this.campaignForm.messageTemplate.trim()) {
+      this.flash('Campaign title and message are required.', true);
+      return;
+    }
     this.isSaving = true;
     this.growthService.sendCampaign({
-      ...this.campaignForm,
+      title: this.campaignForm.title.trim(),
+      channel: this.campaignForm.channel,
+      messageTemplate: this.campaignForm.messageTemplate.trim(),
       targetPetType: this.segmentFilter.petType || null
     }).subscribe({
       next: res => {
         this.isSaving = false;
         const c = res?.data;
-        this.flash(`Campaign dispatched to ${c?.targetCount || 0} consented customers (${c?.sentCount || 0} sent).`);
+        this.flash(`Campaign "${c?.title || this.campaignForm.title}" queued for ${c?.targetCount ?? 0} consented customers.`);
+        this.campaignForm.title = '';
+        this.loadCampaigns();
       },
       error: err => { this.isSaving = false; this.flash(err?.error?.message || 'Campaign failed', true); }
     });

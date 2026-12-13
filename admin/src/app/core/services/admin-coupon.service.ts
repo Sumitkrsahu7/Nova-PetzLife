@@ -11,13 +11,12 @@ export interface AdminCoupon {
   discountValue: number;
   minOrderValue: number;
   maxDiscountAmount?: number;
-  validFrom: string;
-  validUntil: string;
+  startDate?: string;
+  endDate?: string;
   isActive: boolean;
-  totalUsageLimit?: number;
-  perCustomerUsageLimit?: number;
-  currentUsageCount: number;
-  createdAt: string;
+  usageLimit?: number;
+  usageCount?: number;
+  isCurrentlyValid?: boolean;
 }
 
 export interface CreateCouponPayload {
@@ -26,12 +25,11 @@ export interface CreateCouponPayload {
   discountType: 'PERCENTAGE' | 'FIXED';
   discountValue: number;
   minOrderValue: number;
-  maxDiscountAmount?: number;
-  validFrom: string;
-  validUntil: string;
+  maxDiscountAmount?: number | null;
+  startDate?: string;
+  endDate?: string;
   isActive?: boolean;
-  totalUsageLimit?: number;
-  perCustomerUsageLimit?: number;
+  usageLimit?: number | null;
 }
 
 export interface PageResponse<T> {

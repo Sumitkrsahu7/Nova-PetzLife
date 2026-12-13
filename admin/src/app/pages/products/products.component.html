@@ -46,21 +46,22 @@
         <input
           type="text"
           [(ngModel)]="searchQuery"
-          (keyup.enter)="fetchProducts()"
-          placeholder="Search product by name, brand, or SKU..."
+          (ngModelChange)="onSearchChange()"
+          (keyup.enter)="onSearchChange()"
+          placeholder="Search product by name, brand, category, or SKU..."
         />
-        <button (click)="fetchProducts()" class="btn btn-outline">Search</button>
+        <button *ngIf="hasActiveFilters" type="button" (click)="resetFilters()" class="btn btn-outline">Reset</button>
       </div>
       <div class="filter-group">
         <label>Category:</label>
-        <select [(ngModel)]="selectedCategoryId" (change)="fetchProducts()">
+        <select [(ngModel)]="selectedCategoryId" (ngModelChange)="onFilterChange()">
           <option value="ALL">All Categories</option>
           <option *ngFor="let c of categories" [value]="c.id">{{ c.name }}</option>
         </select>
       </div>
       <div class="filter-group">
         <label>Status:</label>
-        <select [(ngModel)]="statusFilter" (change)="catalogPage = 0">
+        <select [(ngModel)]="statusFilter" (ngModelChange)="onFilterChange()">
           <option value="ALL">All Status</option>
           <option value="ACTIVE">Active Only</option>
           <option value="INACTIVE">Inactive Only</option>
@@ -68,9 +69,12 @@
       </div>
       <div class="filter-group">
         <label>Sort By:</label>
-        <select [(ngModel)]="sortBy">
+        <select [(ngModel)]="sortBy" (ngModelChange)="onSortChange()">
+          <option value="default">Default (All Products)</option>
           <option value="name-asc">Product Name: A to Z</option>
           <option value="name-desc">Product Name: Z to A</option>
+          <option value="brand-asc">Brand: A to Z</option>
+          <option value="brand-desc">Brand: Z to A</option>
           <option value="price-asc">Price: Low to High</option>
           <option value="price-desc">Price: High to Low</option>
           <option value="stock-asc">Stock: Low to High</option>
@@ -80,6 +84,7 @@
     </div>
 
     <div *ngIf="removeSuccessMessage" class="alert alert-success">{{ removeSuccessMessage }}</div>
+    <div *ngIf="removeErrorMessage && !showRemoveProductModal" class="alert alert-danger">{{ removeErrorMessage }}</div>
 
     <!-- Products Table -->
     <div class="table-card">
@@ -141,8 +146,14 @@
                 <span *ngIf="!canEditProduct && !canEditPricing" style="font-size: 0.78rem; color: #94a3b8;">View Only</span>
               </ng-container>
               <ng-container *ngIf="p.isArchived">
-                <button *ngIf="canEditProduct" class="btn-sm btn-success" (click)="restoreProduct(p)" title="Restore product to active catalog">
-                  🔄 Restore
+                <button
+                  *ngIf="canEditProduct"
+                  class="btn-sm btn-success"
+                  (click)="restoreProduct(p)"
+                  [disabled]="restoringProductId === p.id"
+                  title="Restore product to active catalog"
+                >
+                  {{ restoringProductId === p.id ? 'Restoring...' : '🔄 Restore' }}
                 </button>
               </ng-container>
             </td>
@@ -158,7 +169,7 @@
         (pageSizeChange)="onCatalogPageSizeChange($event)"
       ></app-pagination>
 
-      <div *ngIf="!isLoading && products.length === 0" class="empty-state">
+      <div *ngIf="!isLoading && sortedProducts.length === 0" class="empty-state">
         <p>No products found matching the criteria.</p>
       </div>
     </div>
@@ -588,7 +599,7 @@
 
             <!-- Uploader Input -->
             <div class="image-uploader-bar" *ngIf="newProductImages.length < 6">
-              <input type="file" accept="image/*" multiple (change)="onNewImageFileUpload($event)" #newFileInput style="display: none;" />
+              <input type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple (change)="onNewImageFileUpload($event)" #newFileInput style="display: none;" />
               <button type="button" class="btn btn-secondary-sm" (click)="newFileInput.click()" [disabled]="isUploadingNewImage">
                 {{ isUploadingNewImage ? (uploadProgressText || 'Uploading Image(s)...') : '📁 Upload Image File(s)' }}
               </button>
@@ -725,7 +736,7 @@
         <div class="gallery-add-box" *ngIf="galleryImages.length < 6">
           <label>Add New Product Image</label>
           <div class="add-row">
-            <input type="file" accept="image/*" multiple (change)="onGalleryFileUpload($event)" #galleryFileInput style="display: none;" />
+            <input type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple (change)="onGalleryFileUpload($event)" #galleryFileInput style="display: none;" />
             <button type="button" class="btn btn-secondary-sm" (click)="galleryFileInput.click()" [disabled]="isUploadingGalleryImage">
               {{ isUploadingGalleryImage ? (galleryUploadProgressText || 'Uploading...') : '📁 Upload File(s)' }}
             </button>

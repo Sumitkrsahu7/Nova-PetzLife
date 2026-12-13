@@ -8,6 +8,9 @@
     <button class="btn btn-primary" (click)="openCreateModal()">+ Add Category</button>
   </div>
 
+  <div *ngIf="actionSuccessMessage" class="alert alert-success">{{ actionSuccessMessage }}</div>
+  <div *ngIf="actionErrorMessage" class="alert alert-danger">{{ actionErrorMessage }}</div>
+
   <div class="table-card">
     <div *ngIf="isLoading" class="loading">Loading categories...</div>
     <table *ngIf="!isLoading && categories.length > 0" class="data-table">
@@ -42,6 +45,9 @@
                 (click)="toggleStatus(c)"
               >
                 {{ c.isActive ? 'Deactivate' : 'Activate' }}
+              </button>
+              <button class="btn-sm btn-danger-outline" (click)="openDeleteModal(c)" title="Delete unused category">
+                🗑️ Delete
               </button>
             </div>
           </td>
@@ -85,6 +91,31 @@
             <button type="button" (click)="showModal = false" class="btn btn-outline">Cancel</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Category Confirmation Modal -->
+  <div *ngIf="showDeleteModal && categoryToDelete" class="modal-backdrop" (click)="closeDeleteModal()">
+    <div class="modal-card" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>Delete Category</h2>
+        <button type="button" (click)="closeDeleteModal()" class="close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div *ngIf="deleteErrorMessage" class="alert alert-danger">{{ deleteErrorMessage }}</div>
+        <p style="margin: 0 0 0.75rem; color: #1e293b;">
+          Are you sure you want to permanently delete the category <strong>{{ categoryToDelete.name }}</strong>?
+        </p>
+        <p style="margin: 0 0 1rem; font-size: 0.85rem; color: #64748b; line-height: 1.45;">
+          Categories with assigned products cannot be deleted to preserve catalog and order integrity. Any child subcategories will remain intact as top-level categories.
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-danger-solid" (click)="confirmDeleteCategory()" [disabled]="isDeletingCategory">
+            {{ isDeletingCategory ? 'Deleting...' : 'Confirm Delete' }}
+          </button>
+          <button type="button" (click)="closeDeleteModal()" class="btn btn-outline" [disabled]="isDeletingCategory">Cancel</button>
+        </div>
       </div>
     </div>
   </div>
