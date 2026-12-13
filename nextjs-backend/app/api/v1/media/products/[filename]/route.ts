@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { badRequest, notFound } from "@/lib/api-response";
 
@@ -26,17 +27,26 @@ export async function GET(
     return notFound("File not found");
   }
 
-  const filePath = path.join(process.cwd(), "uploads", "products", filename);
-  try {
-    const data = await fs.readFile(filePath);
-    return new NextResponse(new Uint8Array(data), {
-      status: 200,
-      headers: {
-        "Content-Type": contentType,
-        "Cache-Control": "public, max-age=31536000, immutable",
-      },
-    });
-  } catch {
-    return notFound("Image not found");
+  const candidateDirs = [
+    process.env.MEDIA_UPLOAD_DIR?.trim(),
+    path.join(process.cwd(), "uploads", "products"),
+    path.join(os.tmpdir(), "nova-petzlife-uploads", "products"),
+  ].filter((d): d is string => Boolean(d));
+
+  for (const dir of candidateDirs) {
+    try {
+      const data = await fs.readFile(path.join(dir, filename));
+      return new NextResponse(new Uint8Array(data), {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
+      });
+    } catch {
+      // Try next candidate directory
+    }
   }
+
+  return notFound("Image not found");
 }
