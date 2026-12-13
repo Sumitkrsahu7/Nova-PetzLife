@@ -126,15 +126,12 @@ export class ProductsComponent implements OnInit {
       );
     }
 
-    // Live Search Filter
+    // Live Search Filter: match strictly on Product Name and Brand only
     const q = this.searchQuery.trim().toLowerCase();
     if (q) {
       list = list.filter(p =>
         (p.name || '').toLowerCase().includes(q) ||
-        (p.sku || '').toLowerCase().includes(q) ||
-        (p.brandName || '').toLowerCase().includes(q) ||
-        (p.categoryName || '').toLowerCase().includes(q) ||
-        (p.petType || '').toLowerCase().includes(q)
+        (p.brandName || '').toLowerCase().includes(q)
       );
     }
 
@@ -163,6 +160,20 @@ export class ProductsComponent implements OnInit {
         return list.sort((a, b) => (b.availableStock ?? b.stock ?? 0) - (a.availableStock ?? a.stock ?? 0));
       case 'default':
       default:
+        if (q) {
+          const rank = (p: ProductItem): number => {
+            const name = (p.name || '').toLowerCase();
+            const brand = (p.brandName || '').toLowerCase();
+            if (name.startsWith(q)) return 0;
+            if (name.includes(q)) return 1;
+            if (brand.startsWith(q)) return 2;
+            return 3;
+          };
+          return list.sort((a, b) => {
+            const diff = rank(a) - rank(b);
+            return diff !== 0 ? diff : (a.name || '').localeCompare(b.name || '');
+          });
+        }
         return list;
     }
   }
@@ -360,7 +371,7 @@ export class ProductsComponent implements OnInit {
   fetchProducts(): void {
     this.isLoading = true;
     this.catalogPage = 0;
-    const url = `${environment.apiUrl}/admin/products?page=0&size=1000`;
+    const url = `${environment.apiUrl}/admin/products?archived=all&page=0&size=200`;
 
     this.http.get<any>(url).subscribe({
       next: res => {
@@ -699,11 +710,19 @@ export class ProductsComponent implements OnInit {
   }
 
   toggleStatus(p: ProductItem): void {
-    this.http.patch<any>(`${environment.apiUrl}/admin/products/${p.id}/status`, {}).subscribe({
+    this.removeErrorMessage = '';
+    const nextActive = !p.isActive;
+    this.http.patch<any>(`${environment.apiUrl}/admin/products/${p.id}/status`, { isActive: nextActive }).subscribe({
       next: res => {
         if (res?.success) {
-          p.isActive = !p.isActive;
+          p.isActive = res?.data?.isActive !== undefined ? Boolean(res.data.isActive) : nextActive;
+          this.removeSuccessMessage = `Product "${p.name}" is now ${p.isActive ? 'Active' : 'Inactive'}.`;
+          setTimeout(() => { this.removeSuccessMessage = ''; }, 3500);
         }
+      },
+      error: err => {
+        this.removeErrorMessage = err?.error?.message || 'Failed to update product status.';
+        setTimeout(() => { this.removeErrorMessage = ''; }, 5000);
       }
     });
   }

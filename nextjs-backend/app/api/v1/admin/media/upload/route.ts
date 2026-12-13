@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { badRequest, fail, ok, serverError } from "@/lib/api-response";
@@ -69,11 +70,31 @@ export async function POST(request: NextRequest) {
       return badRequest("Unsupported or corrupted image file. Only valid JPG, PNG, WEBP, and GIF images are allowed.");
     }
 
-    const uploadDir = path.join(process.cwd(), "uploads", "products");
-    await fs.mkdir(uploadDir, { recursive: true });
+    const primaryDir =
+      process.env.MEDIA_UPLOAD_DIR?.trim() ||
+      path.join(process.cwd(), "uploads", "products");
+    const fallbackDir = path.join(os.tmpdir(), "nova-petzlife-uploads", "products");
+
+    let uploadDir = primaryDir;
+    try {
+      await fs.mkdir(uploadDir, { recursive: true });
+    } catch {
+      uploadDir = fallbackDir;
+      await fs.mkdir(uploadDir, { recursive: true });
+    }
 
     const filename = `prod-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
-    await fs.writeFile(path.join(uploadDir, filename), buf);
+    try {
+      await fs.writeFile(path.join(uploadDir, filename), buf);
+    } catch {
+      if (uploadDir !== fallbackDir) {
+        uploadDir = fallbackDir;
+        await fs.mkdir(uploadDir, { recursive: true });
+        await fs.writeFile(path.join(uploadDir, filename), buf);
+      } else {
+        throw new Error("Unable to write uploaded image file");
+      }
+    }
 
     const proto = request.headers.get("x-forwarded-proto") || request.nextUrl.protocol.replace(":", "") || "http";
     const host = request.headers.get("x-forwarded-host") || request.headers.get("host") || request.nextUrl.host;

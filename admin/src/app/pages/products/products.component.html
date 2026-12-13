@@ -48,7 +48,7 @@
           [(ngModel)]="searchQuery"
           (ngModelChange)="onSearchChange()"
           (keyup.enter)="onSearchChange()"
-          placeholder="Search product by name, brand, category, or SKU..."
+          placeholder="Search by product name or brand..."
         />
         <button *ngIf="hasActiveFilters" type="button" (click)="resetFilters()" class="btn btn-outline">Reset</button>
       </div>
@@ -812,8 +812,8 @@
   </div>
 
   <!-- Remove Product Confirmation Modal -->
-  <div class="modal" *ngIf="showRemoveProductModal" (click)="closeRemoveProductModal()">
-    <div class="modal-content" (click)="$event.stopPropagation()" style="max-width: 540px;">
+  <div class="modal-backdrop" *ngIf="showRemoveProductModal" (click)="closeRemoveProductModal()">
+    <div class="modal-card" (click)="$event.stopPropagation()" style="max-width: 540px;">
       <div class="modal-header">
         <h3 style="color: #B45309; display: flex; align-items: center; gap: 0.5rem;">
           <span>📦</span> Archive Product from Storefront
@@ -859,8 +859,8 @@
   </div>
 
   <!-- Restore Product Confirmation Modal -->
-  <div class="modal" *ngIf="showRestoreProductModal" (click)="closeRestoreProductModal()">
-    <div class="modal-content" (click)="$event.stopPropagation()" style="max-width: 540px;">
+  <div class="modal-backdrop" *ngIf="showRestoreProductModal" (click)="closeRestoreProductModal()">
+    <div class="modal-card" (click)="$event.stopPropagation()" style="max-width: 540px;">
       <div class="modal-header">
         <h3 style="color: #047857; display: flex; align-items: center; gap: 0.5rem;">
           Restore Archived Product
