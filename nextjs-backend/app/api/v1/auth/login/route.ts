@@ -12,21 +12,21 @@ import {
   buildAuthResponsePayload,
   generateRefreshToken,
   getUserByEmailWithRoles,
+  getUserByPhoneWithRoles,
   hashRefreshToken,
   signAccessToken,
   verifyPassword,
 } from "@/lib/auth";
 import {
   AuthPortal,
-  NORMAL_SESSION_EXPIRY_MS,
-  REMEMBER_ME_EXPIRY_MS,
+  getSessionLifetimeMs,
   recordSessionLogin,
   setRefreshCookie,
 } from "@/lib/session-activity";
 import { execute } from "@/lib/db";
 
 const loginSchema = z.object({
-  email: z.string().email().max(150),
+  email: z.string().min(1).max(150),
   password: z.string().min(1).max(128),
   rememberMe: z.boolean().optional().default(false),
   portal: z.enum(["CUSTOMER", "ADMIN"]).optional().default("CUSTOMER"),
@@ -45,20 +45,25 @@ export async function POST(request: NextRequest) {
     }
 
     const { email, password, rememberMe, portal } = parsed.data;
-    const user = await getUserByEmailWithRoles(email.trim());
+    const identifier = email.trim();
+    const isPhone = /^(\+91)?[6-9]\d{9}$/.test(identifier);
+    const user = isPhone
+      ? await getUserByPhoneWithRoles(identifier)
+      : await getUserByEmailWithRoles(identifier);
     if (!user || !user.isActive) {
-      return unauthorized("Invalid email or password");
+      return unauthorized("Invalid email/mobile number or password");
     }
 
     const passwordMatches = await verifyPassword(password, user.passwordHash);
     if (!passwordMatches) {
-      return unauthorized("Invalid email or password");
+      return unauthorized("Invalid email/mobile number or password");
     }
 
+    const authPortal: AuthPortal = portal === "ADMIN" ? "ADMIN" : "CUSTOMER";
     const accessToken = await signAccessToken(user.email, user.roles);
     const refreshToken = generateRefreshToken();
     const tokenHash = hashRefreshToken(refreshToken);
-    const lifetimeMs = rememberMe ? REMEMBER_ME_EXPIRY_MS : NORMAL_SESSION_EXPIRY_MS;
+    const lifetimeMs = getSessionLifetimeMs(authPortal, rememberMe);
     const expiresAt = new Date(Date.now() + lifetimeMs);
     const ip =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
@@ -70,7 +75,6 @@ export async function POST(request: NextRequest) {
       [user.id, tokenHash, expiresAt, ip]
     );
 
-    const authPortal: AuthPortal = portal === "ADMIN" ? "ADMIN" : "CUSTOMER";
     await recordSessionLogin({
       tokenHash,
       userId: user.id,

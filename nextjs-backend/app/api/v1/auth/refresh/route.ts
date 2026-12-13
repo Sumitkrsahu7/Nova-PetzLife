@@ -11,8 +11,8 @@ import {
   AuthPortal,
   clearRefreshCookie,
   getRefreshCookieName,
+  getSessionLifetimeMs,
   NORMAL_SESSION_EXPIRY_MS,
-  REMEMBER_ME_EXPIRY_MS,
   setRefreshCookie,
   touchSessionOnRefresh,
 } from "@/lib/session-activity";
@@ -104,9 +104,7 @@ export async function POST(request: NextRequest) {
 
     const expiresAt = new Date(
       Date.now() +
-        (activityCheck.rememberMe
-          ? REMEMBER_ME_EXPIRY_MS
-          : NORMAL_SESSION_EXPIRY_MS)
+        getSessionLifetimeMs(activityCheck.portal, activityCheck.rememberMe)
     );
 
     await execute(

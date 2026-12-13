@@ -46,10 +46,15 @@ export class AuthService implements OnDestroy {
       }
     }
 
-    // Verify token validity on initialization so UI never presents a stale logged-in state
+    // If initial access token is expired, attempt a silent refresh via HttpOnly cookie before clearing session
     const initialToken = this.getToken();
     if (initialToken && this.isTokenExpired(initialToken)) {
-      this.logout(false, false);
+      this.refreshToken().pipe(
+        catchError(() => {
+          this.logout(false, false);
+          return of(null);
+        })
+      ).subscribe();
     }
   }
 
@@ -78,9 +83,8 @@ export class AuthService implements OnDestroy {
     }
   }
 
-  private getStorage(rememberMe?: boolean): Storage {
-    const useLocal = rememberMe !== undefined ? rememberMe : this.isRemembered();
-    return useLocal ? localStorage : sessionStorage;
+  private getStorage(): Storage {
+    return localStorage;
   }
 
   login(credentials: { email: string; password: string; rememberMe?: boolean }): Observable<any> {
@@ -111,7 +115,7 @@ export class AuthService implements OnDestroy {
     return this.http.post<any>(`${environment.apiUrl}/auth/register/verify-mobile-otp`, { phone, otp });
   }
 
-  register(payload: { email: string; password: string; firstName: string; lastName?: string; phone?: string; otp: string }): Observable<any> {
+  register(payload: { email?: string; password: string; firstName: string; lastName?: string; phone: string; otp: string }): Observable<any> {
     return this.http.post<any>(`${environment.apiUrl}/auth/register`, payload, { withCredentials: true }).pipe(
       tap(res => {
         const authData = res?.data || res;
@@ -296,7 +300,7 @@ export class AuthService implements OnDestroy {
       }
     } catch (_) { }
 
-    const storage = rememberMe ? localStorage : sessionStorage;
+    const storage = localStorage;
     storage.setItem(this.TOKEN_KEY, auth.token);
     const profile: UserProfile = {
       email: auth.email,

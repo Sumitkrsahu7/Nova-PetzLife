@@ -16,14 +16,19 @@ import {
 } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { INDIAN_MOBILE_REGEX, verifyMobileOtp } from "@/lib/mobile-otp";
+import {
+  getSessionLifetimeMs,
+  recordSessionLogin,
+  setRefreshCookie,
+} from "@/lib/session-activity";
 import { pool } from "@/lib/db";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 const registerSchema = z.object({
-  email: z.string().email().max(150),
+  email: z.string().email().max(150).optional().or(z.literal("")).nullable(),
   password: z.string().min(6).max(128),
   firstName: z.string().min(1).max(100),
-  lastName: z.string().min(1).max(100),
+  lastName: z.string().max(100).optional().default(""),
   phone: z
     .string()
     .regex(
@@ -49,15 +54,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const email = parsed.data.email.trim().toLowerCase();
+    const rawEmail = parsed.data.email ? parsed.data.email.trim().toLowerCase() : "";
     const { password, firstName, lastName, phone } = parsed.data;
+    const email = rawEmail || `${phone}@mobile.novapetzlife.local`;
 
-    const [existing] = await conn.query<RowDataPacket[]>(
-      "SELECT id FROM users WHERE LOWER(email) = ?",
-      [email]
-    );
-    if (existing.length > 0) {
-      return fail("An account with this email already exists", 409);
+    if (rawEmail) {
+      const [existing] = await conn.query<RowDataPacket[]>(
+        "SELECT id FROM users WHERE LOWER(email) = ?",
+        [rawEmail]
+      );
+      if (existing.length > 0) {
+        return fail("An account with this email already exists", 409);
+      }
     }
 
     const [existingPhone] = await conn.query<RowDataPacket[]>(
@@ -103,7 +111,9 @@ export async function POST(request: NextRequest) {
     const accessToken = await signAccessToken(email, roles);
     const refreshToken = generateRefreshToken();
     const tokenHash = hashRefreshToken(refreshToken);
-    const expiresAt = new Date(Date.now() + getRefreshExpirationMs());
+    const expiresAt = new Date(
+      Date.now() + getSessionLifetimeMs("CUSTOMER", false)
+    );
     const ip =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       "127.0.0.1";
@@ -116,7 +126,15 @@ export async function POST(request: NextRequest) {
 
     await conn.commit();
 
-    return created(
+    await recordSessionLogin({
+      tokenHash,
+      userId,
+      portal: "CUSTOMER",
+      rememberMe: false,
+      expiresAt,
+    });
+
+    const response = created(
       buildAuthResponsePayload({
         accessToken,
         refreshToken,
@@ -132,6 +150,8 @@ export async function POST(request: NextRequest) {
       }),
       "Registration successful"
     );
+    setRefreshCookie(response, "CUSTOMER", refreshToken, false);
+    return response;
   } catch (err) {
     await conn.rollback().catch(() => {});
     console.error("Registration error:", err);
