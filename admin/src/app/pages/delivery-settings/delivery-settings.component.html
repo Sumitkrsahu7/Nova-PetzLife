@@ -3,7 +3,7 @@
   <div class="page-header">
     <div>
       <h1>Store Location & Delivery Settings</h1>
-      <p>Configure store physical coordinates, 20 km straight-line delivery radius, and delivery windows</p>
+      <p>Configure store physical coordinates, {{ shopLocation.deliveryRadiusKm }} km straight-line delivery radius, and delivery windows</p>
     </div>
     <div class="header-actions">
       <button class="btn btn-edit-location" (click)="openEditLocation()" *ngIf="!isEditingLocation">
@@ -68,7 +68,7 @@
         (click)="toggleOwnerVerification()">
         {{ shopLocation.isVerified ? 'Revoke Store Location Approval' : '👑 Approve & Activate Store Delivery Radius' }}
       </button>
-      <span class="owner-note">Owner verification is required before customer checkout permits 20 km local
+      <span class="owner-note">Owner verification is required before customer checkout permits {{ shopLocation.deliveryRadiusKm }} km local
         delivery.</span>
     </div>
   </div>

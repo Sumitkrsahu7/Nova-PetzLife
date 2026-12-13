@@ -1,7 +1,8 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { ProductCardData, ProductVariant } from '../../models/product.model';
+import { CartItem, CartService } from '../../core/services/cart.service';
 
 @Component({
   selector: 'app-product-card',
@@ -15,10 +16,76 @@ export class ProductCardComponent {
   @Output() addToCart = new EventEmitter<{ product: ProductCardData; variant?: ProductVariant }>();
   @Output() toggleWishlist = new EventEmitter<ProductCardData>();
 
+  private cartService = inject(CartService);
+
   selectedVariant?: ProductVariant;
   isWishlisted: boolean = false;
   addedFeedback: boolean = false;
   isHovered: boolean = false;
+  stockLimitMessage: string = '';
+
+  get activeVariant(): ProductVariant | undefined {
+    return this.selectedVariant || (this.product.variants && this.product.variants.length > 0 ? this.product.variants[0] : undefined);
+  }
+
+  get maxAvailableStock(): number {
+    const v = this.activeVariant as any;
+    const variantStock = v?.availableStock ?? v?.stock;
+    if (typeof variantStock === 'number') {
+      return Math.max(0, variantStock);
+    }
+    const p = this.product as any;
+    const prodStock = p?.availableStock ?? this.product.stockQuantity;
+    if (typeof prodStock === 'number') {
+      return Math.max(0, prodStock);
+    }
+    return this.product.inStock ? 99 : 0;
+  }
+
+  get isOutOfStock(): boolean {
+    return !this.product.inStock || this.maxAvailableStock <= 0;
+  }
+
+  get isMaxStockReached(): boolean {
+    return this.maxAvailableStock > 0 && this.cartQuantity >= this.maxAvailableStock;
+  }
+
+  get cartItem(): CartItem | null {
+    const items = this.cartService.getCurrentCart()?.items || [];
+    const targetVariantId = this.selectedVariant?.id ?? null;
+    return items.find(
+      (i: CartItem) => i.productId === this.product.id && (i.variantId ?? null) === targetVariantId
+    ) || null;
+  }
+
+  get cartQuantity(): number {
+    return this.cartItem?.quantity || 0;
+  }
+
+  incrementCart(): void {
+    const item = this.cartItem;
+    if (!item) {
+      this.onAddToCart();
+      return;
+    }
+    if (this.isMaxStockReached) {
+      this.stockLimitMessage = 'Maximum available stock reached.';
+      setTimeout(() => { this.stockLimitMessage = ''; }, 2500);
+      return;
+    }
+    this.stockLimitMessage = '';
+    this.cartService.updateQuantity(item.id, item.quantity + 1).subscribe({ error: () => {} });
+  }
+
+  decrementCart(): void {
+    const item = this.cartItem;
+    if (!item) return;
+    if (item.quantity <= 1) {
+      this.cartService.removeItem(item.id).subscribe({ error: () => {} });
+    } else {
+      this.cartService.updateQuantity(item.id, item.quantity - 1).subscribe({ error: () => {} });
+    }
+  }
 
   get displayImageUrl(): string {
     if (this.isHovered && this.product.backImageUrl) {
@@ -53,7 +120,13 @@ export class ProductCardComponent {
   }
 
   onAddToCart(): void {
-    if (!this.product.inStock) return;
+    if (this.isOutOfStock) return;
+    if (this.isMaxStockReached) {
+      this.stockLimitMessage = 'Maximum available stock reached.';
+      setTimeout(() => { this.stockLimitMessage = ''; }, 2500);
+      return;
+    }
+    this.stockLimitMessage = '';
     this.addToCart.emit({
       product: this.product,
       variant: this.selectedVariant

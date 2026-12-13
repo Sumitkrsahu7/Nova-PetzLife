@@ -98,6 +98,13 @@ export class AdminOrderService {
     );
   }
 
+  public getShopLocation(): Observable<{ success: boolean; data: any }> {
+    return this.http.get<{ success: boolean; data: any }>(
+      `${this.apiUrl}/delivery/shop-location`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
   public verifyShopLocation(isVerified: boolean): Observable<{ success: boolean; data: any }> {
     return this.http.patch<{ success: boolean; data: any }>(
       `${this.apiUrl}/delivery/shop-location/verify`,

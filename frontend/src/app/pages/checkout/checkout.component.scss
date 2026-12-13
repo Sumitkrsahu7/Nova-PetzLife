@@ -420,22 +420,72 @@
 
     .method-body {
       flex: 1;
+      min-width: 0;
+
       .method-title {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 0.5rem;
+        justify-content: space-between;
+        gap: 0.4rem 0.65rem;
         font-size: 0.95rem;
+        line-height: 1.35;
         color: #26352D;
+
+        .method-name-wrap {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.45rem;
+          flex: 1 1 200px;
+          min-width: 0;
+
+          .method-icon {
+            flex-shrink: 0;
+          }
+
+          strong {
+            font-weight: 700;
+            word-break: break-word;
+          }
+        }
+
+        .method-badges {
+          display: inline-flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 0.4rem;
+          flex-shrink: 0;
+        }
+
         .test-pill {
           background: #E7F5E9;
           color: #248B58;
-          font-size: 0.7rem;
+          font-size: 0.72rem;
           font-weight: 700;
-          padding: 0.15rem 0.4rem;
-          border-radius: 4px;
+          padding: 0.2rem 0.5rem;
+          border-radius: 6px;
+          white-space: nowrap;
+        }
+
+        .fee-pill {
+          font-size: 0.75rem;
+          font-weight: 700;
+          padding: 0.2rem 0.55rem;
+          border-radius: 999px;
+          white-space: nowrap;
+        }
+
+        .fee-pill-warn {
+          background: #FEF3C7;
+          color: #B45309;
+        }
+
+        .fee-pill-save {
+          background: #DCFCE7;
+          color: #15803D;
         }
       }
-      p { margin: 0.25rem 0 0; font-size: 0.8rem; color: #667085; }
+      p { margin: 0.4rem 0 0; font-size: 0.82rem; line-height: 1.45; color: #667085; }
     }
   }
 }

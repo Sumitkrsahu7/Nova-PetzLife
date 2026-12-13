@@ -131,7 +131,7 @@ export class PaginationComponent {
   @Input() currentPage: number = 0;
   @Input() pageSize: number = 10;
   @Input() totalElements: number = 0;
-  @Input() pageSizeOptions: number[] = [10, 25, 50];
+  @Input() pageSizeOptions: number[] = [10, 20, 30];
 
   @Output() pageChange = new EventEmitter<number>();
   @Output() pageSizeChange = new EventEmitter<number>();

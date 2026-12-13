@@ -1,9 +1,11 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpEventType, HttpRequest } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
+import { lastValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { AdminAuthService } from '../../core/services/admin-auth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { PaginationComponent } from '../../components/pagination/pagination.component';
 
@@ -20,6 +22,10 @@ export interface ProductItem {
   discountedPrice?: number;
   isActive: boolean;
   isArchived?: boolean;
+  archivedAt?: string | null;
+  archivedBy?: string | null;
+  primaryImageUrl?: string | null;
+  inStock?: boolean;
   availableStock?: number;
   stock?: number;
 }
@@ -42,23 +48,33 @@ export interface TaxConfigItem {
   styleUrls: ['./products.component.scss']
 })
 export class ProductsComponent implements OnInit {
-  activeTab: 'catalog' | 'pricing' = 'catalog';
+  activeTab: 'catalog' | 'archived' | 'pricing' = 'catalog';
   products: ProductItem[] = [];
+  archivedProducts: ProductItem[] = [];
   categories: any[] = [];
   brands: any[] = [];
   isLoading = false;
+  isLoadingArchived = false;
   searchQuery = '';
+  archivedSearchQuery = '';
   selectedCategoryId = 'ALL';
+  archivedCategoryId = 'ALL';
   statusFilter: 'ALL' | 'ACTIVE' | 'INACTIVE' | 'ARCHIVED' = 'ALL';
   sortBy: 'default' | 'name-asc' | 'name-desc' | 'brand-asc' | 'brand-desc' | 'price-asc' | 'price-desc' | 'stock-asc' | 'stock-desc' = 'default';
 
-  // Remove / Restore Product Modal State
+  // Remove / Archive Product Modal State
   showRemoveProductModal = false;
   selectedProductForRemoval: ProductItem | null = null;
   isRemovingProduct = false;
   restoringProductId: number | null = null;
   removeErrorMessage = '';
   removeSuccessMessage = '';
+
+  // Restore Product Modal State
+  showRestoreProductModal = false;
+  selectedProductForRestore: ProductItem | null = null;
+  isRestoringProduct = false;
+  restoreErrorMessage = '';
 
   // Catalog Pagination
   catalogPage = 0;
@@ -99,8 +115,6 @@ export class ProductsComponent implements OnInit {
       list = list.filter(p => p.isActive && !p.isArchived);
     } else if (this.statusFilter === 'INACTIVE') {
       list = list.filter(p => !p.isActive && !p.isArchived);
-    } else if (this.statusFilter === 'ARCHIVED') {
-      list = list.filter(p => !!p.isArchived);
     }
 
     // Category Filter
@@ -169,6 +183,28 @@ export class ProductsComponent implements OnInit {
   onCatalogPageSizeChange(size: number): void {
     this.catalogPageSize = size;
     this.catalogPage = 0;
+  }
+
+  // Archived Products Pagination
+  archivedPage = 0;
+  archivedPageSize = 10;
+
+  get paginatedArchivedProducts(): ProductItem[] {
+    const start = this.archivedPage * this.archivedPageSize;
+    return this.archivedProducts.slice(start, start + this.archivedPageSize);
+  }
+
+  get totalArchivedElements(): number {
+    return this.archivedProducts.length;
+  }
+
+  onArchivedPageChange(page: number): void {
+    this.archivedPage = page;
+  }
+
+  onArchivedPageSizeChange(size: number): void {
+    this.archivedPageSize = size;
+    this.archivedPage = 0;
   }
 
   // Pricing Table Pagination
@@ -257,19 +293,46 @@ export class ProductsComponent implements OnInit {
 
   constructor(
     private http: HttpClient,
-    private route: ActivatedRoute
+    private route: ActivatedRoute,
+    private adminAuth: AdminAuthService
   ) {}
+
+  get canCreateProduct(): boolean {
+    return (
+      this.adminAuth.hasRole('ROLE_SUPER_ADMIN') ||
+      this.adminAuth.hasPermission('PRODUCT_CREATE') ||
+      this.adminAuth.hasPermission('MANAGE_PRODUCTS')
+    );
+  }
+
+  get canEditProduct(): boolean {
+    return (
+      this.adminAuth.hasRole('ROLE_SUPER_ADMIN') ||
+      this.adminAuth.hasPermission('PRODUCT_EDIT') ||
+      this.adminAuth.hasPermission('MANAGE_PRODUCTS')
+    );
+  }
+
+  get canEditPricing(): boolean {
+    return (
+      this.adminAuth.hasRole('ROLE_SUPER_ADMIN') ||
+      this.adminAuth.hasPermission('MANAGE_PRICING') ||
+      this.adminAuth.hasPermission('PRODUCT_EDIT') ||
+      this.adminAuth.hasPermission('MANAGE_PRODUCTS')
+    );
+  }
 
   ngOnInit(): void {
     this.fetchCatalogMeta();
     this.fetchProducts();
+    this.fetchArchivedProducts();
     this.fetchTaxConfigs();
 
     this.route.queryParams.subscribe(params => {
       if (params['tab'] === 'pricing' || window.location.pathname.includes('/pricing')) {
         this.activeTab = 'pricing';
       }
-      if (params['action'] === 'new') {
+      if (params['action'] === 'new' && this.canCreateProduct) {
         setTimeout(() => this.openCreateModal(), 200);
       }
     });
@@ -352,6 +415,7 @@ export class ProductsComponent implements OnInit {
         this.removeSuccessMessage = msg;
         setTimeout(() => this.removeSuccessMessage = '', 6000);
         this.fetchProducts();
+        this.fetchArchivedProducts();
       },
       error: err => {
         this.isRemovingProduct = false;
@@ -372,6 +436,7 @@ export class ProductsComponent implements OnInit {
         this.removeSuccessMessage = `Product "${p.name}" restored to active catalog.`;
         setTimeout(() => this.removeSuccessMessage = '', 6000);
         this.fetchProducts();
+        this.fetchArchivedProducts();
       },
       error: err => {
         this.restoringProductId = null;
@@ -379,6 +444,66 @@ export class ProductsComponent implements OnInit {
         setTimeout(() => this.removeErrorMessage = '', 6000);
       }
     });
+  }
+
+  fetchArchivedProducts(): void {
+    this.isLoadingArchived = true;
+    this.archivedPage = 0;
+    let url = `${environment.apiUrl}/admin/products?archived=true&page=0&size=200`;
+    if (this.archivedSearchQuery.trim()) url += `&query=${encodeURIComponent(this.archivedSearchQuery.trim())}`;
+    if (this.archivedCategoryId !== 'ALL') url += `&categoryId=${encodeURIComponent(this.archivedCategoryId)}`;
+
+    this.http.get<any>(url).subscribe({
+      next: res => {
+        this.isLoadingArchived = false;
+        if (res?.success && res.data?.content) {
+          this.archivedProducts = res.data.content;
+        }
+      },
+      error: () => {
+        this.isLoadingArchived = false;
+      }
+    });
+  }
+
+  openRestoreProductModal(p: ProductItem): void {
+    this.selectedProductForRestore = p;
+    this.restoreErrorMessage = '';
+    this.removeSuccessMessage = '';
+    this.showRestoreProductModal = true;
+  }
+
+  closeRestoreProductModal(): void {
+    if (this.isRestoringProduct) return;
+    this.showRestoreProductModal = false;
+    this.selectedProductForRestore = null;
+    this.restoreErrorMessage = '';
+  }
+
+  confirmRestoreProduct(): void {
+    if (!this.selectedProductForRestore || this.isRestoringProduct) return;
+    this.isRestoringProduct = true;
+    this.restoreErrorMessage = '';
+    const p = this.selectedProductForRestore;
+    this.http.post<any>(`${environment.apiUrl}/admin/products/${p.id}/restore`, {}).subscribe({
+      next: res => {
+        this.isRestoringProduct = false;
+        this.showRestoreProductModal = false;
+        this.selectedProductForRestore = null;
+        this.removeSuccessMessage = res?.message || `Product "${p.name}" restored to active catalog.`;
+        setTimeout(() => this.removeSuccessMessage = '', 6000);
+        this.fetchProducts();
+        this.fetchArchivedProducts();
+      },
+      error: err => {
+        this.isRestoringProduct = false;
+        this.restoreErrorMessage = err.error?.message || 'Failed to restore product. Please try again.';
+      }
+    });
+  }
+
+  restoreProduct(p: ProductItem): void {
+    this.openRestoreProductModal(p);
   }
 
   fetchTaxConfigs(): void {
@@ -588,14 +713,12 @@ export class ProductsComponent implements OnInit {
   }
 
   openCreateModal(): void {
+    if (!this.canCreateProduct) return;
     this.isEditing = false;
     this.editingId = null;
     this.customBrandName = '';
     this.customCategoryName = '';
-    this.newProductImages = [
-      { url: 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=600&q=80', altText: 'Front View' },
-      { url: 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=600&q=80', altText: 'Back View' }
-    ];
+    this.newProductImages = [];
     this.newImageUrlInput = '';
     this.newImageAltInput = '';
     this.productForm = {
@@ -663,6 +786,54 @@ export class ProductsComponent implements OnInit {
     }, 60);
   }
 
+  private validateImageFile(file: File): string | null {
+    const maxBytes = 5 * 1024 * 1024;
+    if (file.size <= 0 || file.size > maxBytes) {
+      return `${file.name}: File size must be between 1 byte and 5 MB.`;
+    }
+    const allowedMime = new Set(['image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/x-png', 'image/webp', 'image/gif']);
+    const allowedExt = /\.(jpe?g|jfif|png|webp|gif)$/i;
+    const typeOk = file.type ? allowedMime.has(file.type.toLowerCase()) : allowedExt.test(file.name);
+    if (!typeOk && !allowedExt.test(file.name)) {
+      return `${file.name}: Only JPG, PNG, WEBP, and GIF images are allowed.`;
+    }
+    return null;
+  }
+
+  private async uploadSingleFileWithProgress(
+    file: File,
+    onProgress: (pct: number) => void
+  ): Promise<string> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const req = new HttpRequest('POST', `${environment.apiUrl}/admin/media/upload`, formData, {
+      reportProgress: true
+    });
+
+    let uploadedUrl = '';
+    await new Promise<void>((resolve, reject) => {
+      this.http.request(req).subscribe({
+        next: event => {
+          if (event.type === HttpEventType.UploadProgress && event.total) {
+            onProgress(Math.round((100 * event.loaded) / event.total));
+          } else if (event.type === HttpEventType.Response) {
+            const body = event.body as any;
+            if (body?.success && body.data?.url) {
+              uploadedUrl = body.data.url;
+              resolve();
+            } else {
+              reject(new Error(body?.message || `Failed to upload ${file.name}`));
+            }
+          }
+        },
+        error: err => {
+          reject(new Error(err?.error?.message || `Failed to upload ${file.name}`));
+        }
+      });
+    });
+    return uploadedUrl;
+  }
+
   async onNewImageFileUpload(event: any): Promise<void> {
     const input = event.target as HTMLInputElement;
     const files = input?.files;
@@ -677,61 +848,41 @@ export class ProductsComponent implements OnInit {
     }
 
     const filesToUpload = Array.from(files).slice(0, availableSlots);
+    const failureErrors: string[] = [];
     if (files.length > availableSlots) {
-      this.modalErrorMessage = `Only ${availableSlots} image(s) could be added (maximum is 6 per product).`;
-    } else {
-      this.modalErrorMessage = '';
+      failureErrors.push(`Only ${availableSlots} image(s) could be added (maximum is 6 per product).`);
     }
 
     this.isUploadingNewImage = true;
-    this.uploadProgressText = `Uploading 1 of ${filesToUpload.length}...`;
-
-    const failureErrors: string[] = [];
+    this.uploadProgressText = `Preparing ${filesToUpload.length} image(s)...`;
 
     try {
       for (let i = 0; i < filesToUpload.length; i++) {
         const file = filesToUpload[i];
-        this.uploadProgressText = `Uploading ${i + 1} of ${filesToUpload.length} image(s)...`;
-
-        const lowerName = file.name.toLowerCase();
-        const validExt = lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg') || lowerName.endsWith('.png') || lowerName.endsWith('.webp');
-        if (!validExt) {
-          failureErrors.push(`${file.name}: Only .jpg, .jpeg, .png, and .webp images are supported.`);
-          continue;
-        }
-        if (file.size > 5 * 1024 * 1024) {
-          failureErrors.push(`${file.name}: File size exceeds 5MB limit.`);
+        const validationErr = this.validateImageFile(file);
+        if (validationErr) {
+          failureErrors.push(validationErr);
           continue;
         }
 
-        const formData = new FormData();
-        formData.append('file', file);
-
+        this.uploadProgressText = `Uploading ${i + 1} of ${filesToUpload.length} (0%)...`;
         try {
-          const res: any = await this.http.post<any>(`${environment.apiUrl}/admin/media/upload`, formData).toPromise();
-          if (res?.success && res.data?.url) {
-            const currentCount = this.newProductImages.length;
-            const alt = currentCount === 0 ? 'Front View' : (currentCount === 1 ? 'Back View' : `Image ${currentCount + 1}`);
-            this.newProductImages.push({ url: res.data.url, altText: alt });
-          } else {
-            failureErrors.push(res?.message || `Failed to upload ${file.name}`);
-          }
+          const url = await this.uploadSingleFileWithProgress(file, pct => {
+            this.uploadProgressText = `Uploading ${i + 1} of ${filesToUpload.length} (${pct}%)...`;
+          });
+          const currentCount = this.newProductImages.length;
+          const alt = currentCount === 0 ? 'Front View' : (currentCount === 1 ? 'Back View' : `Image ${currentCount + 1}`);
+          this.newProductImages.push({ url, altText: alt });
         } catch (uploadErr: any) {
-          const detail = Array.isArray(uploadErr?.error?.errors) && uploadErr.error.errors.length > 0
-            ? ` (${uploadErr.error.errors.join(', ')})`
-            : '';
-          const msg = uploadErr?.error?.message
-            ? `${uploadErr.error.message}${detail}`
-            : (uploadErr?.status === 413
-              ? `${file.name}: File exceeds server upload size limit (5MB).`
-              : `Failed to upload ${file.name} (HTTP ${uploadErr?.status || 'Error'})`);
-          failureErrors.push(msg);
+          failureErrors.push(uploadErr?.message || `Failed to upload ${file.name}`);
         }
       }
 
       if (failureErrors.length > 0) {
         this.modalErrorMessage = failureErrors.join(' | ');
         this.scrollToModalTop();
+      } else {
+        this.modalErrorMessage = '';
       }
     } finally {
       this.isUploadingNewImage = false;
@@ -918,40 +1069,72 @@ export class ProductsComponent implements OnInit {
     this.isUploadingGalleryImage = true;
     this.galleryUploadProgressText = `Uploading 1 of ${filesToUpload.length}...`;
     this.galleryErrorMessage = '';
-    let failCount = 0;
+    const errs: string[] = [];
 
     try {
       for (let i = 0; i < filesToUpload.length; i++) {
         const file = filesToUpload[i];
-        this.galleryUploadProgressText = `Uploading ${i + 1} of ${filesToUpload.length}...`;
-        const formData = new FormData();
-        formData.append('file', file);
+        const validationErr = this.validateImageFile(file);
+        if (validationErr) {
+          errs.push(validationErr);
+          continue;
+        }
+        this.galleryUploadProgressText = `Uploading ${i + 1} of ${filesToUpload.length} (0%)...`;
 
         try {
-          const res: any = await this.http.post<any>(`${environment.apiUrl}/admin/media/upload`, formData).toPromise();
-          if (res?.success && res.data?.url) {
-            await this.http.post<any>(`${environment.apiUrl}/admin/products/${this.selectedGalleryProduct.id}/images`, {
-              imageUrl: res.data.url,
-              altText: `Image ${this.galleryImages.length + 1}`,
-              displayOrder: this.galleryImages.length,
-              isPrimary: this.galleryImages.length === 0
-            }).toPromise();
-          } else {
-            failCount++;
-          }
+          const url = await this.uploadSingleFileWithProgress(file, pct => {
+            this.galleryUploadProgressText = `Uploading ${i + 1} of ${filesToUpload.length} (${pct}%)...`;
+          });
+          await lastValueFrom(
+            this.http.post<any>(`${environment.apiUrl}/admin/products/${this.selectedGalleryProduct.id}/images`, {
+              imageUrl: url,
+              altText: `Image ${this.galleryImages.length + i + 1}`,
+              displayOrder: this.galleryImages.length + i,
+              isPrimary: this.galleryImages.length === 0 && i === 0
+            })
+          );
         } catch (err: any) {
-          failCount++;
-          this.galleryErrorMessage = err.error?.message || `Failed to upload ${file.name}`;
+          errs.push(err?.error?.message || err?.message || `Failed to upload ${file.name}`);
         }
       }
 
-      if (failCount > 0 && !this.galleryErrorMessage) {
-        this.galleryErrorMessage = `${failCount} image(s) failed to upload.`;
-      }
-      if (this.galleryErrorMessage) {
+      if (errs.length > 0) {
+        this.galleryErrorMessage = errs.join(' | ');
         this.scrollToGalleryTop();
       }
       this.fetchGalleryImages(this.selectedGalleryProduct.id);
+    } finally {
+      this.isUploadingGalleryImage = false;
+      this.galleryUploadProgressText = '';
+      input.value = '';
+    }
+  }
+
+  async onReplaceGalleryFileUpload(event: any, imgId: number): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input?.files?.[0];
+    if (!file || !this.selectedGalleryProduct) return;
+
+    const validationErr = this.validateImageFile(file);
+    if (validationErr) {
+      this.galleryErrorMessage = validationErr;
+      this.scrollToGalleryTop();
+      input.value = '';
+      return;
+    }
+
+    this.isUploadingGalleryImage = true;
+    this.galleryUploadProgressText = 'Uploading replacement (0%)...';
+    this.galleryErrorMessage = '';
+    try {
+      const url = await this.uploadSingleFileWithProgress(file, pct => {
+        this.galleryUploadProgressText = `Uploading replacement (${pct}%)...`;
+      });
+      this.replaceImageUrl = url;
+      this.saveReplaceGalleryImage(imgId);
+    } catch (err: any) {
+      this.galleryErrorMessage = err?.message || 'Failed to upload replacement image.';
+      this.scrollToGalleryTop();
     } finally {
       this.isUploadingGalleryImage = false;
       this.galleryUploadProgressText = '';

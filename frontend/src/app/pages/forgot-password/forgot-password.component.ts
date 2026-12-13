@@ -13,9 +13,14 @@ import { AuthService } from '../../core/services/auth.service';
 })
 export class ForgotPasswordComponent implements OnInit {
   email = '';
+  otp = '';
+  newPassword = '';
+  confirmPassword = '';
   isLoading = false;
   errorMessage = '';
+  successMessage = '';
   isSubmitted = false;
+  isResetDone = false;
 
   constructor(
     private authService: AuthService,
@@ -46,16 +51,55 @@ export class ForgotPasswordComponent implements OnInit {
         this.isSubmitted = true;
       },
       error: () => {
-        // Always display generic success feedback to prevent user enumeration
         this.isLoading = false;
         this.isSubmitted = true;
       }
     });
   }
 
+  onResetWithOtp(): void {
+    const cleanOtp = (this.otp || '').trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      this.errorMessage = 'Please enter the 6-digit OTP sent to your email.';
+      return;
+    }
+    if (!this.newPassword || this.newPassword.length < 8) {
+      this.errorMessage = 'New password must be at least 8 characters.';
+      return;
+    }
+    if (this.newPassword !== this.confirmPassword) {
+      this.errorMessage = 'Passwords do not match.';
+      return;
+    }
+
+    this.isLoading = true;
+    this.errorMessage = '';
+
+    this.authService.resetPasswordWithOtp({
+      email: this.email.trim().toLowerCase(),
+      otp: cleanOtp,
+      newPassword: this.newPassword
+    }).subscribe({
+      next: () => {
+        this.isLoading = false;
+        this.isResetDone = true;
+        this.successMessage = 'Password reset successfully! You can now log in with your new password.';
+      },
+      error: err => {
+        this.isLoading = false;
+        this.errorMessage = err.error?.message || 'Invalid or expired OTP. Please try again.';
+      }
+    });
+  }
+
   resetForm(): void {
     this.isSubmitted = false;
+    this.isResetDone = false;
     this.email = '';
+    this.otp = '';
+    this.newPassword = '';
+    this.confirmPassword = '';
     this.errorMessage = '';
+    this.successMessage = '';
   }
 }

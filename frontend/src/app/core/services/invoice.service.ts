@@ -49,6 +49,7 @@ export interface InvoiceDto {
   totalIgst: number;
   discountAmount?: number;
   deliveryCharge: number;
+  codFee?: number;
   grandTotal?: number;
   finalPayableAmount: number;
   amountInWords: string;

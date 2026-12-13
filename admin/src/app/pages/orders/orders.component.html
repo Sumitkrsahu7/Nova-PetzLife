@@ -10,13 +10,20 @@
 
   <!-- Status Tabs & Filter -->
   <div class="filter-bar">
-    <div class="status-tabs">
-      <button *ngFor="let tab of statusTabs"
-              (click)="setTab(tab)"
-              [class.active]="activeTab === tab"
-              class="tab-btn">
-        {{ tab }}
-      </button>
+    <div class="status-tabs-outer">
+      <button type="button" class="tab-scroll-btn" (click)="scrollTabs(-1)" aria-label="Scroll status tabs left">‹</button>
+      <div class="status-tabs" #statusTabsContainer role="tablist" aria-label="Order status filters">
+        <button *ngFor="let tab of statusTabs"
+                type="button"
+                role="tab"
+                [attr.aria-selected]="activeTab === tab"
+                (click)="setTab(tab, $event)"
+                [class.active]="activeTab === tab"
+                class="tab-btn">
+          {{ tab }}
+        </button>
+      </div>
+      <button type="button" class="tab-scroll-btn" (click)="scrollTabs(1)" aria-label="Scroll status tabs right">›</button>
     </div>
 
     <div class="search-box">
@@ -78,9 +85,9 @@
             <div class="action-buttons">
               <button (click)="viewOrder(order)" class="btn-action view">View</button>
               <button (click)="printInvoice(order.orderNumber)" class="btn-action invoice">Invoice</button>
-              <button *ngIf="order.orderStatus === 'CONFIRMED'" (click)="updateStatus(order.id, 'PACKED')" class="btn-action process">Pack</button>
-              <button *ngIf="order.orderStatus === 'PACKED'" (click)="updateStatus(order.id, 'DISPATCHED')" class="btn-action dispatch">Dispatch</button>
-              <button *ngIf="order.orderStatus === 'DISPATCHED' || order.orderStatus === 'OUT_FOR_DELIVERY'" (click)="updateStatus(order.id, 'DELIVERED')" class="btn-action deliver">Deliver</button>
+              <button *ngIf="canEditOrders && order.orderStatus === 'CONFIRMED'" (click)="updateStatus(order.id, 'PACKED')" class="btn-action process">Pack</button>
+              <button *ngIf="canEditOrders && order.orderStatus === 'PACKED'" (click)="updateStatus(order.id, 'OUT_FOR_DELIVERY')" class="btn-action dispatch">Dispatch</button>
+              <button *ngIf="canEditOrders && (order.orderStatus === 'DISPATCHED' || order.orderStatus === 'OUT_FOR_DELIVERY')" (click)="updateStatus(order.id, 'DELIVERED')" class="btn-action deliver">Deliver</button>
             </div>
           </td>
         </tr>

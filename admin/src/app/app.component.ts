@@ -4,6 +4,7 @@ import { RouterOutlet, Router, NavigationEnd } from '@angular/router';
 import { SidebarComponent } from './components/sidebar/sidebar.component';
 import { TopbarComponent } from './components/topbar/topbar.component';
 import { HealthService } from './core/services/health.service';
+import { IdleSessionService } from './core/services/idle-session.service';
 import { filter } from 'rxjs/operators';
 
 @Component({
@@ -99,8 +100,10 @@ export class AppComponent implements OnInit {
 
   constructor(
     private router: Router,
-    private healthService: HealthService
+    private healthService: HealthService,
+    private idleSession: IdleSessionService
   ) {
+    this.idleSession.start();
     this.router.events.pipe(
       filter(event => event instanceof NavigationEnd)
     ).subscribe((event: any) => {

@@ -148,9 +148,9 @@ export class HomeComponent implements OnInit {
       discountedPrice: p.discountedPrice || p.basePrice,
       imageUrl: p.primaryImageUrl || 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=500&q=80',
       inStock: p.inStock !== false,
-      stockQuantity: 10,
-      rating: 4.8,
-      reviewCount: 24,
+      stockQuantity: p.availableStock ?? 10,
+      rating: Number(p.averageRating ?? p.rating ?? 0),
+      reviewCount: Number(p.reviewCount ?? 0),
       isFeatured: p.isFeatured,
       returnAllowed: p.returnAllowed !== false,
       variants: p.variants?.map((v: any) => ({
@@ -275,7 +275,7 @@ export class HomeComponent implements OnInit {
       primaryImageUrl: event.product.imageUrl,
       unitPrice: price,
       variantName: event.variant?.name,
-      availableStock: event.variant?.stock || event.product.stockQuantity || 15,
+      availableStock: event.variant?.stock ?? event.product.stockQuantity ?? 0,
       returnAllowed: event.product.returnAllowed ?? true,
       returnWindowDays: 7
     }).subscribe();

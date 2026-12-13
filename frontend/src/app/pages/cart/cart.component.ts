@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { CartService, Cart, CartItem } from '../../core/services/cart.service';
 import { AuthService } from '../../core/services/auth.service';
+import { StorefrontGrowthService } from '../../core/services/storefront-growth.service';
+import { DeliveryService, DeliverySlot, DeliverySlotsMeta } from '../../core/services/delivery.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 
 @Component({
@@ -16,18 +18,61 @@ export class CartComponent implements OnInit {
   cart: Cart | null = null;
   freeDeliveryThreshold = 500;
   standardDeliveryFee = 50;
+  quantityDiscount = 0;
+  welcomeDiscount = 0;
+  appliedQuantityRules: string[] = [];
+  deliverySlots: DeliverySlot[] = [];
+  deliverySlotsMeta: DeliverySlotsMeta | null = null;
+  deliveryWindowNotice = '';
 
   constructor(
     public cartService: CartService,
     private authService: AuthService,
+    private growthService: StorefrontGrowthService,
+    private deliveryService: DeliveryService,
     private router: Router
   ) {}
 
   ngOnInit(): void {
     this.cartService.cart$.subscribe(cart => {
       this.cart = cart;
+      if (cart && cart.items.length > 0) {
+        this.refreshPricingPreview();
+      } else {
+        this.quantityDiscount = 0;
+        this.welcomeDiscount = 0;
+        this.appliedQuantityRules = [];
+      }
     });
     this.cartService.loadCart().subscribe();
+    this.deliveryService.getSlots().subscribe({
+      next: res => {
+        if (res?.success && res.data) {
+          this.deliverySlots = res.data;
+          this.deliverySlotsMeta = res.meta || null;
+          if (res.meta?.allTodayExpired) {
+            this.deliveryWindowNotice = "Today's delivery windows have ended. Your order will be scheduled for tomorrow (" + res.meta.tomorrowDate + ").";
+          } else if (res.meta?.bannerMessage) {
+            this.deliveryWindowNotice = res.meta.bannerMessage;
+          }
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  refreshPricingPreview(): void {
+    this.growthService.getCartPricingPreview(this.cartService.getSessionToken()).subscribe({
+      next: res => {
+        const d = res?.data;
+        if (d) {
+          this.quantityDiscount = Number(d.quantityDiscount || 0);
+          this.welcomeDiscount = Number(d.welcomeDiscount || 0);
+          this.appliedQuantityRules = Array.isArray(d.appliedQuantityRules) ? d.appliedQuantityRules : [];
+        }
+      },
+      error: () => {}
+    });
   }
 
   get remainingForFreeDelivery(): number {
@@ -42,7 +87,7 @@ export class CartComponent implements OnInit {
 
   get totalPayable(): number {
     if (!this.cart) return 0;
-    return this.cart.subtotal + this.deliveryFee;
+    return Math.max(0, this.cart.subtotal - this.quantityDiscount - this.welcomeDiscount + this.deliveryFee);
   }
 
   updateQuantity(item: CartItem, newQty: number): void {

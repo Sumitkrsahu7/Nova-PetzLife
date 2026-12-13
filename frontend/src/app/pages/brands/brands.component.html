@@ -32,28 +32,32 @@
       <p>Loading authorized brand catalog...</p>
     </div>
 
-    <!-- Brands Grid -->
+    <!-- Brands Cube Grid -->
     <div *ngIf="!isLoading && filteredBrands.length > 0" class="brands-grid">
-      <div *ngFor="let b of filteredBrands" class="brand-card">
-        <div class="brand-top">
+      <a
+        *ngFor="let b of filteredBrands"
+        [routerLink]="['/shop']"
+        [queryParams]="{brand: b.slug}"
+        class="brand-cube"
+        [title]="b.description || b.name"
+      >
+        <div class="cube-top">
+          <span class="verified-pill">✓ Authorized</span>
+        </div>
+
+        <div class="cube-center">
           <div class="brand-logo-badge">
-            <span class="brand-letter">{{ b.name.charAt(0) }}</span>
+            <img *ngIf="b.logoUrl" [src]="b.logoUrl" [alt]="b.name" class="brand-logo-img" />
+            <span *ngIf="!b.logoUrl" class="brand-letter">{{ b.name.charAt(0) }}</span>
           </div>
-          <div class="brand-meta">
-            <span class="verified-tag">✓ Authorized Stock</span>
-            <h3>{{ b.name }}</h3>
-          </div>
+          <h3 class="brand-name">{{ b.name }}</h3>
         </div>
 
-        <p class="brand-desc">{{ b.description || 'Verified manufacturer formula available at our store.' }}</p>
-
-        <div class="brand-footer">
-          <a [routerLink]="['/shop']" [queryParams]="{brand: b.slug}" class="btn-browse-brand">
-            <span>Explore Products</span>
-            <span class="arrow">→</span>
-          </a>
+        <div class="cube-footer">
+          <span class="explore-text">Explore</span>
+          <span class="arrow">→</span>
         </div>
-      </div>
+      </a>
     </div>
 
     <!-- Empty State -->

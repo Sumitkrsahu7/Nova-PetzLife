@@ -6,6 +6,7 @@ import { HttpClient } from '@angular/common/http';
 import { AuthService, UserProfile } from '../../core/services/auth.service';
 import { CartService } from '../../core/services/cart.service';
 import { PetService, PetProfile } from '../../core/services/pet.service';
+import { ReturnService } from '../../core/services/return.service';
 import { environment } from '../../../environments/environment';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 
@@ -24,6 +25,23 @@ export interface Address {
   isDefault?: boolean;
 }
 
+export interface CustomerOrderItemSummary {
+  orderItemId: number;
+  productId: number;
+  productName: string;
+  variantLabel?: string | null;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  returnAllowed?: boolean;
+  returnWindowDays?: number;
+  refundStatus?: string | null;
+  refundRequestedQty?: number;
+  remainingRefundableQty?: number;
+  isRefundEligible?: boolean;
+  refundIneligibleReason?: string | null;
+}
+
 export interface CustomerOrderSummary {
   id: number;
   orderNumber: string;
@@ -35,6 +53,7 @@ export interface CustomerOrderSummary {
   deliverySlot: string;
   itemCount: number;
   createdAt: string;
+  items?: CustomerOrderItemSummary[];
 }
 
 @Component({
@@ -60,11 +79,6 @@ export class AccountComponent implements OnInit {
   isUpdatingEmail = false;
   emailErrorMessage = '';
   emailSuccessMessage = '';
-
-  // Delete Account Modal
-  showDeleteAccountModal = false;
-  isDeletingAccount = false;
-  deleteErrorMessage = '';
 
   // Re-Order State
   isReordering: string | null = null;
@@ -101,10 +115,21 @@ export class AccountComponent implements OnInit {
   orders: CustomerOrderSummary[] = [];
   isLoadingOrders = false;
 
+  // Product-Level Refund Modal State
+  showRefundModal = false;
+  refundOrder: CustomerOrderSummary | null = null;
+  refundItem: CustomerOrderItemSummary | null = null;
+  refundQty = 1;
+  refundReason = '';
+  isSubmittingRefund = false;
+  refundErrorMessage = '';
+  refundSuccessMessage = '';
+
   constructor(
     private authService: AuthService,
     private cartService: CartService,
     private petService: PetService,
+    private returnService: ReturnService,
     private http: HttpClient,
     private router: Router,
     private route: ActivatedRoute
@@ -227,30 +252,69 @@ export class AccountComponent implements OnInit {
     });
   }
 
-  // --- Delete Account ---
-  openDeleteAccountModal(): void {
-    this.deleteErrorMessage = '';
-    this.showDeleteAccountModal = true;
+  // --- Product-Level Refund Workflow ---
+  formatRefundStatus(status: string): string {
+    switch ((status || '').toUpperCase()) {
+      case 'REQUESTED': return 'Refund Requested';
+      case 'PICKUP_SCHEDULED':
+      case 'RECEIVED':
+      case 'INSPECTED': return 'Under Review';
+      case 'APPROVED': return 'Approved';
+      case 'REJECTED': return 'Rejected';
+      case 'REFUNDED': return 'Refunded';
+      default: return status;
+    }
   }
 
-  closeDeleteAccountModal(): void {
-    this.showDeleteAccountModal = false;
+  openRefundModal(order: CustomerOrderSummary, item: CustomerOrderItemSummary): void {
+    this.refundOrder = order;
+    this.refundItem = item;
+    this.refundQty = item.remainingRefundableQty || 1;
+    this.refundReason = '';
+    this.refundErrorMessage = '';
+    this.showRefundModal = true;
   }
 
-  confirmDeleteAccount(): void {
-    this.isDeletingAccount = true;
-    this.deleteErrorMessage = '';
+  closeRefundModal(): void {
+    this.showRefundModal = false;
+    this.refundOrder = null;
+    this.refundItem = null;
+  }
 
-    this.http.delete<any>(`${environment.apiUrl}/customer/account`).subscribe({
-      next: () => {
-        this.isDeletingAccount = false;
-        this.showDeleteAccountModal = false;
-        this.authService.logout();
-        this.router.navigate(['/login'], { queryParams: { deleted: 'true' } });
+  submitProductRefund(): void {
+    if (!this.refundOrder || !this.refundItem || this.isSubmittingRefund) return;
+    if (!this.refundReason.trim() || this.refundReason.trim().length < 3) {
+      this.refundErrorMessage = 'Please enter a brief reason (at least 3 characters).';
+      return;
+    }
+    const maxQty = this.refundItem.remainingRefundableQty || this.refundItem.quantity;
+    if (this.refundQty < 1 || this.refundQty > maxQty) {
+      this.refundErrorMessage = `Quantity must be between 1 and ${maxQty}.`;
+      return;
+    }
+
+    this.isSubmittingRefund = true;
+    this.refundErrorMessage = '';
+    this.returnService.submitReturnRequest({
+      orderNumber: this.refundOrder.orderNumber,
+      reason: this.refundReason.trim(),
+      items: [{ orderItemId: this.refundItem.orderItemId, quantity: this.refundQty }]
+    }).subscribe({
+      next: res => {
+        this.isSubmittingRefund = false;
+        if (res?.success) {
+          const refNo = (res.data as any)?.returnNumber || res.data?.requestNumber || 'Submitted';
+          this.refundSuccessMessage = `Refund request (${refNo}) created for ${this.refundItem?.productName}.`;
+          this.closeRefundModal();
+          this.loadOrders();
+          setTimeout(() => { this.refundSuccessMessage = ''; }, 5000);
+        } else {
+          this.refundErrorMessage = (res as any)?.message || 'Unable to submit refund request.';
+        }
       },
       error: err => {
-        this.isDeletingAccount = false;
-        this.deleteErrorMessage = err.error?.message || 'Failed to delete account. Please try again or contact store support.';
+        this.isSubmittingRefund = false;
+        this.refundErrorMessage = err?.error?.message || 'Unable to submit refund request.';
       }
     });
   }

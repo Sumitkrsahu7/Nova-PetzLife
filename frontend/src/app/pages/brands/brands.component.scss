@@ -102,99 +102,155 @@
 
 .brands-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 1rem;
 }
 
-.brand-card {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 12px;
-  padding: 1.5rem;
+.brand-cube {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  background: linear-gradient(155deg, #FFFFFF 0%, #F1F8F4 100%);
+  border: 1px solid #DCEEE3;
+  border-radius: 18px;
+  padding: 0.95rem;
   display: flex;
   flex-direction: column;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03);
+  justify-content: space-between;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.28s ease, background 0.28s ease;
+  box-shadow: 0 4px 12px rgba(21, 92, 59, 0.05);
+  overflow: hidden;
 
-  &:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
-    border-color: #C8EBD1;
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -120%;
+    width: 70%;
+    height: 100%;
+    background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.65) 50%, transparent 100%);
+    transform: skewX(-18deg);
+    transition: left 0.55s ease;
+    pointer-events: none;
   }
 
-  .brand-top {
+  &:hover,
+  &:focus-visible {
+    transform: translateY(-6px) scale(1.02);
+    background: linear-gradient(155deg, #FFFFFF 0%, #E4F5EC 100%);
+    box-shadow: 0 16px 32px rgba(21, 92, 59, 0.16), 0 0 0 2px rgba(36, 139, 88, 0.14);
+    border-color: #248B58;
+    outline: none;
+
+    &::before {
+      left: 140%;
+    }
+
+    .cube-top .verified-pill {
+      background: #155C3B;
+      color: #FFFFFF;
+    }
+
+    .brand-logo-badge {
+      transform: translateY(-2px) rotate(-4deg) scale(1.08);
+      background: linear-gradient(135deg, #248B58, #155C3B);
+      color: #FFFFFF;
+      box-shadow: 0 8px 18px rgba(21, 92, 59, 0.28);
+    }
+
+    .brand-name {
+      color: #155C3B;
+    }
+
+    .cube-footer {
+      color: #155C3B;
+      border-top-color: rgba(21, 92, 59, 0.18);
+
+      .arrow {
+        transform: translateX(5px);
+      }
+    }
+  }
+
+  &:active {
+    transform: translateY(-2px) scale(0.99);
+  }
+
+  .cube-top {
     display: flex;
+    justify-content: flex-start;
+
+    .verified-pill {
+      font-size: 0.65rem;
+      font-weight: 800;
+      color: #155C3B;
+      background: #E2F5E9;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+  }
+
+  .cube-center {
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 1rem;
-    margin-bottom: 1rem;
+    text-align: center;
+    gap: 0.55rem;
+    margin: auto 0;
   }
 
   .brand-logo-badge {
-    width: 48px;
-    height: 48px;
-    background: #E7F5E9;
-    border-radius: 12px;
+    width: 52px;
+    height: 52px;
+    background: linear-gradient(135deg, #E7F5E9, #D0ECD9);
+    border-radius: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.4rem;
+    font-size: 1.45rem;
     font-weight: 800;
     color: #155C3B;
-  }
+    box-shadow: 0 4px 10px rgba(36, 139, 88, 0.1);
+    transition: transform 0.22s ease, background 0.22s ease, color 0.22s ease;
+    overflow: hidden;
 
-  .brand-meta {
-    .verified-tag {
-      font-size: 0.7rem;
-      font-weight: 700;
-      color: #248B58;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      display: block;
-      margin-bottom: 0.2rem;
-    }
-
-    h3 {
-      font-size: 1.15rem;
-      font-weight: 700;
-      color: #1E293B;
-      margin: 0;
+    .brand-logo-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      padding: 6px;
+      background: #FFFFFF;
     }
   }
 
-  .brand-desc {
-    font-size: 0.875rem;
-    color: #64748B;
-    line-height: 1.5;
-    margin: 0 0 1.25rem;
-    flex: 1;
+  .brand-name {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: #143627;
+    margin: 0;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
-  .brand-footer {
-    padding-top: 1rem;
-    border-top: 1px solid #F1F5F9;
+  .cube-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(21, 92, 59, 0.08);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #248B58;
 
-    .btn-browse-brand {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      color: #155C3B;
-      font-weight: 700;
-      font-size: 0.875rem;
-      text-decoration: none;
-      padding: 0.4rem 0;
-      transition: color 0.2s;
-
-      .arrow {
-        transition: transform 0.2s;
-      }
-
-      &:hover {
-        color: #248B58;
-
-        .arrow {
-          transform: translateX(4px);
-        }
-      }
+    .arrow {
+      transition: transform 0.2s ease;
     }
   }
 }
@@ -267,7 +323,23 @@
   }
 
   .brands-grid {
-    grid-template-columns: 1fr;
-    gap: 1rem;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+  }
+
+  .brand-cube {
+    padding: 0.75rem;
+    border-radius: 15px;
+
+    .brand-logo-badge {
+      width: 44px;
+      height: 44px;
+      font-size: 1.25rem;
+      border-radius: 12px;
+    }
+
+    .brand-name {
+      font-size: 0.88rem;
+    }
   }
 }

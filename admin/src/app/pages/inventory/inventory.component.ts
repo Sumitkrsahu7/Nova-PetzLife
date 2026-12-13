@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { environment } from '../../../environments/environment';
+import { AdminAuthService } from '../../core/services/admin-auth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { PaginationComponent } from '../../components/pagination/pagination.component';
 
@@ -85,14 +86,26 @@ export class InventoryComponent implements OnInit {
   // Adjust Modal
   showModal = false;
   selectedItem: InventoryRecord | null = null;
-  adjustmentQty = 0;
+  adjustDirection: 'INCREASE' | 'DECREASE' = 'INCREASE';
+  adjustmentQty = 1;
+  adjustmentInput = '1';
   adjustReason = 'Stock shipment arrival';
   modalErrorMessage = '';
+  isSubmittingAdjustment = false;
 
   constructor(
     private http: HttpClient,
-    private route: ActivatedRoute
+    private route: ActivatedRoute,
+    private adminAuth: AdminAuthService
   ) { }
+
+  get canAdjustInventory(): boolean {
+    return (
+      this.adminAuth.hasRole('ROLE_SUPER_ADMIN') ||
+      this.adminAuth.hasPermission('INVENTORY_EDIT') ||
+      this.adminAuth.hasPermission('MANAGE_INVENTORY')
+    );
+  }
 
   ngOnInit(): void {
     this.fetchInventory();
@@ -156,38 +169,135 @@ export class InventoryComponent implements OnInit {
 
   private checkAdjustActionParam(): void {
     this.route.queryParams.subscribe(params => {
-      if (params['action'] === 'adjust' && this.inventoryList.length > 0 && !this.showModal) {
+      if (params['action'] === 'adjust' && this.canAdjustInventory && this.inventoryList.length > 0 && !this.showModal) {
         this.openAdjustModal(this.inventoryList[0]);
       }
     });
   }
 
   openAdjustModal(item: InventoryRecord): void {
+    if (!this.canAdjustInventory) return;
     this.selectedItem = item;
-    this.adjustmentQty = 10;
+    this.adjustDirection = 'INCREASE';
+    this.adjustmentQty = 1;
+    this.adjustmentInput = '1';
     this.adjustReason = 'Stock shipment arrival at Kuravankonam';
     this.modalErrorMessage = '';
+    this.isSubmittingAdjustment = false;
     this.showModal = true;
   }
 
+  setAdjustDirection(dir: 'INCREASE' | 'DECREASE'): void {
+    this.adjustDirection = dir;
+    this.modalErrorMessage = '';
+    if (dir === 'DECREASE' && this.selectedItem && this.selectedItem.availableStock <= 0) {
+      this.modalErrorMessage = 'Product is out of stock. No units are available to reduce.';
+    } else if (
+      dir === 'DECREASE' &&
+      this.selectedItem &&
+      this.parsedAdjustmentQty !== null &&
+      this.parsedAdjustmentQty > this.selectedItem.availableStock
+    ) {
+      this.modalErrorMessage = 'Insufficient stock. You cannot reduce more units than are currently available.';
+    }
+  }
+
+  get parsedAdjustmentQty(): number | null {
+    const trimmed = String(this.adjustmentInput ?? '').trim();
+    if (!trimmed || !/^\d+$/.test(trimmed)) return null;
+    const num = Number(trimmed);
+    if (!Number.isInteger(num) || num <= 0) return null;
+    return num;
+  }
+
+  get adjustmentValidationError(): string | null {
+    if (!this.selectedItem) return null;
+    const qty = this.parsedAdjustmentQty;
+    if (qty === null) {
+      return 'Please enter a valid whole number greater than 0.';
+    }
+    if (this.adjustDirection === 'DECREASE') {
+      if (this.selectedItem.availableStock <= 0) {
+        return 'Product is out of stock. No units are available to reduce.';
+      }
+      if (qty > this.selectedItem.availableStock) {
+        return 'Insufficient stock. You cannot reduce more units than are currently available.';
+      }
+    }
+    return null;
+  }
+
+  get projectedFinalStock(): number {
+    if (!this.selectedItem) return 0;
+    const qty = this.parsedAdjustmentQty ?? 0;
+    return this.adjustDirection === 'INCREASE'
+      ? this.selectedItem.availableStock + qty
+      : Math.max(0, this.selectedItem.availableStock - qty);
+  }
+
+  incrementQty(): void {
+    const base = this.parsedAdjustmentQty ?? 0;
+    const next = base + 1;
+    this.adjustmentQty = next;
+    this.adjustmentInput = String(next);
+    this.modalErrorMessage = this.adjustmentValidationError || '';
+  }
+
+  decrementQty(): void {
+    const base = this.parsedAdjustmentQty ?? 1;
+    if (base <= 1) return;
+    const next = base - 1;
+    this.adjustmentQty = next;
+    this.adjustmentInput = String(next);
+    this.modalErrorMessage = this.adjustmentValidationError || '';
+  }
+
+  onAdjustmentInputChange(val: string): void {
+    this.adjustmentInput = val;
+    const parsed = this.parsedAdjustmentQty;
+    if (parsed !== null) {
+      this.adjustmentQty = parsed;
+    }
+    this.modalErrorMessage = this.adjustmentValidationError || '';
+  }
+
   saveAdjustment(): void {
-    if (!this.selectedItem || this.adjustmentQty === 0) return;
+    if (!this.selectedItem || this.isSubmittingAdjustment) return;
+
+    const validationError = this.adjustmentValidationError;
+    if (validationError) {
+      this.modalErrorMessage = validationError;
+      return;
+    }
+    const qty = this.parsedAdjustmentQty!;
+    if (!this.adjustReason.trim()) {
+      this.modalErrorMessage = 'Please provide an adjustment reason.';
+      return;
+    }
+
+    this.modalErrorMessage = '';
+    this.isSubmittingAdjustment = true;
 
     const payload = {
+      inventoryId: this.selectedItem.id,
       productId: this.selectedItem.productId,
-      variantId: null,
-      quantityAdjustment: this.adjustmentQty,
-      reason: this.adjustReason
+      direction: this.adjustDirection,
+      quantity: qty,
+      reason: this.adjustReason.trim()
     };
 
     this.http.post<any>(`${environment.apiUrl}/admin/inventory/adjust`, payload).subscribe({
       next: res => {
+        this.isSubmittingAdjustment = false;
         if (res?.success) {
           this.showModal = false;
           this.fetchInventory();
+        } else {
+          this.modalErrorMessage = res?.message || 'Failed to adjust stock';
         }
       },
       error: err => {
+        this.isSubmittingAdjustment = false;
         this.modalErrorMessage = err.error?.message || 'Failed to adjust stock';
       }
     });

@@ -630,7 +630,7 @@ export class DeliverySettingsComponent implements OnInit, AfterViewInit, OnDestr
         }
 
         this.updateViewMap();
-        this.successMessage = 'Store location, coordinates & 20 km coverage boundary saved successfully!';
+        this.successMessage = `Store location, coordinates & ${this.shopLocation.deliveryRadiusKm} km coverage boundary saved successfully!`;
         setTimeout(() => this.successMessage = '', 5000);
       },
       error: err => {
@@ -647,7 +647,7 @@ export class DeliverySettingsComponent implements OnInit, AfterViewInit, OnDestr
         if (res?.success) {
           this.shopLocation.isVerified = nextVerified;
           this.successMessage = nextVerified
-            ? 'Store location verified! Delivery radius of 20 km is now fully ACTIVE.'
+            ? `Store location verified! Delivery radius of ${this.shopLocation.deliveryRadiusKm} km is now fully ACTIVE.`
             : 'Store location unverified. Delivery eligibility suspended.';
           setTimeout(() => this.successMessage = '', 4000);
         }

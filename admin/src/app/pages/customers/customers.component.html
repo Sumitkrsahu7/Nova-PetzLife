@@ -19,6 +19,13 @@
     </div>
   </div>
 
+  <div *ngIf="statusMessage" style="background: #DCFCE7; border: 1px solid #86EFAC; color: #166534; padding: 0.65rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.86rem; font-weight: 600;">
+    {{ statusMessage }}
+  </div>
+  <div *ngIf="errorMessage" style="background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; padding: 0.65rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.86rem; font-weight: 600;">
+    {{ errorMessage }}
+  </div>
+
   <div class="table-card">
     <div *ngIf="isLoading" class="loading">Loading customers...</div>
     <table *ngIf="!isLoading && customers.length > 0" class="data-table">
@@ -29,6 +36,7 @@
           <th>Email Address</th>
           <th>Phone Number</th>
           <th>Account Type</th>
+          <th>Status</th>
           <th>Actions</th>
         </tr>
       </thead>
@@ -44,7 +52,27 @@
             </span>
           </td>
           <td>
-            <button *ngIf="!c.isGuest" class="btn-sm btn-outline" (click)="toggleStatus(c)">Toggle Active</button>
+            <span
+              *ngIf="!c.isGuest"
+              class="status-pill"
+              [style.background]="c.isActive !== false ? '#DCFCE7' : '#FEF3C7'"
+              [style.color]="c.isActive !== false ? '#166534' : '#92400E'"
+              style="display: inline-block; padding: 0.2rem 0.65rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700;"
+            >
+              {{ c.isActive !== false ? 'Active' : 'Inactive' }}
+            </span>
+            <span *ngIf="c.isGuest" class="text-muted">Guest</span>
+          </td>
+          <td>
+            <button
+              *ngIf="!c.isGuest"
+              type="button"
+              class="btn-sm btn-outline"
+              [disabled]="togglingCustomerId === c.id"
+              (click)="toggleStatus(c)"
+            >
+              {{ togglingCustomerId === c.id ? 'Updating...' : (c.isActive !== false ? 'Deactivate' : 'Activate') }}
+            </button>
             <span *ngIf="c.isGuest" class="text-muted">—</span>
           </td>
         </tr>

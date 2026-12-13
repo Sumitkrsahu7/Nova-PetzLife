@@ -5,11 +5,12 @@ import { Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { CartService, Cart } from '../../core/services/cart.service';
 import { AuthService } from '../../core/services/auth.service';
-import { DeliveryService, DeliveryEligibility, DeliverySlot } from '../../core/services/delivery.service';
+import { DeliveryService, DeliveryEligibility, DeliverySlot, DeliverySlotsMeta } from '../../core/services/delivery.service';
 import { OrderService, CheckoutPayload } from '../../core/services/order.service';
 import { ReturnService } from '../../core/services/return.service';
 import { PaymentService } from '../../core/services/payment.service';
 import { PromotionService, Coupon } from '../../core/services/promotion.service';
+import { StorefrontGrowthService } from '../../core/services/storefront-growth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { environment } from '../../../environments/environment';
 
@@ -39,6 +40,9 @@ export class CheckoutComponent implements OnInit {
   readonly shopAddress = environment.shopAddress;
   cart: Cart | null = null;
   slots: DeliverySlot[] = [];
+  slotsMeta: DeliverySlotsMeta | null = null;
+  selectedDeliveryDate = '';
+  slotBannerMessage = '';
   eligibility: DeliveryEligibility | null = null;
 
   // Address Selection & Management
@@ -56,6 +60,16 @@ export class CheckoutComponent implements OnInit {
   couponValidationMessage = '';
   couponSuccessMessage = '';
   isApplyingCoupon = false;
+
+  // Dynamic Quantity Discount, Welcome Offer & COD/UPI Pricing
+  quantityDiscount = 0;
+  appliedQuantityRules: string[] = [];
+  welcomeDiscount = 0;
+  codFee = 0;
+  codChargeEnabled = false;
+  codLabel = 'Cash on Delivery Handling Fee';
+  upiPayablePreview = 0;
+  codPayablePreview = 0;
 
   isCheckingDelivery = false;
   isSubmitting = false;
@@ -102,6 +116,7 @@ export class CheckoutComponent implements OnInit {
     private returnService: ReturnService,
     private paymentService: PaymentService,
     private promotionService: PromotionService,
+    private growthService: StorefrontGrowthService,
     private router: Router
   ) {}
 
@@ -110,23 +125,54 @@ export class CheckoutComponent implements OnInit {
       this.cart = cart;
       if (cart && cart.items.length > 0) {
         this.runDeliveryCheck();
+        this.refreshServerPricingPreview();
         if (this.appliedCouponCode) {
           this.applyCoupon(this.appliedCouponCode);
         }
       }
     });
 
+    this.cartService.loadCart().subscribe();
     this.loadSavedAddresses();
     this.loadActiveCoupons();
 
-    this.deliveryService.getSlots().subscribe(res => {
+    this.loadDeliverySlots();
+  }
+
+  loadDeliverySlots(date?: string): void {
+    this.deliveryService.getSlots(date).subscribe(res => {
       if (res?.success && res.data) {
         this.slots = res.data;
-        if (this.slots.length > 0) {
-          this.selectedSlot = this.slots[0].slotName;
+        if (res.meta) {
+          this.slotsMeta = res.meta;
+          this.selectedDeliveryDate = res.meta.selectedDate;
+          if (res.meta.allTodayExpired) {
+            this.slotBannerMessage = "Today's delivery windows have ended. Your order will be scheduled for tomorrow.";
+          } else if (this.selectedDeliveryDate === res.meta.tomorrowDate) {
+            this.slotBannerMessage = "Your order will be delivered tomorrow. Please choose an available delivery window.";
+          } else {
+            this.slotBannerMessage = res.meta.bannerMessage || '';
+          }
+        }
+        const firstValid = this.slots.find(s => s.isAvailableForSelectedDate !== false);
+        if (firstValid) {
+          const curValid = this.slots.find(s => s.slotName === this.selectedSlot && s.isAvailableForSelectedDate !== false);
+          if (!curValid) {
+            this.selectedSlot = firstValid.slotName;
+          }
+        } else {
+          this.selectedSlot = '';
         }
       }
     });
+  }
+
+  selectDeliveryDate(date: string): void {
+    if (!date || date === this.selectedDeliveryDate) return;
+    if (this.slotsMeta && date === this.slotsMeta.todayDate && !this.slotsMeta.hasTodaySlots) {
+      return;
+    }
+    this.loadDeliverySlots(date);
   }
 
   loadSavedAddresses(): void {
@@ -183,6 +229,39 @@ export class CheckoutComponent implements OnInit {
       this.useNewAddress = false;
       const defaultAddr = this.savedAddresses.find(a => a.isDefault) || this.savedAddresses[0];
       this.selectSavedAddress(defaultAddr);
+    }
+  }
+
+  verifyAndSaveNewAddress(): void {
+    this.errorMessage = '';
+    if (!this.recipientName.trim() || !this.phone.trim() || !this.addressLine1.trim() || !this.postalCode.trim()) {
+      this.errorMessage = 'Please fill in Full Name, Phone Number, Street Address, and PIN Code.';
+      return;
+    }
+    this.runDeliveryCheck();
+    if (this.saveAddressToProfile && this.authService.isAuthenticated()) {
+      this.http.post<any>(`${environment.apiUrl}/customer/addresses`, {
+        recipientName: this.recipientName.trim(),
+        phone: this.phone.trim(),
+        addressLine1: this.addressLine1.trim(),
+        addressLine2: this.addressLine2.trim() || undefined,
+        landmark: this.landmark.trim() || undefined,
+        city: this.city.trim() || 'Thiruvananthapuram',
+        state: this.state.trim() || 'Kerala',
+        postalCode: this.postalCode.trim(),
+        latitude: this.latitude,
+        longitude: this.longitude,
+        isDefault: this.savedAddresses.length === 0
+      }).subscribe({
+        next: (res: any) => {
+          if (res?.success && res.data) {
+            this.savedAddresses.unshift(res.data);
+            this.selectedAddressId = res.data.id;
+            this.useNewAddress = false;
+          }
+        },
+        error: () => {}
+      });
     }
   }
 
@@ -260,6 +339,7 @@ export class CheckoutComponent implements OnInit {
           this.couponSuccessMessage = `Coupon "${res.data.code}" applied! You save ₹${this.discountAmount.toFixed(2)}`;
           this.couponValidationMessage = '';
           this.couponCodeInput = res.data.code;
+          this.growthService.dismissDailyOfferByCode(res.data.code);
         } else {
           this.couponValidationMessage = res?.data?.message || 'Invalid or expired coupon';
           this.appliedCouponCode = null;
@@ -315,7 +395,32 @@ export class CheckoutComponent implements OnInit {
 
   get totalPayable(): number {
     if (!this.cart) return 0;
-    return Math.max(0, this.cart.subtotal + this.deliveryFee - this.discountAmount);
+    const base = Math.max(0, this.cart.subtotal - this.quantityDiscount - this.welcomeDiscount - this.discountAmount + this.deliveryFee);
+    const activeCodFee = (this.paymentMethod === 'COD' && this.codChargeEnabled) ? this.codFee : 0;
+    return base + activeCodFee;
+  }
+
+  refreshServerPricingPreview(): void {
+    this.growthService.getCartPricingPreview(
+      this.cartService.getSessionToken(),
+      this.appliedCouponCode || undefined,
+      this.paymentMethod === 'COD' ? 'COD' : 'UPI'
+    ).subscribe({
+      next: res => {
+        const d = res?.data;
+        if (d) {
+          this.quantityDiscount = Number(d.quantityDiscount || 0);
+          this.appliedQuantityRules = Array.isArray(d.appliedQuantityRules) ? d.appliedQuantityRules : [];
+          this.welcomeDiscount = Number(d.welcomeDiscount || 0);
+          this.codFee = Number(d.codFee || 0);
+          this.codChargeEnabled = Boolean(d.codChargeEnabled);
+          this.codLabel = d.codLabel || 'Cash on Delivery Handling Fee';
+          this.upiPayablePreview = Number(d.upiPayable || 0) + this.deliveryFee;
+          this.codPayablePreview = Number(d.codPayable || 0) + this.deliveryFee;
+        }
+      },
+      error: () => {}
+    });
   }
 
   placeOrder(): void {
@@ -433,6 +538,7 @@ export class CheckoutComponent implements OnInit {
       latitude: this.latitude,
       longitude: this.longitude,
       deliverySlot: this.selectedSlot,
+      deliveryDate: this.selectedDeliveryDate || undefined,
       paymentMethod: this.paymentMethod,
       couponCode: this.appliedCouponCode || undefined,
       notes: this.orderNotes.trim() || undefined

@@ -1,8 +1,9 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { AdminOrderService, AdminOrderSummary, AdminOrderDetail, AdminOrderItem } from '../../core/services/admin-order.service';
+import { AdminAuthService } from '../../core/services/admin-auth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { PaginationComponent } from '../../components/pagination/pagination.component';
 
@@ -30,7 +31,9 @@ export class OrdersComponent implements OnInit {
   searchQuery = '';
   activeTab = 'ALL';
 
-  statusTabs = ['ALL', 'PENDING_PAYMENT', 'CONFIRMED', 'PACKED', 'DISPATCHED', 'DELIVERED', 'CANCELLED'];
+  @ViewChild('statusTabsContainer') statusTabsContainer?: ElementRef<HTMLElement>;
+
+  statusTabs = ['ALL', 'PENDING_PAYMENT', 'CONFIRMED', 'PACKED', 'DISPATCHED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
 
   // Pagination state
   currentPage = 0;
@@ -44,7 +47,18 @@ export class OrdersComponent implements OnInit {
   isCancellingItem = false;
   cancelItemError = '';
 
-  constructor(private adminOrderService: AdminOrderService) { }
+  constructor(
+    private adminOrderService: AdminOrderService,
+    private adminAuth: AdminAuthService
+  ) { }
+
+  get canEditOrders(): boolean {
+    return (
+      this.adminAuth.hasRole('ROLE_SUPER_ADMIN') ||
+      this.adminAuth.hasPermission('ORDER_EDIT') ||
+      this.adminAuth.hasPermission('MANAGE_ORDERS')
+    );
+  }
 
   ngOnInit(): void {
     this.fetchOrders();
@@ -82,9 +96,20 @@ export class OrdersComponent implements OnInit {
     this.fetchOrders();
   }
 
-  setTab(tab: string): void {
+  scrollTabs(direction: -1 | 1): void {
+    const el = this.statusTabsContainer?.nativeElement;
+    if (el) {
+      el.scrollBy({ left: direction * 180, behavior: 'smooth' });
+    }
+  }
+
+  setTab(tab: string, event?: Event): void {
     this.activeTab = tab;
     this.currentPage = 0;
+    const target = event?.target as HTMLElement | undefined;
+    if (target && typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
     this.fetchOrders();
   }
 

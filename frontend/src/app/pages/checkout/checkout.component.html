@@ -123,6 +123,12 @@
               <input type="checkbox" [(ngModel)]="saveAddressToProfile">
               <span>Save this address to my profile for future orders</span>
             </label>
+
+            <div class="new-address-actions" style="margin-top: 0.75rem;">
+              <button type="button" class="btn-add-address" (click)="verifyAndSaveNewAddress()">
+                ✓ Verify &amp; Save Address
+              </button>
+            </div>
           </div>
 
           <!-- Live Delivery Eligibility Feedback -->
@@ -142,14 +148,62 @@
         <div class="step-badge">2</div>
         <div class="step-content">
           <h2>Select Delivery Window</h2>
-          <p class="step-desc">Pick a convenient delivery slot for same-day delivery</p>
+          <p class="step-desc">
+            Orders require approximately {{ slotsMeta?.bufferHours || 2 }} hours for preparation and delivery.
+            <span *ngIf="selectedDeliveryDate"> Selected Date: <strong>{{ selectedDeliveryDate }}</strong></span>
+          </p>
+
+          <!-- Date Selector (Today vs Tomorrow) -->
+          <div *ngIf="slotsMeta" style="display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
+            <button
+              type="button"
+              (click)="selectDeliveryDate(slotsMeta.todayDate)"
+              [disabled]="!slotsMeta.hasTodaySlots"
+              [style.background]="selectedDeliveryDate === slotsMeta.todayDate ? '#14532D' : '#F8FAFC'"
+              [style.color]="selectedDeliveryDate === slotsMeta.todayDate ? '#FFFFFF' : (!slotsMeta.hasTodaySlots ? '#94A3B8' : '#1E293B')"
+              [style.border]="selectedDeliveryDate === slotsMeta.todayDate ? '1px solid #14532D' : '1px solid #CBD5E1'"
+              [style.cursor]="!slotsMeta.hasTodaySlots ? 'not-allowed' : 'pointer'"
+              style="padding: 0.45rem 0.9rem; border-radius: 8px; font-size: 0.82rem; font-weight: 700;"
+            >
+              Today ({{ slotsMeta.todayDate }}) {{ !slotsMeta.hasTodaySlots ? '— Ended' : '' }}
+            </button>
+            <button
+              type="button"
+              (click)="selectDeliveryDate(slotsMeta.tomorrowDate)"
+              [style.background]="selectedDeliveryDate === slotsMeta.tomorrowDate ? '#14532D' : '#F8FAFC'"
+              [style.color]="selectedDeliveryDate === slotsMeta.tomorrowDate ? '#FFFFFF' : '#1E293B'"
+              [style.border]="selectedDeliveryDate === slotsMeta.tomorrowDate ? '1px solid #14532D' : '1px solid #CBD5E1'"
+              style="padding: 0.45rem 0.9rem; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;"
+            >
+              Tomorrow ({{ slotsMeta.tomorrowDate }})
+            </button>
+          </div>
+
+          <div *ngIf="slotBannerMessage" style="background: #FEF3C7; border: 1px solid #FDE68A; color: #92400E; padding: 0.6rem 0.85rem; border-radius: 8px; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.85rem;">
+            {{ slotBannerMessage }}
+          </div>
 
           <div class="slots-grid">
-            <label *ngFor="let slot of slots" class="slot-tile" [class.selected]="selectedSlot === slot.slotName">
-              <input type="radio" name="deliverySlot" [value]="slot.slotName" [(ngModel)]="selectedSlot">
+            <label
+              *ngFor="let slot of slots"
+              class="slot-tile"
+              [class.selected]="selectedSlot === slot.slotName && slot.isAvailableForSelectedDate !== false"
+              [style.opacity]="slot.isAvailableForSelectedDate === false ? 0.55 : 1"
+              [style.cursor]="slot.isAvailableForSelectedDate === false ? 'not-allowed' : 'pointer'"
+            >
+              <input
+                type="radio"
+                name="deliverySlot"
+                [value]="slot.slotName"
+                [(ngModel)]="selectedSlot"
+                [disabled]="slot.isAvailableForSelectedDate === false"
+              >
               <div class="slot-body">
                 <span class="slot-title">{{ slot.slotName }}</span>
                 <span class="slot-time">{{ slot.startTime }} - {{ slot.endTime }}</span>
+                <span *ngIf="slot.isAvailableForSelectedDate === false && slot.unavailableReason" style="display: block; font-size: 0.72rem; color: #B91C1C; font-weight: 600; margin-top: 0.2rem;">
+                  {{ slot.unavailableReason }}
+                </span>
               </div>
             </label>
           </div>
@@ -165,25 +219,37 @@
 
           <div class="payment-methods">
             <label class="payment-tile" [class.selected]="paymentMethod === 'COD'">
-              <input type="radio" name="paymentMethod" value="COD" [(ngModel)]="paymentMethod">
+              <input type="radio" name="paymentMethod" value="COD" [(ngModel)]="paymentMethod" (change)="refreshServerPricingPreview()">
               <div class="method-body">
                 <div class="method-title">
-                  <span class="method-icon">💵</span>
-                  <strong>Cash on Delivery (COD) / UPI on Delivery</strong>
+                  <span class="method-name-wrap">
+                    <span class="method-icon">💵</span>
+                    <strong>Cash on Delivery (COD) / UPI on Delivery</strong>
+                  </span>
+                  <span *ngIf="codChargeEnabled && codFee > 0" class="method-badges">
+                    <span class="fee-pill fee-pill-warn">+₹{{ codFee | number:'1.2-2' }} fee</span>
+                  </span>
                 </div>
-                <p>Pay upon delivery at your doorstep via cash or GooglePay / PhonePe / Paytm QR.</p>
+                <p>Pay upon delivery at your doorstep. <span *ngIf="codChargeEnabled && codFee > 0">Includes {{ codLabel }} (₹{{ codFee | number:'1.2-2' }}).</span></p>
               </div>
             </label>
 
             <label class="payment-tile" [class.selected]="paymentMethod === 'RAZORPAY'">
-              <input type="radio" name="paymentMethod" value="RAZORPAY" [(ngModel)]="paymentMethod">
+              <input type="radio" name="paymentMethod" value="RAZORPAY" [(ngModel)]="paymentMethod" (change)="refreshServerPricingPreview()">
               <div class="method-body">
                 <div class="method-title">
-                  <span class="method-icon">💳</span>
-                  <strong>Online Payment (Razorpay - UPI / Cards / NetBanking)</strong>
-                  <span class="test-pill">Instant Confirmation</span>
+                  <span class="method-name-wrap">
+                    <span class="method-icon">💳</span>
+                    <strong>Online Payment (Razorpay - UPI / Cards / NetBanking)</strong>
+                  </span>
+                  <span class="method-badges">
+                    <span class="test-pill">Instant Confirmation</span>
+                    <span *ngIf="codChargeEnabled && codFee > 0" class="fee-pill fee-pill-save">
+                      Save ₹{{ codFee | number:'1.2-2' }} vs COD
+                    </span>
+                  </span>
                 </div>
-                <p>Pay securely via Razorpay payment gateway.</p>
+                <p>Pay securely via Razorpay payment gateway with zero COD handling fee.</p>
               </div>
             </label>
           </div>
@@ -263,9 +329,24 @@
           <span>₹{{ cart?.subtotal || 0 | number:'1.2-2' }}</span>
         </div>
 
+        <div *ngIf="quantityDiscount > 0" class="calc-row discount-row">
+          <span>Bundle Discount ({{ appliedQuantityRules.join(', ') }})</span>
+          <span class="discount-val">-₹{{ quantityDiscount | number:'1.2-2' }}</span>
+        </div>
+
+        <div *ngIf="welcomeDiscount > 0" class="calc-row discount-row">
+          <span>First-Time Welcome Offer</span>
+          <span class="discount-val">-₹{{ welcomeDiscount | number:'1.2-2' }}</span>
+        </div>
+
         <div *ngIf="discountAmount > 0" class="calc-row discount-row">
           <span>Promotional Discount ({{ appliedCouponCode }})</span>
           <span class="discount-val">-₹{{ discountAmount | number:'1.2-2' }}</span>
+        </div>
+
+        <div *ngIf="paymentMethod === 'COD' && codChargeEnabled && codFee > 0" class="calc-row">
+          <span>{{ codLabel }}</span>
+          <span>+₹{{ codFee | number:'1.2-2' }}</span>
         </div>
 
         <div class="calc-row">
