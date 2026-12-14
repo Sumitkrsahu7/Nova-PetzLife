@@ -1,9 +1,10 @@
 import crypto from "crypto";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { badRequest, created, serverError } from "@/lib/api-response";
+import { badRequest, created, fail, serverError } from "@/lib/api-response";
 import { resolveCartContext } from "@/lib/cart";
 import { pool } from "@/lib/db";
+import { checkRateLimit } from "@/lib/rate-limit";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 const inquirySchema = z.object({
@@ -17,6 +18,10 @@ const inquirySchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const rl = checkRateLimit(request, "support-inquiry", 10, 60_000);
+  if (!rl.allowed) {
+    return fail("Too many support inquiries. Please wait before submitting again.", 429);
+  }
   const conn = await pool.getConnection();
   try {
     const ctx = await resolveCartContext(request);

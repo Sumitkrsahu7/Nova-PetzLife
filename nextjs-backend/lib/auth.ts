@@ -100,8 +100,19 @@ export async function verifyAccessToken(
 
 export function extractBearerToken(request: NextRequest): string | null {
   const auth = request.headers.get("authorization");
-  if (!auth || !auth.startsWith("Bearer ")) return null;
-  return auth.slice(7).trim() || null;
+  if (auth && auth.startsWith("Bearer ")) {
+    const token = auth.slice(7).trim();
+    if (token) return token;
+  }
+  const portal = request.headers.get("x-auth-portal");
+  if (portal === "ADMIN") {
+    return request.cookies.get("nova_admin_at")?.value || null;
+  }
+  return (
+    request.cookies.get("nova_cust_at")?.value ||
+    request.cookies.get("nova_admin_at")?.value ||
+    null
+  );
 }
 
 interface UserRow extends RowDataPacket {
@@ -270,14 +281,13 @@ export async function requireSuperAdmin(
 
 export function buildAuthResponsePayload(params: {
   accessToken: string;
-  refreshToken: string;
+  refreshToken?: string;
   user: AuthUser;
 }) {
-  const { accessToken, refreshToken, user } = params;
+  const { accessToken, user } = params;
   return {
     token: accessToken,
     accessToken,
-    refreshToken,
     tokenType: "Bearer",
     expiresIn: Math.floor(getAccessExpirationMs() / 1000),
     userId: user.id,

@@ -1,5 +1,5 @@
-<div class="coupons-page">
-  <app-back-button></app-back-button>
+<div class="coupons-page" [class.embedded]="embedded">
+  <app-back-button *ngIf="!embedded"></app-back-button>
   <div class="page-header">
     <div>
       <h1>Promotions & Discount Coupons</h1>

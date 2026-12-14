@@ -17,8 +17,7 @@ import { Router } from '@angular/router';
   `,
   styles: [`
     :host {
-      display: block;
-      margin-bottom: 0.85rem;
+      display: none;
     }
     .btn-admin-back {
       display: inline-flex;
@@ -54,9 +53,10 @@ import { Router } from '@angular/router';
         transform: translateX(-2px);
       }
     }
-    @media (max-width: 768px) {
+    @media (max-width: 1024px) {
       :host {
-        display: none !important;
+        display: block;
+        margin-bottom: 0.85rem;
       }
     }
   `]

@@ -272,13 +272,32 @@ sudo nano /etc/nginx/sites-available/nova-petzlife.conf
 ```
 
 ```nginx
-# Customer Storefront & API Reverse Proxy
+# HTTP -> HTTPS Redirects (Never send HSTS over plain HTTP)
 server {
     listen 80;
+    server_name novapetzlife.com www.novapetzlife.com admin.novapetzlife.com;
+    return 301 https://$host$request_uri;
+}
+
+# Customer Storefront & API Reverse Proxy (HTTPS)
+server {
+    listen 443 ssl http2;
     server_name novapetzlife.com www.novapetzlife.com;
+
+    ssl_certificate     /etc/letsencrypt/live/novapetzlife.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/novapetzlife.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
 
     root /var/www/nova-petzlife/store;
     index index.html;
+
+    # Security Headers (repeated in static-asset location block to preserve inheritance)
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(self)" always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://checkout.razorpay.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.razorpay.com https://*.razorpay.com https://*.openstreetmap.org https://nominatim.openstreetmap.org; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none';" always;
 
     # Gzip Compression
     gzip on;
@@ -289,40 +308,48 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
-    # Backend REST API Proxy
+    # Backend REST API Proxy (Next.js sets API CSP/HSTS/X-Content-Type-Options; Nginx overwrites forwarding headers)
     location /api/ {
         proxy_pass http://127.0.0.1:8080/api/;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_connect_timeout 60s;
         proxy_send_timeout 60s;
         proxy_read_timeout 60s;
     }
 
-    # Spring Boot Actuator Health Probe
-    location /actuator/ {
-        proxy_pass http://127.0.0.1:8080/actuator/;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-    }
-
-    # Static Assets Cache
+    # Static Assets Cache (re-applies security headers so location add_header does not drop parent headers)
     location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
         expires 30d;
-        add_header Cache-Control "public, no-transform";
+        add_header Cache-Control "public, no-transform" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     }
 }
 
-# Admin Portal Virtual Host
+# Admin Portal Virtual Host (HTTPS)
 server {
-    listen 80;
+    listen 443 ssl http2;
     server_name admin.novapetzlife.com;
+
+    ssl_certificate     /etc/letsencrypt/live/admin.novapetzlife.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/admin.novapetzlife.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
 
     root /var/www/nova-petzlife/admin;
     index index.html;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(self)" always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.openstreetmap.org https://nominatim.openstreetmap.org; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none';" always;
 
     location / {
         try_files $uri $uri/ /index.html;
@@ -333,8 +360,17 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
+        expires 30d;
+        add_header Cache-Control "public, no-transform" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     }
 }
 ```

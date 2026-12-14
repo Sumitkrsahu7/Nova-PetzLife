@@ -132,7 +132,13 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const token = authService.getToken();
 
-  let modifiedReq = req;
+  let modifiedReq = req.clone({
+    withCredentials: true,
+    setHeaders: {
+      'X-Requested-With': 'XMLHttpRequest',
+      'X-Auth-Portal': 'CUSTOMER'
+    }
+  });
   const isAuthEndpoint =
     req.url.includes('/auth/login') ||
     req.url.includes('/auth/register') ||
@@ -141,7 +147,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   if (token && !req.headers.has('Authorization') && !isAuthEndpoint) {
     if (!authService.isTokenExpired(token)) {
-      modifiedReq = addTokenHeader(req, token);
+      modifiedReq = addTokenHeader(modifiedReq, token);
     } else if (!req.headers.has('X-Refresh-Retry')) {
       // Silently refresh expired access token before sending the request
       if (remoteRefreshSubject$) {

@@ -1,21 +1,30 @@
 import { NextRequest } from "next/server";
-import { notFound, ok, serverError } from "@/lib/api-response";
+import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
 import { query, queryOne } from "@/lib/db";
+import { checkRateLimit } from "@/lib/rate-limit";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ orderNumber: string }> }
 ) {
+  const rl = checkRateLimit(request, "order-track", 30, 60_000);
+  if (!rl.allowed) {
+    return fail("Too many tracking requests. Please wait before trying again.", 429);
+  }
   try {
     const { orderNumber } = await context.params;
+    const trimmedOrderNumber = orderNumber.trim();
+    if (!/^[A-Za-z0-9_-]{4,50}$/.test(trimmedOrderNumber)) {
+      return badRequest("Invalid order number format");
+    }
     const order = await queryOne<RowDataPacket & Record<string, unknown>>(
       `SELECT id, order_number, order_status, payment_status, payment_method,
               delivery_slot, shop_distance_km, created_at, updated_at
        FROM orders
        WHERE order_number = ?
        LIMIT 1`,
-      [orderNumber]
+      [trimmedOrderNumber]
     );
 
     if (!order) {

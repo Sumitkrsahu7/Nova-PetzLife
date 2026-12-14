@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, ok, serverError } from "@/lib/api-response";
 import { queryOne } from "@/lib/db";
-import { issueEmailOtp } from "@/lib/email-otp";
+import { EMAIL_OTP_COOLDOWN_SECONDS, issueEmailOtp } from "@/lib/email-otp";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 import type { RowDataPacket } from "mysql2/promise";
 
 const sendSchema = z.object({
@@ -10,6 +11,11 @@ const sendSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const rl = await checkRateLimitDistributed(request, "send-email-otp", 10, 60_000);
+  if (!rl.allowed) {
+    return fail("Too many OTP requests. Please wait before trying again.", 429);
+  }
+
   try {
     const body = await request.json().catch(() => null);
     const parsed = sendSchema.safeParse(body);
@@ -23,13 +29,34 @@ export async function POST(request: NextRequest) {
       [email]
     );
     if (existing) {
-      return fail("An account with this email already exists", 409);
+      await new Promise((r) => setTimeout(r, 60 + Math.floor(Math.random() * 60)));
+      // Generic response prevents unauthenticated email enumeration
+      return ok(
+        {
+          email,
+          otpSent: true,
+          cooldownSeconds: EMAIL_OTP_COOLDOWN_SECONDS,
+        },
+        "If this email is eligible for registration, a verification OTP has been sent."
+      );
     }
 
     const res = await issueEmailOtp(email, "REGISTER");
+    if (!res.ok) {
+      return fail(
+        `Please wait ${res.retryAfterSeconds ?? EMAIL_OTP_COOLDOWN_SECONDS}s before requesting another OTP.`,
+        429,
+        { retryAfterSeconds: res.retryAfterSeconds ?? EMAIL_OTP_COOLDOWN_SECONDS }
+      );
+    }
+
     return ok(
-      { email, otpSent: true, channel: res.channel },
-      "Verification OTP sent to your email address"
+      {
+        email,
+        otpSent: true,
+        cooldownSeconds: EMAIL_OTP_COOLDOWN_SECONDS,
+      },
+      "If this email is eligible for registration, a verification OTP has been sent."
     );
   } catch (err) {
     console.error("Send register OTP error:", err);

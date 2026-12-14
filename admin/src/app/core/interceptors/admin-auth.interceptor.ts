@@ -132,9 +132,15 @@ export const adminAuthInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const token = authService.getToken();
 
-  let modifiedReq = req;
+  let modifiedReq = req.clone({
+    withCredentials: true,
+    setHeaders: {
+      'X-Requested-With': 'XMLHttpRequest',
+      'X-Auth-Portal': 'ADMIN'
+    }
+  });
   if (token && !req.headers.has('Authorization') && !req.url.includes('/auth/refresh')) {
-    modifiedReq = addTokenHeader(req, token);
+    modifiedReq = addTokenHeader(modifiedReq, token);
   }
 
   return next(modifiedReq).pipe(

@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, Input, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -14,6 +14,7 @@ import { PaginationComponent } from '../../components/pagination/pagination.comp
   styleUrls: ['./coupons.component.scss']
 })
 export class CouponsComponent implements OnInit {
+  @Input() embedded = false;
   coupons: AdminCoupon[] = [];
   isLoading = false;
   isSaving = false;

@@ -7,10 +7,11 @@ import {
   serverError,
   unauthorized,
 } from "@/lib/api-response";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimitDistributed, getClientIp } from "@/lib/rate-limit";
 import {
   buildAuthResponsePayload,
   generateRefreshToken,
+  getAccessExpirationMs,
   getUserByEmailWithRoles,
   getUserByPhoneWithRoles,
   hashRefreshToken,
@@ -21,6 +22,7 @@ import {
   AuthPortal,
   getSessionLifetimeMs,
   recordSessionLogin,
+  setAccessCookie,
   setRefreshCookie,
 } from "@/lib/session-activity";
 import { execute } from "@/lib/db";
@@ -33,7 +35,7 @@ const loginSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const rl = checkRateLimit(request, "login", 30, 60_000);
+  const rl = await checkRateLimitDistributed(request, "login", 30, 60_000);
   if (!rl.allowed) {
     return fail("Too many login attempts. Please try again shortly.", 429);
   }
@@ -65,9 +67,7 @@ export async function POST(request: NextRequest) {
     const tokenHash = hashRefreshToken(refreshToken);
     const lifetimeMs = getSessionLifetimeMs(authPortal, rememberMe);
     const expiresAt = new Date(Date.now() + lifetimeMs);
-    const ip =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "127.0.0.1";
+    const ip = getClientIp(request);
 
     await execute(
       `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, created_by_ip)
@@ -94,6 +94,12 @@ export async function POST(request: NextRequest) {
         rememberMe,
       },
       "Login successful"
+    );
+    setAccessCookie(
+      response,
+      authPortal,
+      accessToken,
+      Math.floor(getAccessExpirationMs() / 1000)
     );
     setRefreshCookie(response, authPortal, refreshToken, rememberMe);
     return response;

@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { badRequest, ok, serverError } from "@/lib/api-response";
+import { badRequest, fail, ok, serverError } from "@/lib/api-response";
 import { INDIAN_MOBILE_REGEX, verifyMobileOtp } from "@/lib/mobile-otp";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 
 const verifySchema = z.object({
   phone: z.string().regex(INDIAN_MOBILE_REGEX, "Valid 10-digit Indian mobile number is required"),
@@ -9,6 +10,10 @@ const verifySchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const rl = await checkRateLimitDistributed(request, "verify-mobile-otp", 15, 60_000);
+  if (!rl.allowed) {
+    return fail("Too many OTP verification attempts. Please try again shortly.", 429);
+  }
   try {
     const body = await request.json().catch(() => null);
     const parsed = verifySchema.safeParse(body);

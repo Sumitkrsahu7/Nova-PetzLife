@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
 import { ok, serverError } from "@/lib/api-response";
 import { hashRefreshToken } from "@/lib/auth";
+import { getClientIp } from "@/lib/rate-limit";
 import {
   AuthPortal,
+  clearAccessCookie,
   clearRefreshCookie,
   getRefreshCookieName,
 } from "@/lib/session-activity";
@@ -27,9 +29,7 @@ export async function POST(request: NextRequest) {
 
     if (refreshToken) {
       const tokenHash = hashRefreshToken(refreshToken);
-      const ip =
-        request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-        "127.0.0.1";
+      const ip = getClientIp(request);
       await execute(
         `UPDATE refresh_tokens
          SET revoked_at = NOW(), revoked_by_ip = ?
@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
     }
 
     const response = ok(null, "Logged out successfully");
+    clearAccessCookie(response, portal);
     clearRefreshCookie(response, portal);
     return response;
   } catch (err) {

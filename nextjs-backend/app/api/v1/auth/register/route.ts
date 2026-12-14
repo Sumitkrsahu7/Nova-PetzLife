@@ -9,16 +9,18 @@ import {
 import {
   buildAuthResponsePayload,
   generateRefreshToken,
+  getAccessExpirationMs,
   getRefreshExpirationMs,
   hashPassword,
   hashRefreshToken,
   signAccessToken,
 } from "@/lib/auth";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimitDistributed, getClientIp } from "@/lib/rate-limit";
 import { INDIAN_MOBILE_REGEX, verifyMobileOtp } from "@/lib/mobile-otp";
 import {
   getSessionLifetimeMs,
   recordSessionLogin,
+  setAccessCookie,
   setRefreshCookie,
 } from "@/lib/session-activity";
 import { pool } from "@/lib/db";
@@ -39,7 +41,7 @@ const registerSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const rl = checkRateLimit(request, "register", 20, 60_000);
+  const rl = await checkRateLimitDistributed(request, "register", 20, 60_000);
   if (!rl.allowed) {
     return fail("Too many registration attempts. Please try again shortly.", 429);
   }
@@ -114,9 +116,7 @@ export async function POST(request: NextRequest) {
     const expiresAt = new Date(
       Date.now() + getSessionLifetimeMs("CUSTOMER", false)
     );
-    const ip =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "127.0.0.1";
+    const ip = getClientIp(request);
 
     await conn.execute(
       `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, created_by_ip)
@@ -149,6 +149,12 @@ export async function POST(request: NextRequest) {
         },
       }),
       "Registration successful"
+    );
+    setAccessCookie(
+      response,
+      "CUSTOMER",
+      accessToken,
+      Math.floor(getAccessExpirationMs() / 1000)
     );
     setRefreshCookie(response, "CUSTOMER", refreshToken, false);
     return response;
