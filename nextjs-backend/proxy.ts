@@ -47,6 +47,36 @@ export function proxy(request: NextRequest) {
     return response;
   }
 
+  if (
+    ["POST", "PUT", "PATCH", "DELETE"].includes(request.method) &&
+    !request.nextUrl.pathname.startsWith("/api/v1/payments/webhook") &&
+    !request.nextUrl.pathname.startsWith("/api/v1/auth/login") &&
+    !request.nextUrl.pathname.startsWith("/api/v1/auth/register") &&
+    !request.nextUrl.pathname.startsWith("/api/v1/auth/forgot-password") &&
+    !request.nextUrl.pathname.startsWith("/api/v1/auth/reset-password")
+  ) {
+    const hasAuthCookie = Boolean(
+      request.cookies.get("nova_cust_at")?.value ||
+        request.cookies.get("nova_admin_at")?.value ||
+        request.cookies.get("nova_cust_rt")?.value ||
+        request.cookies.get("nova_admin_rt")?.value
+    );
+    const hasBearer = Boolean(
+      request.headers.get("authorization")?.startsWith("Bearer ")
+    );
+    if (hasAuthCookie && !hasBearer) {
+      const hasCsrfHeader =
+        request.headers.get("x-requested-with") === "XMLHttpRequest";
+      const originAllowed = !origin || Boolean(isAllowedOrigin);
+      if (!hasCsrfHeader || !originAllowed) {
+        return NextResponse.json(
+          { status: "error", message: "CSRF validation failed" },
+          { status: 403 }
+        );
+      }
+    }
+  }
+
   const response = NextResponse.next();
   if (isAllowedOrigin) {
     response.headers.set("Access-Control-Allow-Origin", origin);

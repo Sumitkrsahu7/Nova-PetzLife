@@ -1,9 +1,10 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { badRequest, notFound, ok, serverError } from "@/lib/api-response";
+import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
 import { hashPassword } from "@/lib/auth";
 import { execute, queryOne } from "@/lib/db";
 import { verifyEmailOtp } from "@/lib/email-otp";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 import type { RowDataPacket } from "mysql2/promise";
 
 const resetSchema = z.object({
@@ -13,6 +14,10 @@ const resetSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const rl = await checkRateLimitDistributed(request, "reset-password", 10, 60_000);
+  if (!rl.allowed) {
+    return fail("Too many password reset attempts. Please try again shortly.", 429);
+  }
   try {
     const body = await request.json().catch(() => null);
     const parsed = resetSchema.safeParse(body);

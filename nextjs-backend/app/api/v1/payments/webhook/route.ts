@@ -49,15 +49,16 @@ export async function POST(request: NextRequest) {
   try {
     await conn.beginTransaction();
     const [pRows] = await conn.query<
-      (RowDataPacket & { id: number; order_id: number })[]
+      (RowDataPacket & { id: number; order_id: number; status: string })[]
     >(
-      "SELECT id, order_id FROM payments WHERE gateway_order_id = ? LIMIT 1 FOR UPDATE",
+      "SELECT id, order_id, status FROM payments WHERE gateway_order_id = ? LIMIT 1 FOR UPDATE",
       [gwOrderId]
     );
 
     if (pRows.length > 0) {
       const paymentRow = pRows[0];
-      if (eventName === "payment.captured") {
+      const currentPayStatus = String(paymentRow.status || "").toUpperCase();
+      if (eventName === "payment.captured" && currentPayStatus !== "CAPTURED") {
         await conn.execute(
           "UPDATE payments SET gateway_payment_id = ?, status = 'CAPTURED', completed_at = NOW(), updated_at = NOW() WHERE id = ?",
           [gwPaymentId || null, paymentRow.id]
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
           [paymentRow.order_id]
         );
         await ensureInvoiceForOrder(conn, Number(paymentRow.order_id), "Customer");
-      } else if (eventName === "payment.failed") {
+      } else if (eventName === "payment.failed" && currentPayStatus !== "CAPTURED" && currentPayStatus !== "FAILED") {
         await conn.execute(
           "UPDATE payments SET gateway_payment_id = ?, status = 'FAILED', failure_reason = ?, updated_at = NOW() WHERE id = ?",
           [

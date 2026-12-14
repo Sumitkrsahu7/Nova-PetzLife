@@ -3,7 +3,6 @@ import { DashboardComponent } from './pages/dashboard/dashboard.component';
 import { LoginComponent } from './pages/login/login.component';
 import { OrdersComponent } from './pages/orders/orders.component';
 import { ReturnsComponent } from './pages/returns/returns.component';
-import { CouponsComponent } from './pages/coupons/coupons.component';
 import { AnalyticsComponent } from './pages/analytics/analytics.component';
 import { SupportTicketsComponent } from './pages/support-tickets/support-tickets.component';
 import { ReviewsComponent } from './pages/reviews/reviews.component';
@@ -29,8 +28,8 @@ export const routes: Routes = [
   { path: 'orders', component: OrdersComponent, canActivate: [adminAuthGuard], data: { permissions: ['ORDER_VIEW', 'ORDER_EDIT', 'MANAGE_ORDERS'] } },
   { path: 'returns', component: ReturnsComponent, canActivate: [adminAuthGuard], data: { permissions: ['MANAGE_RETURNS', 'ORDER_VIEW', 'ORDER_EDIT'] } },
   { path: 'sales-reports', component: SalesReportsComponent, canActivate: [adminAuthGuard], data: { permissions: ['VIEW_ANALYTICS'] } },
-  { path: 'coupons', component: CouponsComponent, canActivate: [adminAuthGuard], data: { permissions: ['PRODUCT_VIEW', 'MANAGE_PRODUCTS', 'MANAGE_PRICING'] } },
-  { path: 'marketing', component: MarketingHubComponent, canActivate: [adminAuthGuard], data: { permissions: ['PRODUCT_VIEW', 'MANAGE_PRODUCTS'] } },
+  { path: 'coupons', component: MarketingHubComponent, canActivate: [adminAuthGuard], data: { permissions: ['PRODUCT_VIEW', 'MANAGE_PRODUCTS', 'MANAGE_PRICING'], defaultTab: 'coupons' } },
+  { path: 'marketing', component: MarketingHubComponent, canActivate: [adminAuthGuard], data: { permissions: ['PRODUCT_VIEW', 'MANAGE_PRODUCTS', 'MANAGE_PRICING'] } },
   { path: 'hero-banners', component: HeroBannersComponent, canActivate: [adminAuthGuard], data: { permissions: ['PRODUCT_VIEW', 'MANAGE_PRODUCTS'] } },
   { path: 'discount-payment-rules', component: DiscountPaymentRulesComponent, canActivate: [adminAuthGuard], data: { permissions: ['MANAGE_PRICING', 'PRODUCT_VIEW', 'MANAGE_PRODUCTS'] } },
   { path: 'analytics', component: AnalyticsComponent, canActivate: [adminAuthGuard], data: { permissions: ['VIEW_ANALYTICS'] } },

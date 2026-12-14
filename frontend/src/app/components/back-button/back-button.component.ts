@@ -13,6 +13,10 @@ import { Router } from '@angular/router';
     </button>
   `,
   styles: [`
+    :host {
+      display: none;
+    }
+
     .btn-back {
       display: inline-flex;
       align-items: center;
@@ -35,15 +39,11 @@ import { Router } from '@angular/router';
         color: #155C3B;
         border-color: #248B58;
       }
-
-      @media (max-width: 768px) {
-        display: none !important;
-      }
     }
 
-    @media (max-width: 768px) {
+    @media (max-width: 1024px) {
       :host {
-        display: none !important;
+        display: block;
       }
     }
   `]

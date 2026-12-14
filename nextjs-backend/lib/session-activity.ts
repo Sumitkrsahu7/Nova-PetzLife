@@ -41,6 +41,45 @@ export function getRefreshCookieName(portal: AuthPortal): string {
   return portal === "ADMIN" ? "nova_admin_rt" : "nova_cust_rt";
 }
 
+export function getAccessCookieName(portal: AuthPortal): string {
+  return portal === "ADMIN" ? "nova_admin_at" : "nova_cust_at";
+}
+
+function getCookieSameSite(isProd: boolean): "lax" | "strict" | "none" {
+  const configured = process.env.COOKIE_SAME_SITE?.trim().toLowerCase();
+  if (configured === "strict" || configured === "lax" || configured === "none") {
+    return configured;
+  }
+  return isProd ? "none" : "lax";
+}
+
+export function setAccessCookie(
+  response: NextResponse,
+  portal: AuthPortal,
+  accessToken: string,
+  maxAgeSeconds = 900
+): void {
+  const isProd = process.env.NODE_ENV === "production";
+  response.cookies.set(getAccessCookieName(portal), accessToken, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: getCookieSameSite(isProd),
+    path: "/api/v1",
+    maxAge: maxAgeSeconds,
+  });
+}
+
+export function clearAccessCookie(response: NextResponse, portal: AuthPortal): void {
+  const isProd = process.env.NODE_ENV === "production";
+  response.cookies.set(getAccessCookieName(portal), "", {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: getCookieSameSite(isProd),
+    path: "/api/v1",
+    maxAge: 0,
+  });
+}
+
 export function setRefreshCookie(
   response: NextResponse,
   portal: AuthPortal,
@@ -56,7 +95,7 @@ export function setRefreshCookie(
   response.cookies.set(getRefreshCookieName(portal), refreshToken, {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? "none" : "lax",
+    sameSite: getCookieSameSite(isProd),
     path: "/",
     ...(maxAgeSeconds !== undefined ? { maxAge: maxAgeSeconds } : {}),
   });
@@ -67,7 +106,7 @@ export function clearRefreshCookie(response: NextResponse, portal: AuthPortal): 
   response.cookies.set(getRefreshCookieName(portal), "", {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? "none" : "lax",
+    sameSite: getCookieSameSite(isProd),
     path: "/",
     maxAge: 0,
   });

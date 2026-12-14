@@ -3,6 +3,9 @@ import { execute, queryOne } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
 export type OtpPurpose = "REGISTER" | "RESET_PASSWORD";
+export const EMAIL_OTP_COOLDOWN_SECONDS = Number(
+  process.env.EMAIL_OTP_COOLDOWN_SECONDS || 60
+);
 
 let tableEnsured = false;
 
@@ -90,16 +93,39 @@ async function sendOtpEmail(
     }
   }
 
-  console.info(`[EMAIL OTP] (${purpose}) to ${toEmail}: ${otp}`);
+  if (process.env.NODE_ENV !== "production") {
+    console.info(`[DEV EMAIL OTP] (${purpose}) to ${toEmail}: ${otp}`);
+  }
   return { sent: false, channel: "SERVER_LOG" };
 }
 
 export async function issueEmailOtp(
   rawEmail: string,
   purpose: OtpPurpose
-): Promise<{ channel: string }> {
+): Promise<{ ok: boolean; retryAfterSeconds?: number; channel: string }> {
   await ensureEmailOtpTable();
   const email = rawEmail.trim().toLowerCase();
+
+  const recent = await queryOne<RowDataPacket & { elapsed_sec: number }>(
+    `SELECT TIMESTAMPDIFF(SECOND, created_at, NOW()) AS elapsed_sec
+     FROM email_otp_verifications
+     WHERE LOWER(email) = ? AND purpose = ? AND is_used = 0
+     ORDER BY id DESC LIMIT 1`,
+    [email, purpose]
+  );
+
+  if (
+    recent &&
+    Number.isFinite(Number(recent.elapsed_sec)) &&
+    Number(recent.elapsed_sec) < EMAIL_OTP_COOLDOWN_SECONDS
+  ) {
+    const retryAfterSeconds = Math.max(
+      1,
+      EMAIL_OTP_COOLDOWN_SECONDS - Number(recent.elapsed_sec)
+    );
+    return { ok: false, retryAfterSeconds, channel: "COOLDOWN" };
+  }
+
   const otp = String(crypto.randomInt(100000, 999999));
   const otpHash = hashOtp(otp);
 
@@ -115,7 +141,7 @@ export async function issueEmailOtp(
   );
 
   const delivery = await sendOtpEmail(email, otp, purpose);
-  return { channel: delivery.channel };
+  return { ok: true, channel: delivery.channel };
 }
 
 export async function verifyEmailOtp(

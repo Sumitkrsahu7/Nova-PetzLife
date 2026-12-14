@@ -7,7 +7,7 @@ import {
   issueMobileOtp,
   MOBILE_OTP_COOLDOWN_SECONDS,
 } from "@/lib/mobile-otp";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 import type { RowDataPacket } from "mysql2/promise";
 
 const sendMobileSchema = z.object({
@@ -19,8 +19,13 @@ const sendMobileSchema = z.object({
     ),
 });
 
+function jitterDelay(): Promise<void> {
+  const ms = 60 + Math.floor(Math.random() * 60);
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function POST(request: NextRequest) {
-  const rl = checkRateLimit(request, "send-mobile-otp", 15, 60_000);
+  const rl = await checkRateLimitDistributed(request, "send-mobile-otp", 15, 60_000);
   if (!rl.allowed) {
     return fail("Too many OTP requests. Please wait before trying again.", 429);
   }
@@ -40,7 +45,15 @@ export async function POST(request: NextRequest) {
       [phone]
     );
     if (existing) {
-      return fail("An account with this mobile number already exists", 409);
+      await jitterDelay();
+      return ok(
+        {
+          phone,
+          otpSent: true,
+          cooldownSeconds: MOBILE_OTP_COOLDOWN_SECONDS,
+        },
+        "If this mobile number is eligible for registration, a 6-digit OTP has been sent."
+      );
     }
 
     const res = await issueMobileOtp(phone, "REGISTER");
@@ -55,12 +68,8 @@ export async function POST(request: NextRequest) {
         phone,
         otpSent: true,
         cooldownSeconds: MOBILE_OTP_COOLDOWN_SECONDS,
-        smsConfigured: Boolean(res.sent),
-        channel: res.channel,
       },
-      res.sent
-        ? "Verification OTP sent to your mobile number."
-        : "OTP generated. SMS gateway credentials are required in server configuration for live SMS delivery."
+      "If this mobile number is eligible for registration, a 6-digit OTP has been sent."
     );
   } catch (err) {
     console.error("Send mobile OTP error:", err);

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import {
   badRequest,
+  fail,
   notFound,
   ok,
   serverError,
@@ -10,8 +11,9 @@ import {
 import { resolveCartContext } from "@/lib/cart";
 import { pool } from "@/lib/db";
 import { ensureInvoiceForOrder } from "@/lib/orders";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { verifyRazorpayPaymentSignature } from "@/lib/razorpay";
-import type { RowDataPacket } from "mysql2/promise";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 const verifySchema = z.object({
   orderNumber: z.string().min(1).max(50),
@@ -21,6 +23,11 @@ const verifySchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const rl = checkRateLimit(request, "payment-verify", 20, 60_000);
+  if (!rl.allowed) {
+    return fail("Too many payment verification requests. Please wait.", 429);
+  }
+
   const conn = await pool.getConnection();
   try {
     const ctx = await resolveCartContext(request);
@@ -70,14 +77,81 @@ export async function POST(request: NextRequest) {
     }
     const order = oRows[0];
 
-    await conn.execute(
-      `UPDATE payments
-       SET gateway_payment_id = ?, gateway_signature = ?, status = 'CAPTURED', completed_at = NOW(), updated_at = NOW()
-       WHERE order_id = ? AND gateway_order_id = ?`,
-      [razorpayPaymentId, razorpaySignature, order.id, razorpayOrderId]
+    if (String(order.order_status).toUpperCase() === "CANCELLED") {
+      await conn.rollback();
+      return badRequest("Cannot verify payment for a cancelled order");
+    }
+
+    // Lock and validate the matching payment row for this exact order & gateway_order_id
+    const [pRows] = await conn.query<
+      (RowDataPacket & {
+        id: number;
+        amount: string | number;
+        currency: string;
+        status: string;
+      })[]
+    >(
+      `SELECT id, amount, currency, status
+       FROM payments
+       WHERE order_id = ? AND gateway_order_id = ?
+       LIMIT 1 FOR UPDATE`,
+      [order.id, razorpayOrderId]
     );
 
-    if (order.payment_status !== "PAID") {
+    if (pRows.length === 0) {
+      await conn.rollback();
+      return notFound("Matching payment record not found for this order");
+    }
+    const paymentRow = pRows[0];
+
+    // Amount & currency integrity check
+    const orderAmount = Number(order.final_payable_amount);
+    const paymentAmount = Number(paymentRow.amount);
+    if (
+      !Number.isFinite(paymentAmount) ||
+      Math.abs(paymentAmount - orderAmount) > 0.01 ||
+      String(paymentRow.currency || "INR").toUpperCase() !== "INR"
+    ) {
+      await conn.rollback();
+      return badRequest("Payment amount or currency mismatch");
+    }
+
+    // Idempotent replay handling if already captured & paid
+    if (
+      String(order.payment_status).toUpperCase() === "PAID" &&
+      String(paymentRow.status).toUpperCase() === "CAPTURED"
+    ) {
+      await conn.commit();
+      return ok(
+        {
+          orderNumber,
+          paymentStatus: "PAID",
+          gatewayPaymentId: razorpayPaymentId,
+          gatewayOrderId: razorpayOrderId,
+          amount: orderAmount,
+        },
+        "Payment already verified"
+      );
+    }
+
+    if (String(paymentRow.status).toUpperCase() === "FAILED") {
+      await conn.rollback();
+      return badRequest("Cannot capture a failed payment record");
+    }
+
+    const [payRes] = await conn.execute<ResultSetHeader>(
+      `UPDATE payments
+       SET gateway_payment_id = ?, gateway_signature = ?, status = 'CAPTURED', completed_at = NOW(), updated_at = NOW()
+       WHERE id = ? AND order_id = ? AND status IN ('CREATED', 'PENDING')`,
+      [razorpayPaymentId, razorpaySignature, paymentRow.id, order.id]
+    );
+
+    if (payRes.affectedRows !== 1) {
+      await conn.rollback();
+      return badRequest("Payment record could not be transitioned to CAPTURED");
+    }
+
+    if (String(order.payment_status).toUpperCase() !== "PAID") {
       await conn.execute(
         `UPDATE orders
          SET payment_status = 'PAID', order_status = 'CONFIRMED', paid_at = NOW(), updated_at = NOW()
@@ -105,7 +179,7 @@ export async function POST(request: NextRequest) {
         paymentStatus: "PAID",
         gatewayPaymentId: razorpayPaymentId,
         gatewayOrderId: razorpayOrderId,
-        amount: Number(order.final_payable_amount),
+        amount: orderAmount,
       },
       "Payment verified successfully"
     );

@@ -96,9 +96,31 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const proto = request.headers.get("x-forwarded-proto") || request.nextUrl.protocol.replace(":", "") || "http";
-    const host = request.headers.get("x-forwarded-host") || request.headers.get("host") || request.nextUrl.host;
-    const url = `${proto}://${host}/api/v1/media/products/${filename}`;
+    const publicApiBase = process.env.PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+    let url = `/api/v1/media/products/${filename}`;
+    if (publicApiBase) {
+      url = `${publicApiBase}/api/v1/media/products/${filename}`;
+    } else {
+      const trustedHosts = new Set([
+        "localhost:8080",
+        "127.0.0.1:8080",
+        "nova-petzlife.onrender.com",
+        "novapetzlife.com",
+        "admin.novapetzlife.com",
+        ...(process.env.ALLOWED_HOSTS || "")
+          .split(",")
+          .map((h) => h.trim().toLowerCase())
+          .filter(Boolean),
+      ]);
+      const candidateHost = (request.headers.get("host") || "").trim().toLowerCase();
+      if (trustedHosts.has(candidateHost)) {
+        const proto =
+          candidateHost.startsWith("localhost:") || candidateHost.startsWith("127.0.0.1:")
+            ? "http"
+            : "https";
+        url = `${proto}://${candidateHost}/api/v1/media/products/${filename}`;
+      }
+    }
 
     return ok({ url, filename, size: file.size }, "Image uploaded successfully");
   } catch (err) {

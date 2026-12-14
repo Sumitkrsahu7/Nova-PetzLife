@@ -1,18 +1,22 @@
 import { NextRequest } from "next/server";
-import { badRequest, ok, serverError, unauthorized } from "@/lib/api-response";
+import { badRequest, fail, ok, serverError, unauthorized } from "@/lib/api-response";
+import { checkRateLimitDistributed, getClientIp } from "@/lib/rate-limit";
 import {
   buildAuthResponsePayload,
   generateRefreshToken,
+  getAccessExpirationMs,
   getUserByEmailWithRoles,
   hashRefreshToken,
   signAccessToken,
 } from "@/lib/auth";
 import {
   AuthPortal,
+  clearAccessCookie,
   clearRefreshCookie,
   getRefreshCookieName,
   getSessionLifetimeMs,
   NORMAL_SESSION_EXPIRY_MS,
+  setAccessCookie,
   setRefreshCookie,
   touchSessionOnRefresh,
 } from "@/lib/session-activity";
@@ -28,6 +32,10 @@ interface RefreshRow extends RowDataPacket {
 }
 
 export async function POST(request: NextRequest) {
+  const rl = await checkRateLimitDistributed(request, "auth-refresh", 30, 60_000);
+  if (!rl.allowed) {
+    return fail("Too many token refresh requests. Please wait.", 429);
+  }
   try {
     const body = (await request.json().catch(() => null)) as {
       refreshToken?: string;
@@ -39,12 +47,20 @@ export async function POST(request: NextRequest) {
         ? "ADMIN"
         : "CUSTOMER";
 
-    const rawToken =
-      (typeof body?.refreshToken === "string" && body.refreshToken.trim()) ||
+    const bodyToken =
+      typeof body?.refreshToken === "string" ? body.refreshToken.trim() : "";
+    const cookieToken =
       request.cookies.get(getRefreshCookieName(portalHint))?.value ||
       request.cookies.get("nova_cust_rt")?.value ||
       request.cookies.get("nova_admin_rt")?.value ||
       "";
+    const rawToken = bodyToken || cookieToken;
+
+    if (!bodyToken && cookieToken) {
+      if (request.headers.get("x-requested-with") !== "XMLHttpRequest") {
+        return fail("CSRF protection header required", 403);
+      }
+    }
 
     if (rawToken.length < 10) {
       return badRequest("Refresh token is required");
@@ -66,6 +82,7 @@ export async function POST(request: NextRequest) {
       new Date(tokenRow.expires_at).getTime() <= Date.now()
     ) {
       const resp = unauthorized("Invalid or expired refresh token");
+      clearAccessCookie(resp, portalHint);
       clearRefreshCookie(resp, portalHint);
       return resp;
     }
@@ -77,9 +94,7 @@ export async function POST(request: NextRequest) {
 
     const newRefreshToken = generateRefreshToken();
     const newHash = hashRefreshToken(newRefreshToken);
-    const ip =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "127.0.0.1";
+    const ip = getClientIp(request);
 
     // Preliminary expiry; touchSessionOnRefresh preserves rememberMe lifetime
     const tentativeExpiry = new Date(Date.now() + NORMAL_SESSION_EXPIRY_MS);
@@ -98,6 +113,7 @@ export async function POST(request: NextRequest) {
       const resp = unauthorized(
         activityCheck.reason || "Session expired due to 30 minutes of inactivity"
       );
+      clearAccessCookie(resp, activityCheck.portal);
       clearRefreshCookie(resp, activityCheck.portal);
       return resp;
     }
@@ -135,6 +151,12 @@ export async function POST(request: NextRequest) {
         user: safeUser,
       }),
       "Token refreshed"
+    );
+    setAccessCookie(
+      response,
+      activityCheck.portal,
+      accessToken,
+      Math.floor(getAccessExpirationMs() / 1000)
     );
     setRefreshCookie(
       response,

@@ -1,20 +1,22 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { AdminGrowthService } from '../../core/services/admin-growth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
+import { CouponsComponent } from '../coupons/coupons.component';
 
 @Component({
   selector: 'app-marketing-hub',
   standalone: true,
-  imports: [CommonModule, FormsModule, BackButtonComponent],
+  imports: [CommonModule, FormsModule, BackButtonComponent, CouponsComponent],
   template: `
     <div class="admin-page">
       <div class="page-header">
         <div>
           <app-back-button></app-back-button>
-          <h1>Marketing, Welcome Offer &amp; Pet Campaigns</h1>
-          <p class="subtitle">Manage first-time welcome discounts, the Offer of the Day dog character, and pet-targeted WhatsApp/Push campaigns.</p>
+          <h1>Marketing, Offers &amp; Coupons Hub</h1>
+          <p class="subtitle">Manage promotional coupons, first-time welcome discounts, the Offer of the Day dog character, and pet-targeted WhatsApp/Push campaigns.</p>
         </div>
       </div>
 
@@ -30,6 +32,9 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
         </button>
         <button type="button" role="tab" [class.active]="activeTab === 'campaigns'" (click)="activeTab = 'campaigns'">
           📣 Pet Segments &amp; WhatsApp/Push
+        </button>
+        <button type="button" role="tab" [class.active]="activeTab === 'coupons'" (click)="activeTab = 'coupons'">
+          🎟️ Promotions &amp; Coupons
         </button>
       </div>
 
@@ -84,7 +89,7 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
             <input type="datetime-local" [(ngModel)]="welcomeValidUntilInput" name="validUntil" />
           </div>
           <div class="form-actions full">
-            <button type="submit" class="btn-primary" [disabled]="isSaving">Save Welcome Offer</button>
+            <button type="submit" class="btn-primary" [disabled]="isSaving || !isDailyFormValid">Save Welcome Offer</button>
           </div>
         </form>
 
@@ -154,7 +159,7 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
             <label><input type="checkbox" [(ngModel)]="dailyForm.replacePreviousActive" name="dReplace" /> Replace previous active offer</label>
           </div>
           <div class="form-actions full">
-            <button type="submit" class="btn-primary" [disabled]="isSaving">
+            <button type="submit" class="btn-primary" [disabled]="isSaving || !isDailyFormValid">
               {{ editingDailyId ? 'Update Daily Offer' : 'Publish Daily Offer' }}
             </button>
             <button *ngIf="editingDailyId" type="button" class="btn-secondary" (click)="resetDailyForm()">Cancel Edit</button>
@@ -256,7 +261,7 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
             <textarea rows="3" [(ngModel)]="campaignForm.messageTemplate" name="cMsg" required placeholder="Write a personalized promotional message for pet parents..."></textarea>
           </div>
           <div class="form-actions full">
-            <button type="submit" class="btn-primary" [disabled]="isSaving">
+            <button type="submit" class="btn-primary" [disabled]="isSaving || !isDailyFormValid">
               {{ isSaving ? 'Sending...' : 'Send Consented Campaign' }}
             </button>
           </div>
@@ -312,6 +317,11 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
           </table>
         </div>
       </section>
+
+      <!-- TAB 4: PROMOTIONS & COUPONS -->
+      <section *ngIf="activeTab === 'coupons'" class="panel-card">
+        <app-coupons [embedded]="true"></app-coupons>
+      </section>
     </div>
   `,
   styles: [`
@@ -334,7 +344,7 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
       label { font-size: 0.82rem; font-weight: 700; color: #334155; }
       input, select, textarea { padding: 0.55rem 0.75rem; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 0.9rem; font-family: inherit; } }
     .form-actions { display: flex; gap: 0.75rem; flex-wrap: wrap; }
-    .btn-primary { background: #248B58; color: #FFF; border: none; padding: 0.6rem 1.2rem; border-radius: 8px; font-weight: 700; cursor: pointer; &:hover { background: #155C3B; } }
+    .btn-primary { background: #248B58; color: #FFF; border: none; padding: 0.6rem 1.2rem; border-radius: 8px; font-weight: 700; cursor: pointer; &:hover:not(:disabled) { background: #155C3B; } &:disabled { opacity: 0.5; cursor: not-allowed; } }
     .btn-secondary { background: #F1F5F9; color: #1E293B; border: 1px solid #CBD5E1; padding: 0.55rem 1rem; border-radius: 8px; font-weight: 600; cursor: pointer; }
     .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.85rem; margin-top: 1rem; }
     .stat-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 0.9rem; .stat-label { display: block; font-size: 0.78rem; color: #64748B; } strong { font-size: 1.35rem; color: #155C3B; } }
@@ -352,7 +362,7 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
   `]
 })
 export class MarketingHubComponent implements OnInit {
-  activeTab: 'welcome' | 'daily' | 'campaigns' = 'welcome';
+  activeTab: 'welcome' | 'daily' | 'campaigns' | 'coupons' = 'welcome';
   isSaving = false;
   successMsg = '';
   errorMsg = '';
@@ -384,9 +394,16 @@ export class MarketingHubComponent implements OnInit {
     messageTemplate: "Your pet's favourite food is available with a special discount today!"
   };
 
-  constructor(private growthService: AdminGrowthService) {}
+  constructor(
+    private growthService: AdminGrowthService,
+    private route: ActivatedRoute
+  ) {}
 
   ngOnInit(): void {
+    const tabParam = this.route.snapshot.queryParamMap.get('tab') || this.route.snapshot.data['defaultTab'];
+    if (tabParam === 'welcome' || tabParam === 'daily' || tabParam === 'campaigns' || tabParam === 'coupons') {
+      this.activeTab = tabParam;
+    }
     this.loadWelcome();
     this.loadDailyOffers();
     this.loadSegments();
@@ -433,7 +450,17 @@ export class MarketingHubComponent implements OnInit {
     });
   }
 
+  get isDailyFormValid(): boolean {
+    const titleOk = String(this.dailyForm.title ?? '').trim().length > 0;
+    const descOk = String(this.dailyForm.description ?? '').trim().length > 0;
+    const discountVal = Number(this.dailyForm.discountValue);
+    const discountOk = Number.isFinite(discountVal) && discountVal >= 1 &&
+      (this.dailyForm.discountType !== 'PERCENTAGE' || discountVal <= 100);
+    return titleOk && descOk && discountOk;
+  }
+
   saveDailyOffer(): void {
+    if (!this.isDailyFormValid || this.isSaving) return;
     this.isSaving = true;
     const payload = {
       ...this.dailyForm,

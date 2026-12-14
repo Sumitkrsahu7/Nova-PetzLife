@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { badRequest, ok, serverError } from "@/lib/api-response";
+import { badRequest, fail, ok, serverError } from "@/lib/api-response";
 import { verifyEmailOtp } from "@/lib/email-otp";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 
 const validateSchema = z.object({
   email: z.string().email().max(255),
@@ -9,6 +10,10 @@ const validateSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const rl = await checkRateLimitDistributed(request, "reset-password-validate", 15, 60_000);
+  if (!rl.allowed) {
+    return fail("Too many OTP verification attempts. Please try again shortly.", 429);
+  }
   try {
     const body = await request.json().catch(() => null);
     const parsed = validateSchema.safeParse(body);
