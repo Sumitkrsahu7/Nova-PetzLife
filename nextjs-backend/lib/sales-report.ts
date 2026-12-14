@@ -59,28 +59,34 @@ export function getPeriodRange(period: string, dateStr: string) {
   const m = anchor.getUTCMonth();
   const d = anchor.getUTCDate();
 
-  let start: Date;
-  let end: Date;
+  const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+  let startIstMs: number;
+  let endIstMs: number;
 
   if (period === "YEARLY") {
-    start = new Date(Date.UTC(y, 0, 1, 0, 0, 0));
-    end = new Date(Date.UTC(y, 11, 31, 23, 59, 59));
+    startIstMs = Date.UTC(y, 0, 1, 0, 0, 0);
+    endIstMs = Date.UTC(y, 11, 31, 23, 59, 59, 999);
   } else if (period === "MONTHLY") {
-    start = new Date(Date.UTC(y, m, 1, 0, 0, 0));
-    end = new Date(Date.UTC(y, m + 1, 0, 23, 59, 59));
+    startIstMs = Date.UTC(y, m, 1, 0, 0, 0);
+    endIstMs = Date.UTC(y, m + 1, 0, 23, 59, 59, 999);
   } else {
     const day = anchor.getUTCDay();
     const diffToMon = (day + 6) % 7;
-    start = new Date(Date.UTC(y, m, d - diffToMon, 0, 0, 0));
-    end = new Date(Date.UTC(y, m, d - diffToMon + 6, 23, 59, 59));
+    startIstMs = Date.UTC(y, m, d - diffToMon, 0, 0, 0);
+    endIstMs = Date.UTC(y, m, d - diffToMon + 6, 23, 59, 59, 999);
   }
+
+  const start = new Date(startIstMs - IST_OFFSET_MS);
+  const end = new Date(endIstMs - IST_OFFSET_MS);
 
   return {
     start,
     end,
-    formattedDateRange: `${start.toISOString().slice(0, 10)} to ${end
+    formattedDateRange: `${new Date(startIstMs).toISOString().slice(0, 10)} to ${new Date(
+      endIstMs
+    )
       .toISOString()
-      .slice(0, 10)}`,
+      .slice(0, 10)} (IST)`,
   };
 }
 
@@ -109,7 +115,8 @@ export async function getSalesReportData(periodInput: string, dateInput: string)
        FROM order_items oi
        INNER JOIN orders o ON o.id = oi.order_id
        WHERE o.created_at >= ? AND o.created_at <= ?
-         AND o.order_status <> 'CANCELLED'
+         AND o.order_status NOT IN ('CANCELLED', 'PENDING_PAYMENT', 'REFUNDED', 'FAILED')
+         AND COALESCE(o.payment_status, 'PENDING') <> 'REFUNDED'
        GROUP BY oi.product_name
        ORDER BY revenue DESC, units_sold DESC
        LIMIT 30`,

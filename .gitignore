@@ -70,6 +70,7 @@ docker-data/
 volumes/
 
 # Database backup files
+db/backups/
 *.dump
 *.dmp
 *.sql.bak
@@ -88,6 +89,14 @@ failsafe-reports/
 # Local project prompt / working notes
 /user_prompt_full.txt
 /docs
+/NOVA_PETZLIFE_CHANGES_2026-12-14.pdf
+
+# Confidential supplier price-list workbooks (local-only)
+db/product-import/*.xls
+db/product-import/*.xlsx
+db/product-import/*.csv
+db/product-import/*.json
+db/product-import/*.md
 
 # Local-only security, vulnerability, pentest, and remediation reports
 SECURITY_AUDIT.md

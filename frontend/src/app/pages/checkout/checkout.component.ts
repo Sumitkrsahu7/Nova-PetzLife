@@ -330,7 +330,8 @@ export class CheckoutComponent implements OnInit {
     this.couponValidationMessage = '';
     this.couponSuccessMessage = '';
 
-    this.promotionService.validateCoupon(code, subtotal).subscribe({
+    const couponBase = Math.max(0, subtotal - Number((this as any).quantityDiscount || 0));
+    this.promotionService.validateCoupon(code, couponBase).subscribe({
       next: res => {
         this.isApplyingCoupon = false;
         if (res?.success && res.data?.valid) {
@@ -522,7 +523,7 @@ export class CheckoutComponent implements OnInit {
       guestFirstName: this.recipientName.split(' ')[0] || 'Customer',
       guestLastName: this.recipientName.split(' ').slice(1).join(' ') || '',
       addressId: addressId,
-      address: !addressId ? {
+      deliveryAddress: !addressId ? {
         recipientName: this.recipientName.trim(),
         phone: this.phone.trim(),
         addressLine1: this.addressLine1.trim(),
@@ -576,11 +577,11 @@ export class CheckoutComponent implements OnInit {
           if (typeof (window as any).Razorpay !== 'undefined') {
             const options = {
               key: paymentOrder.keyId,
-              amount: paymentOrder.amountInPaise,
+              amount: paymentOrder.amountInPaise ?? (paymentOrder as any).amountPaise,
               currency: paymentOrder.currency,
               name: 'NOVA PETZLIFE',
               description: `Payment for Order #${orderNumber}`,
-              order_id: paymentOrder.razorpayOrderId,
+              order_id: paymentOrder.razorpayOrderId ?? (paymentOrder as any).gatewayOrderId,
               prefill: {
                 name: paymentOrder.customerName,
                 email: paymentOrder.customerEmail,

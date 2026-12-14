@@ -15,6 +15,12 @@ import {
   PaymentPricingInput,
   QuantityDiscountRuleInput,
 } from "./pricing";
+import {
+  calculateGstLineItem,
+  GstRateConfig,
+  isIntraStateSupply,
+  resolveInvoiceDocumentType,
+} from "./gst";
 import type {
   PoolConnection,
   ResultSetHeader,
@@ -433,11 +439,13 @@ export async function checkoutOrder(
     if (wRows.length > 0 && wRows[0].is_enabled && remaining > 0) {
       const w = wRows[0];
       const minP = Number(w.min_purchase_amount || 0);
+      const isCouponMode = w.offer_mode === "COUPON";
       const codeOk =
-        w.offer_mode !== "COUPON" ||
-        (couponCode &&
-          w.coupon_code &&
-          couponCode === w.coupon_code.toUpperCase());
+        !isCouponMode ||
+        (!appliedCouponId &&
+          Boolean(couponCode) &&
+          Boolean(w.coupon_code) &&
+          couponCode === w.coupon_code!.toUpperCase());
       if (remaining >= minP && codeOk) {
         const [rRows] = await conn.query<(RowDataPacket & { cnt: number })[]>(
           "SELECT COUNT(*) AS cnt FROM welcome_offer_redemptions WHERE customer_id = ? OR user_id = ? OR LOWER(normalized_email) = LOWER(?)",
@@ -501,12 +509,87 @@ export async function checkoutOrder(
           };
 
     const isCod = payload.paymentMethod === "COD";
+    const isUpi = payload.paymentMethod === "UPI";
+    const upiDiscountPct =
+      isUpi && pRows.length > 0 ? Number(pRows[0].upi_discount_percentage || 0) : 0;
+    const upiDiscount =
+      upiDiscountPct > 0 ? round2((remaining * upiDiscountPct) / 100) : 0;
+    remaining = round2(Math.max(0, remaining - upiDiscount));
+
     const codFee = isCod ? calculateCodFee(remaining, pricingCfg) : 0;
     const totalDiscount = round2(
-      quantityDiscount + couponDiscount + welcomeDiscount
+      quantityDiscount + couponDiscount + welcomeDiscount + upiDiscount
     );
     const deliveryCharge = delivEval.deliveryCharge;
-    const finalPayableAmount = round2(remaining + deliveryCharge + codFee);
+
+    // 4a. Authoritative per-item GST & HSN calculation (supplier state: Kerala)
+    const prodIdsForTax = Array.from(new Set(preparedItems.map((it) => it.productId)));
+    const taxConfigMap = new Map<number, GstRateConfig>();
+    if (prodIdsForTax.length > 0) {
+      const tPh = prodIdsForTax.map(() => "?").join(",");
+      const [taxRows] = await conn.query<
+        (RowDataPacket & {
+          product_id: number;
+          hsn_code: string | null;
+          cgst_rate: string | number;
+          sgst_rate: string | number;
+          igst_rate: string | number;
+          pricing_mode: string | null;
+        })[]
+      >(
+        `SELECT ptc.product_id, tc.hsn_code, tc.cgst_rate, tc.sgst_rate, tc.igst_rate, tc.pricing_mode
+         FROM product_tax_configurations ptc
+         JOIN tax_configurations tc ON tc.id = ptc.tax_config_id
+         WHERE ptc.product_id IN (${tPh}) AND tc.is_active = 1`,
+        prodIdsForTax
+      );
+      for (const tr of taxRows) {
+        taxConfigMap.set(Number(tr.product_id), {
+          hsnCode: tr.hsn_code || null,
+          cgstRate: Number(tr.cgst_rate || 0),
+          sgstRate: Number(tr.sgst_rate || 0),
+          igstRate: Number(tr.igst_rate || 0),
+          pricingMode: tr.pricing_mode === "EXCLUSIVE" ? "EXCLUSIVE" : "INCLUSIVE",
+        });
+      }
+    }
+
+    const recipientState = String(addressSnapshot?.state || "Kerala");
+    const intraState = isIntraStateSupply(recipientState, "Kerala");
+    const placeOfSupply = intraState ? "Kerala (32)" : recipientState;
+    const discountRatio = subtotal > 0 ? remaining / subtotal : 1;
+
+    let totalTaxAmount = 0;
+    let totalCgst = 0;
+    let totalSgst = 0;
+    let totalIgst = 0;
+    let exclusiveTaxToAdd = 0;
+
+    const itemTaxMap = new Map<
+      number,
+      ReturnType<typeof calculateGstLineItem>
+    >();
+    preparedItems.forEach((item, idx) => {
+      const cfg = taxConfigMap.get(item.productId) || null;
+      const postDiscountLine = round2(item.lineTotal * discountRatio);
+      const gst = calculateGstLineItem({
+        lineTotal: postDiscountLine,
+        config: cfg,
+        isIntraState: intraState,
+      });
+      itemTaxMap.set(idx, gst);
+      totalTaxAmount = round2(totalTaxAmount + gst.taxAmount);
+      totalCgst = round2(totalCgst + gst.cgstAmount);
+      totalSgst = round2(totalSgst + gst.sgstAmount);
+      totalIgst = round2(totalIgst + gst.igstAmount);
+      if (cfg?.pricingMode === "EXCLUSIVE") {
+        exclusiveTaxToAdd = round2(exclusiveTaxToAdd + gst.taxAmount);
+      }
+    });
+
+    const finalPayableAmount = round2(
+      remaining + exclusiveTaxToAdd + deliveryCharge + codFee
+    );
 
     // 4b. Authoritative server-side delivery slot, 2-hour buffer & capacity check
     let resolvedDeliverySlot: string | null = payload.deliverySlot || null;
@@ -578,17 +661,24 @@ export async function checkoutOrder(
     const [orderRes] = await conn.execute<ResultSetHeader>(
       `INSERT INTO orders (
         order_number, customer_id, order_status, total_amount, discount_amount,
-        delivery_charge, tax_amount, final_payable_amount, payment_status, payment_method,
+        upi_discount_amount, delivery_charge, tax_amount, total_cgst, total_sgst, total_igst,
+        place_of_supply, final_payable_amount, payment_status, payment_method,
         delivery_address_json, shop_distance_km, is_within_radius, delivery_slot,
         cod_fee, quantity_discount_amount, welcome_discount_amount, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'PENDING', ?, ?, ?, 1, ?, ?, ?, ?, NOW(), NOW())`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, 1, ?, ?, ?, ?, NOW(), NOW())`,
       [
         orderNumber,
         customerId,
         initialStatus,
         subtotal,
         totalDiscount,
+        upiDiscount,
         deliveryCharge,
+        totalTaxAmount,
+        totalCgst,
+        totalSgst,
+        totalIgst,
+        placeOfSupply,
         finalPayableAmount,
         payload.paymentMethod,
         JSON.stringify(addressSnapshot),
@@ -622,7 +712,9 @@ export async function checkoutOrder(
       }
     }
 
-    for (const item of preparedItems) {
+    for (let idx = 0; idx < preparedItems.length; idx++) {
+      const item = preparedItems[idx];
+      const gst = itemTaxMap.get(idx);
       const pol = policyMap.get(item.productId) || {
         returnAllowed: true,
         returnWindowDays: 7,
@@ -643,9 +735,10 @@ export async function checkoutOrder(
       await conn.execute(
         `INSERT INTO order_items (
           order_id, product_id, variant_id, product_name, brand_name, sku,
-          quantity, unit_price, total_price, tax_rate, tax_amount,
+          hsn_code, quantity, unit_price, total_price, taxable_amount,
+          tax_rate, cgst_rate, sgst_rate, igst_rate, tax_amount,
           return_policy_snapshot, refund_policy_snapshot, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, NOW())`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
         [
           orderId,
           item.productId,
@@ -653,9 +746,16 @@ export async function checkoutOrder(
           item.productName,
           item.brandName,
           item.sku,
+          gst?.hsnCode ?? null,
           item.quantity,
           item.unitPrice,
           item.lineTotal,
+          gst?.taxableAmount ?? item.lineTotal,
+          gst?.taxRate ?? 0,
+          gst?.cgstRate ?? 0,
+          gst?.sgstRate ?? 0,
+          gst?.igstRate ?? 0,
+          gst?.taxAmount ?? 0,
           itemReturnSnapshot,
           itemRefundSnapshot,
         ]
@@ -790,25 +890,32 @@ export async function ensureInvoiceForOrder(
     (RowDataPacket & {
       final_payable_amount: string | number;
       discount_amount: string | number;
+      tax_amount: string | number;
+      total_cgst: string | number;
+      total_sgst: string | number;
+      total_igst: string | number;
     })[]
-  >("SELECT final_payable_amount, discount_amount FROM orders WHERE id = ?", [
-    orderId,
-  ]);
+  >(
+    "SELECT final_payable_amount, discount_amount, tax_amount, total_cgst, total_sgst, total_igst FROM orders WHERE id = ?",
+    [orderId]
+  );
   if (oRows.length === 0) return;
 
   const total = Number(oRows[0].final_payable_amount);
-  const taxable = round2(total / 1.18);
-  const gst = round2(total - taxable);
-  const cgst = round2(gst / 2);
-  const sgst = round2(gst - cgst);
+  const taxTotal = Number(oRows[0].tax_amount || 0);
+  const cgst = Number(oRows[0].total_cgst || 0);
+  const sgst = Number(oRows[0].total_sgst || 0);
+  const igst = Number(oRows[0].total_igst || 0);
+  const taxable = round2(Math.max(0, total - taxTotal));
   const invNum = `INV-${new Date().getFullYear()}-${orderId}`;
+  const docType = resolveInvoiceDocumentType(taxTotal, process.env.STORE_GSTIN);
 
   await conn.execute(
     `INSERT INTO invoices (
       order_id, invoice_number, invoice_date, customer_name,
       total_taxable_value, total_cgst, total_sgst, total_igst,
       total_amount, document_type, discount_amount, created_at
-    ) VALUES (?, ?, CURDATE(), ?, ?, ?, ?, 0, ?, 'TAX_INVOICE', ?, NOW())`,
+    ) VALUES (?, ?, CURDATE(), ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
     [
       orderId,
       invNum,
@@ -816,7 +923,9 @@ export async function ensureInvoiceForOrder(
       taxable,
       cgst,
       sgst,
+      igst,
       total,
+      docType,
       Number(oRows[0].discount_amount || 0),
     ]
   );

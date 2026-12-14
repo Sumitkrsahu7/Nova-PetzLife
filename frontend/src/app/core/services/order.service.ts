@@ -11,7 +11,7 @@ export interface CheckoutPayload {
   guestFirstName?: string;
   guestLastName?: string;
   addressId?: number;
-  address?: {
+  deliveryAddress?: {
     recipientName: string;
     phone: string;
     addressLine1: string;

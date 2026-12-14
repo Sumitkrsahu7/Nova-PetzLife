@@ -75,7 +75,7 @@ export async function PUT(
     const d = parsed.data;
     const res = await execute(
       `UPDATE products
-       SET name = ?, description = ?, base_price = ?, discounted_price = ?,
+       SET name = ?, description = COALESCE(?, description), base_price = ?, discounted_price = ?,
            brand_id = COALESCE(?, brand_id), category_id = COALESCE(?, category_id),
            pet_type = COALESCE(?, pet_type),
            is_active = COALESCE(?, is_active),
