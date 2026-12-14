@@ -1,218 +1,105 @@
-# NOVA PETZLIFE — Production E-Commerce Platform
+# NOVA PETZLIFE — E-Commerce Platform
 
-A production-grade, enterprise-ready, multi-channel e-commerce platform engineered specifically for **NOVA PETZLIFE**, located at:
-> **Petzlife, Kuravankonam Junction, Kuravankonam Ambalamukku Road, Thiruvananthapuram, Kerala 695003, India**  
-> **Store Coordinates:** `8.528448, 76.953268`  
-> **Delivery Boundary:** 20.0 km radius (High-precision WGS-84 Geodesic & Urban Road Circuity Routing)
+A full-stack e-commerce platform for **NOVA PETZLIFE**, Thiruvananthapuram, Kerala, India (`8.528448, 76.953268`, 20 km local delivery radius).
 
 ---
 
-## 1. Architectural Overview & Repository Structure
-
-The repository maintains dedicated operational directories for full-stack standalone deployment:
+## 1. Architecture & Repository Structure
 
 ```text
-NOVA-PETZLIFE/
-├── frontend/             # Customer Storefront (Angular 17.3, Port 4200)
-├── admin/                # Back-Office Admin Portal (Angular 17.3, Port 4201)
-├── backend/              # Enterprise REST API (Java 21, Spring Boot 3.3.5, Port 8080)
-├── db/                   # MySQL 8.x Database Initialization & Flyway Migrations
-├── .env.example          # Environment Configuration Template (Zero Secrets Committed)
-├── DEPLOYMENT.md         # Production Standalone Executable JAR & Nginx Architecture
-└── README.md             # Production Architecture, Setup & Operational Manual
+Nova Petzlife/
+├── frontend/          # Customer Storefront (Angular 17.3, Port 4200)
+├── admin/             # Admin Control Portal (Angular 17.3, Port 4201)
+├── nextjs-backend/    # Next.js 16.5 App Router REST API (Port 8080)
+├── db/                # MySQL 8.x schemas, V1-V15 migrations, seeds & docs
+├── docs/              # Historical architecture & audit documentation
+├── .env.example       # Environment variable template (zero secrets)
+├── DEPLOYMENT.md      # Production & Render/Nginx deployment guide
+└── README.md          # Project overview & local development guide
 ```
 
-### High-Level System Flow
+### System Flow
 
 ```text
-CUSTOMERS (Port 4200)                         STORE STAFF / ADMINS (Port 4201)
-        │                                                     │
-        ▼                                                     ▼
-Customer Angular Storefront                           Admin Management Portal
-[Nginx Web Server / Static Root]                      [Nginx Web Server / Static Root]
-        │                                                     │
-        └───────────────────────┬─────────────────────────────┘
-                                │ HTTPS Reverse Proxy (/api/v1)
-                                ▼
-                   Spring Boot 3.3.5 Executable JAR (Port 8080)
-                 [Standalone Java 21 LTS Process / Systemd Service]
-                                │
-                ┌───────────────┴───────────────┐
-                ▼                               ▼
-     MySQL 8.4 LTS Database           External Integrations
-  [Native Database Server, Port 3306]  - Razorpay Official SDK Checkout
-  [Flyway Schema Migrations V1-V7]     - 2-Factor Delivery OTP Engine
-  [Strict novapetz DB Account]         - Leaflet & OpenStreetMap Routing
-                                       - Google Business Profile Sync
+CUSTOMERS (Port 4200)                   ADMINS / STAFF (Port 4201)
+   Angular Storefront                      Angular Admin Portal
+          │                                       │
+          └───────────────────┬───────────────────┘
+                              │ HTTPS / REST (/api/v1/*)
+                              ▼
+             Next.js 16 App Router API (Port 8080)
+             [nextjs-backend / Standalone Node 22]
+                              │
+              ┌───────────────┴───────────────┐
+              ▼                               ▼
+     MySQL 8.x Database               External Services
+   (mysql2/promise pool)          - Razorpay Checkout & Webhooks
+   - Schema & V1-V15 SQL          - Redis REST (Rate Limiting)
+                                  - SMTP / Resend (Email OTP)
+                                  - Leaflet / OpenStreetMap
 ```
 
 ---
 
-## 2. Core Business Principles & Invariants
+## 2. Technology Stack
 
-1. **20 km Delivery Serviceability & Geodesic Routing:**
-   - Geofenced within a 20.00 km radius of the Kuravankonam Junction hub (`8.528448, 76.953268`).
-   - Evaluates high-precision geodesic distance (WGS-84 ellipsoid) combined with South Indian urban road circuity modeling (~1.20–1.28x road network detour factor) to provide accurate straight-line bounds and realistic road transit estimates.
-2. **Zero Floating-Point Financial Arithmetic:**
-   - All monetary amounts, line-item totals, GST breakdowns, delivery fees, and discounts strictly utilize Java `BigDecimal` (with `RoundingMode.HALF_UP`) and MySQL `DECIMAL(12,2)`.
-3. **Strict Commercial Pet Scope (No Prescription Medicine):**
-   - The platform exclusively retails pet nutrition, food, treats, accessories, toys, hygiene supplies, grooming products, and owner-managed grooming appointments.
-   - Prescription pharmaceuticals and unlicensed veterinary advice features are strictly prohibited.
-4. **Owner-Controlled Policies with Immutable Checkout Snapshots:**
-   - Return and refund eligibility windows are configured per product by the store owner.
-   - At checkout, immutable policy snapshots (`returnPolicySnapshot`, `refundPolicySnapshot`) are recorded on `order_items` to protect against retroactively altered policies.
-5. **Indian E-Commerce Compliance:**
-   - GSTIN invoicing (`32ABCDE1234F1Z5`), HSN classification, SAC code `996813` for local delivery, Kerala intra-state CGST + SGST split, verified buyer review constraints, and 2-factor OTP delivery verification.
-6. **Immutable Audit Trail:**
-   - Every administrative status transition, price adjustment, inventory movement, and review moderation is logged in `audit_logs` with actor details, timestamps, IP addresses, and state diffs.
+| Component | Technology | Default Port | Documentation |
+| :--- | :--- | :---: | :--- |
+| **Customer Storefront** | Angular `17.3`, TypeScript, SCSS | `4200` | [frontend/README.md](file:///d:/Projects_StandAlone/Nova%20Petzlife/frontend/README.md) |
+| **Admin Portal** | Angular `17.3`, TypeScript, SCSS | `4201` | [admin/README.md](file:///d:/Projects_StandAlone/Nova%20Petzlife/admin/README.md) |
+| **Backend API** | Next.js `16.5.1`, React `19.3.1`, TypeScript, `mysql2` | `8080` | [nextjs-backend/README.md](file:///d:/Projects_StandAlone/Nova%20Petzlife/nextjs-backend/README.md) |
+| **Database** | MySQL `8.x` | `3306` | [db/README.md](file:///d:/Projects_StandAlone/Nova%20Petzlife/db/README.md) |
 
 ---
 
-## 3. Technology Stack
+## 3. Core Capabilities
 
-| Component | Technology | Version / Configuration | Default Port |
-|---|---|---|---|
-| **Customer Storefront** | Angular, TypeScript, SCSS | Angular 17.3.0, Standalone Components | `4200` |
-| **Admin Portal** | Angular, TypeScript, SCSS | Angular 17.3.0, Standalone Components | `4201` |
-| **Backend REST API** | Java, Spring Boot | Java 21 LTS, Spring Boot 3.3.5, Spring Security, JPA | `8080` |
-| **Database** | MySQL | MySQL 8.4 LTS Native Server (Connector/J 8.3+, Flyway MySQL) | `3306` |
-| **Reverse Proxy & Web Server** | Nginx | Nginx 1.22+ with TLS 1.3 & HTTP/2 | `80` / `443` |
-| **Process Supervision** | Systemd | Linux system service (`nova-petzlife.service`) | - |
-
-> [!NOTE]
-> **Zero Docker & Zero PostgreSQL Dependencies:** The project has been fully decoupled from Docker and PostgreSQL. It runs natively as a standard standalone Java 21 executable JAR, native MySQL 8.4+ database, and pre-compiled static Angular bundles served by Nginx.
+- **Authentication & RBAC:** JWT access tokens (`jose`), `HttpOnly` refresh cookies with rotation (`refresh_tokens`), `bcrypt` password hashing, and role/permission checks (`ROLE_SUPER_ADMIN`, `ROLE_STAFF_ADMIN`, `ROLE_CUSTOMER`).
+- **20 km Local Delivery Engine:** Haversine distance validation against the Kuravankonam store coordinates (`delivery.ts`), delivery slots, and order preparation buffers.
+- **Pricing, Coupons & Payments:** Quantity discounts, coupon validation, welcome offers, COD fee rules, and Razorpay order creation, HMAC verification, and webhook reconciliation.
+- **Registration & Recovery:** Email OTP (SMTP / Resend) and mobile OTP hooks with distributed rate limiting (`rate-limit.ts`).
+- **Admin Operations:** Product/variant/category/brand management, inventory adjustments, order fulfillment, returns, invoices, analytics, and sales CSV/PDF exports.
 
 ---
 
-## 4. Production Deployment (Standalone Executable JAR & Nginx)
+## 4. Local Development Setup
 
-For full step-by-step production setup, systemd unit definitions, SSL configuration, and backup scripts, see [DEPLOYMENT.md](file:///d:/Projects_StandAlone/Nova%20Petzlife/DEPLOYMENT.md).
+### Prerequisites
+- **Node.js 20+ / 22 LTS** & `npm`
+- **MySQL 8.0+ / 8.4 LTS**
 
-### Quick Production Deployment Summary
-
-#### 1. Setup MySQL Database
+### 1. Database Initialization
 ```bash
-# Execute initialization script to create database and application user
 mysql -u root -p < db/create_database_and_user.sql
+mysql -u novapetz -p nova_petzlife < db/migrations/V1__initial_schema.sql
+mysql -u novapetz -p nova_petzlife < db/migrations/V2__seed_baseline_data.sql
+mysql -u novapetz -p nova_petzlife < db/migrations/V3__google_reviews_and_media.sql
 ```
+*(See [db/README.md](file:///d:/Projects_StandAlone/Nova%20Petzlife/db/README.md) for `V4`–`V15` migration notes.)*
 
-#### 2. Build & Package Spring Boot Executable JAR
+### 2. Configure Environment
+Copy `.env.example` to `.env` (or `nextjs-backend/.env.local`) and fill in your local MySQL, `JWT_SECRET`, and Razorpay test credentials.
+
+### 3. Run Services Locally
 ```bash
-cd backend
-mvn clean package -DskipTests
-# Output: target/backend-0.0.1-SNAPSHOT.jar
-```
+# Backend API (Port 8080)
+cd nextjs-backend && npm install && npm run dev
 
-#### 3. Build Angular Frontends
-```bash
-# Build Customer Storefront
-cd ../frontend
-npm install
-npm run build
-# Output: dist/frontend/browser
+# Customer Storefront (Port 4200)
+cd frontend && npm install && npm start
 
-# Build Admin Portal
-cd ../admin
-npm install
-npm run build
-# Output: dist/admin/browser
-```
-
-#### 4. Run the Backend Process
-```bash
-# With systemd or directly via Java 21:
-export SPRING_PROFILES_ACTIVE=prod
-export SPRING_DATASOURCE_URL="jdbc:mysql://localhost:3306/nova_petzlife?useSSL=false&serverTimezone=UTC&characterEncoding=UTF-8"
-export SPRING_DATASOURCE_USERNAME="novapetz"
-export SPRING_DATASOURCE_PASSWORD="your_secure_db_password"
-export JWT_SECRET="your_secure_256_bit_random_secret_key"
-export RAZORPAY_KEY_ID="your_razorpay_key"
-export RAZORPAY_KEY_SECRET="your_razorpay_secret"
-
-java -Xms512m -Xmx1024m -jar target/backend-0.0.1-SNAPSHOT.jar
+# Admin Portal (Port 4201)
+cd admin && npm install && npm start
 ```
 
 ---
 
-## 5. Local Development Setup
+## 5. Verification & Deployment
 
-### A. Spring Boot Backend (Port 8080)
-```bash
-cd backend
-
-# Configure local development environment
-cp .env.example .env
-
-# Run full integration test suite
-mvn test -Dspring.profiles.active=test
-
-# Start backend locally with MySQL
-mvn spring-boot:run
-```
-
-### B. Customer Frontend (Port 4200)
-```bash
-cd frontend
-npm install
-npm start
-# Access storefront at: http://localhost:4200
-```
-
-### C. Admin Application (Port 4201)
-```bash
-cd admin
-npm install
-npm start
-# Access admin portal at: http://localhost:4201
-```
-
----
-
-## 6. Database Schema & Flyway Migration Plan
-
-Database migrations reside in `backend/src/main/resources/db/migration/`:
-
-1. **`V1__initial_schema.sql`**: Core e-commerce entities (users, roles, permissions, stores, shop locations, products, variants, inventory, orders, items, payments, delivery slots, audit logs).
-2. **`V2__seed_baseline_data.sql`**: Baseline store configuration, permissions, Kuravankonam shop location, and default delivery parameters.
-3. **`V3__seed_storefront_catalog.sql`**: Curated product catalog, categories (cat food, dog food, grooming, hygiene, accessories), and initial stock levels.
-4. **`V4__seed_google_reviews.sql`**: Physical store Google Reviews for Kuravankonam storefront listing.
-5. **`V5__seed_demo_accounts.sql`**: Demonstrative accounts for customer and staff roles with password hashes.
-6. **`V6__delivery_management.sql`**: Enhanced delivery slot scheduling, assignments, and coordinates.
-7. **`V7__system_hardening.sql`**: Constraints, indexes, and performance optimizations for high concurrency.
-
----
-
-## 7. Security Hardening & Compliance Specifications
-
-- **HTTP Security Headers:**
-  - `X-Frame-Options: DENY` (Clickjacking mitigation)
-  - `X-Content-Type-Options: nosniff` (MIME sniffing prevention)
-  - `Strict-Transport-Security: max-age=31536000; includeSubDomains` (HSTS enforced over HTTPS)
-- **Role-Based Access Control (RBAC):**
-  - `ROLE_CUSTOMER`: Access to catalog, cart, checkout, personal orders, reviews, pet profiles.
-  - `ROLE_STAFF_ADMIN`: Inventory updates, order fulfillment, delivery assignment, support ticket replies.
-  - `ROLE_SUPER_ADMIN`: Store configuration, staff management, audit log inspection, review moderation.
-- **Process & Server Security:**
-  - Dedicated unprivileged system user (`novapetz`) executes the backend JAR process.
-  - MySQL application user is granted strictly required DML/DDL permissions on `nova_petzlife.*` (no administrative `ALL PRIVILEGES`).
-  - Production configurations enforce runtime injection of secrets (`JWT_SECRET`, database passwords) with zero plaintext fallbacks in version control.
-
----
-
-## 8. Verification & Test Suite Summary
-
-The backend integration test suite validates the customer and administrative workflows:
-- `BackendApplicationTests`: Context boot verification.
-- `DeliveryDistanceAndEligibilityIntegrationTest`: Kuravankonam 20 km boundary enforcement, high-precision geodesic calculation, and road routing estimation.
-- `CatalogAndInventoryIntegrationTest`: Hierarchical categories, brand isolation, stock tracking.
-- `CartAndCheckoutIntegrationTest`: Tax calculations (GST), delivery fee rules, checkout pipeline.
-- `PaymentAndInvoiceIntegrationTest`: Razorpay checkout integration, GST invoice generation (`32ABCDE1234F1Z5`).
-- `OrderLifecycleAndFulfillmentIntegrationTest`: Order transitions, OTP delivery verification, stock decrements.
-- `ReturnAndRefundIntegrationTest`: Return windows, policy snapshots, refund calculations.
-- `PromotionAndPetProfileIntegrationTest`: Coupons, discounts, pet profiles, life-stage pet food recommendations.
-- `ReviewAndGoogleBusinessIntegrationTest`: Product ratings, verified buyer badges, Google Business Profile live sync.
-- `AuditAndSecurityIntegrationTest`: Audit logging engine, HTTP security headers, admin query RBAC.
-
----
-
-© 2026 Nova Petzlife. All Rights Reserved. Engineered for excellence in Thiruvananthapuram, Kerala.
+- **Backend Typecheck & Unit Tests:**
+  ```bash
+  cd nextjs-backend
+  npx tsc --noEmit
+  npm run test:unit
+  ```
+- **Production Deployment:** See [DEPLOYMENT.md](file:///d:/Projects_StandAlone/Nova%20Petzlife/DEPLOYMENT.md) for Render Docker (`nextjs-backend/Dockerfile`), Nginx static hosting, and security headers.
