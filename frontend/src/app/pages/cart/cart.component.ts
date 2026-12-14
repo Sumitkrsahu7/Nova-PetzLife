@@ -69,6 +69,12 @@ export class CartComponent implements OnInit {
           this.quantityDiscount = Number(d.quantityDiscount || 0);
           this.welcomeDiscount = Number(d.welcomeDiscount || 0);
           this.appliedQuantityRules = Array.isArray(d.appliedQuantityRules) ? d.appliedQuantityRules : [];
+          if (d.freeDeliveryThreshold !== undefined && d.freeDeliveryThreshold !== null) {
+            this.freeDeliveryThreshold = Number(d.freeDeliveryThreshold);
+          }
+          if (d.deliveryCharge !== undefined && d.deliveryCharge !== null && this.cart && this.cart.subtotal < this.freeDeliveryThreshold) {
+            this.standardDeliveryFee = Number(d.deliveryCharge);
+          }
         }
       },
       error: () => {}

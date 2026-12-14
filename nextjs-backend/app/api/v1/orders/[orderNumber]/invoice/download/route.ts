@@ -101,42 +101,62 @@ export async function GET(
       }
     } catch {}
 
+    const gstinLine = process.env.STORE_GSTIN
+      ? [`Supplier GSTIN       : ${process.env.STORE_GSTIN}`]
+      : [];
+    const placeOfSupply =
+      order.place_of_supply || `${shop?.state || "Kerala"} (32)`;
+
     const lines: string[] = [
       `${shop?.shop_name || "NOVA PETZLIFE"} - ${process.env.STORE_GSTIN ? "TAX INVOICE" : "ORDER RECEIPT"}`,
-      `${shop?.address_line || "Kuravankonam"}, ${shop?.city || "Thiruvananthapuram"} - ${shop?.pin_code || "695003"}`,
+      `${shop?.address_line || "Kuravankonam"}, ${shop?.city || "Thiruvananthapuram"}, ${shop?.state || "Kerala"} - ${shop?.pin_code || "695003"}`,
+      ...gstinLine,
       "==========================================================================",
       `Invoice / Receipt No : ${invoiceNo}`,
       `Order Number         : ${order.order_number}`,
       `Order Date (IST)     : ${formatIst(order.created_at)}`,
+      `Place of Supply      : ${placeOfSupply}`,
       `Payment              : ${order.payment_method} (${order.payment_status})`,
       `Customer             : ${custName}`,
       ...(addrText ? wrapText(`Delivery Address     : ${addrText}`, 74) : []),
       "--------------------------------------------------------------------------",
-      "#   ITEM                                    QTY    UNIT(INR)    TOTAL(INR)",
+      "#   ITEM (HSN)                            QTY    TAXABLE      TOTAL(INR)",
       "--------------------------------------------------------------------------",
     ];
 
     items.forEach((it, idx) => {
-      const fullName = `${it.product_name || it.joined_product_name || "Item"}${it.joined_variant_name ? ` (${it.joined_variant_name})` : ""}`;
+      const hsnLabel = it.hsn_code ? ` [HSN:${it.hsn_code}]` : "";
+      const fullName = `${it.product_name || it.joined_product_name || "Item"}${it.joined_variant_name ? ` (${it.joined_variant_name})` : ""}${hsnLabel}`;
       const wrapped = wrapText(fullName, 38);
       const qty = String(Number(it.quantity || 1));
-      const unit = Number(it.unit_price || 0).toFixed(2);
+      const taxable = Number(
+        it.taxable_amount ?? it.total_price ?? Number(it.unit_price || 0) * Number(it.quantity || 1)
+      ).toFixed(2);
       const total = Number(
         it.total_price ?? Number(it.unit_price || 0) * Number(it.quantity || 1)
       ).toFixed(2);
 
       lines.push(
-        `${String(idx + 1).padEnd(4)}${wrapped[0].padEnd(40)}${qty.padStart(3)}    ${unit.padStart(9)}    ${total.padStart(10)}`
+        `${String(idx + 1).padEnd(4)}${wrapped[0].padEnd(40)}${qty.padStart(3)}  ${taxable.padStart(9)}  ${total.padStart(10)}`
       );
       for (let k = 1; k < wrapped.length; k++) {
         lines.push(`    ${wrapped[k]}`);
       }
     });
 
+    const totalTaxable = Number(inv?.total_taxable_value ?? Math.max(0, Number(order.final_payable_amount || 0) - Number(order.tax_amount || 0)));
+    const totalCgst = Number(inv?.total_cgst ?? order.total_cgst ?? 0);
+    const totalSgst = Number(inv?.total_sgst ?? order.total_sgst ?? 0);
+    const totalIgst = Number(inv?.total_igst ?? order.total_igst ?? 0);
+
     lines.push(
       "--------------------------------------------------------------------------",
       `Subtotal             : INR ${Number(order.total_amount || 0).toFixed(2)}`,
       `Discount             : -INR ${Number(order.discount_amount || 0).toFixed(2)}`,
+      `Taxable Value        : INR ${totalTaxable.toFixed(2)}`,
+      ...(totalCgst > 0 ? [`CGST                 : INR ${totalCgst.toFixed(2)}`] : []),
+      ...(totalSgst > 0 ? [`SGST                 : INR ${totalSgst.toFixed(2)}`] : []),
+      ...(totalIgst > 0 ? [`IGST                 : INR ${totalIgst.toFixed(2)}`] : []),
       `Delivery Charge      : INR ${Number(order.delivery_charge || 0).toFixed(2)}`,
       `COD Fee              : INR ${Number(order.cod_fee || 0).toFixed(2)}`,
       `FINAL PAYABLE        : INR ${Number(order.final_payable_amount || 0).toFixed(2)}`,

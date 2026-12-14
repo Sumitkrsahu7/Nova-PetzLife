@@ -36,19 +36,19 @@ export async function POST(
     }
 
     const order = rows[0];
-    if (!["PENDING", "CONFIRMED", "PROCESSING"].includes(String(order.order_status))) {
+    if (!["PENDING", "PENDING_PAYMENT", "CONFIRMED", "PROCESSING"].includes(String(order.order_status))) {
       await conn.rollback();
       return badRequest(`Order cannot be cancelled in ${order.order_status} status`);
     }
 
     await conn.execute(
-      "UPDATE orders SET order_status = 'CANCELLED', updated_at = NOW() WHERE id = ?",
-      [order.id]
+      "UPDATE orders SET order_status = 'CANCELLED', cancellation_reason = ?, cancelled_at = NOW(), cancelled_by = ?, updated_at = NOW() WHERE id = ?",
+      [reason, ctx.user.email, order.id]
     );
     await conn.execute(
-      `INSERT INTO order_status_history (order_id, status, notes, created_at)
-       VALUES (?, 'CANCELLED', ?, NOW())`,
-      [order.id, reason]
+      `INSERT INTO order_status_history (order_id, previous_status, new_status, changed_by, reason, created_at)
+       VALUES (?, ?, 'CANCELLED', ?, ?, NOW())`,
+      [order.id, order.order_status, ctx.user.email, reason]
     );
 
     const [items] = await conn.query<RowDataPacket[]>(
@@ -58,13 +58,13 @@ export async function POST(
     for (const it of items) {
       if (it.variant_id) {
         await conn.execute(
-          "UPDATE product_variants SET available_stock = available_stock + ? WHERE id = ?",
-          [it.quantity, it.variant_id]
+          "UPDATE product_variants SET available_stock = available_stock + ?, reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE id = ?",
+          [it.quantity, it.quantity, it.variant_id]
         );
       } else {
         await conn.execute(
-          "UPDATE inventory SET available_stock = available_stock + ? WHERE product_id = ?",
-          [it.quantity, it.product_id]
+          "UPDATE inventory SET available_stock = available_stock + ?, reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE product_id = ? LIMIT 1",
+          [it.quantity, it.quantity, it.product_id]
         );
       }
     }

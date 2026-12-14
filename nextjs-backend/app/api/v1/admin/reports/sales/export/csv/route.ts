@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { fail } from "@/lib/api-response";
 import { requireAdminPermission } from "@/lib/auth";
 import { getSalesReportData } from "@/lib/sales-report";
+import { sanitizeCsvCell } from "@/lib/gst";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAdminPermission(request, ["VIEW_ANALYTICS"]);
@@ -29,7 +30,7 @@ export async function GET(request: NextRequest) {
         r.grandTotal,
         r.customerEmail,
       ]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .map((v) => sanitizeCsvCell(v))
         .join(",")
     );
 

@@ -15,12 +15,15 @@ export async function POST(
 
   const body = await request.json().catch(() => ({}));
   const approved = body?.approved !== false;
+  const isResellable =
+    typeof body?.isResellable === "boolean" ? (body.isResellable ? 1 : 0) : null;
   const nextStatus = approved ? "APPROVED" : "REJECTED";
 
   try {
+    // Note: inventory is intentionally NOT auto-restocked on return inspection per store policy.
     const res = await execute(
-      "UPDATE return_requests SET status = ?, updated_at = NOW() WHERE id = ?",
-      [nextStatus, Number(id)]
+      "UPDATE return_requests SET status = ?, is_resellable = COALESCE(?, is_resellable), updated_at = NOW() WHERE id = ?",
+      [nextStatus, isResellable, Number(id)]
     );
     if (res.affectedRows === 0) return notFound("Return request not found");
     return ok({ id: Number(id), status: nextStatus }, `Return ${nextStatus.toLowerCase()}`);

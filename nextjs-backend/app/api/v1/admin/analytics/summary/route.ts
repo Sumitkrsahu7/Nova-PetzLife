@@ -15,6 +15,7 @@ export async function GET(request: NextRequest) {
         queryOne<RowDataPacket>(
           `SELECT
              COUNT(*) AS total_orders,
+             SUM(CASE WHEN payment_status = 'PAID' AND order_status <> 'CANCELLED' THEN 1 ELSE 0 END) AS paid_orders,
              SUM(CASE WHEN order_status = 'DELIVERED' THEN 1 ELSE 0 END) AS delivered_orders,
              SUM(CASE WHEN order_status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled_orders,
              SUM(CASE WHEN COALESCE(is_within_radius, 1) = 1 THEN 1 ELSE 0 END) AS within_20km
@@ -40,6 +41,7 @@ export async function GET(request: NextRequest) {
       ]);
 
     const totalOrders = Number(orderStats?.total_orders || 0);
+    const paidOrders = Number(orderStats?.paid_orders || 0);
     const totalRevenue = salesSummary.grossSales;
     const ordersByStatus: Record<string, number> = {};
     for (const r of statusRows) {
@@ -57,7 +59,7 @@ export async function GET(request: NextRequest) {
         deliveredOrders: Number(orderStats?.delivered_orders || 0),
         cancelledOrders: Number(orderStats?.cancelled_orders || 0),
         averageOrderValue:
-          totalOrders > 0 ? Math.round((totalRevenue / totalOrders) * 100) / 100 : 0,
+          paidOrders > 0 ? Math.round((totalRevenue / paidOrders) * 100) / 100 : 0,
         totalRefunded: salesSummary.totalRefunded,
         activeCouponsCount: Number(couponRow?.cnt || 0),
         lowStockCount: Number(lowStockRow?.cnt || 0),

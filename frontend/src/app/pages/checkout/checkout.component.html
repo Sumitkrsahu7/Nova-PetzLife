@@ -113,6 +113,11 @@
               </div>
 
               <div class="field-group">
+                <label>State *</label>
+                <input type="text" [(ngModel)]="state" placeholder="State (e.g. Kerala)" required>
+              </div>
+
+              <div class="field-group">
                 <label>PIN Code *</label>
                 <input type="text" [(ngModel)]="postalCode" (change)="runDeliveryCheck()" placeholder="Enter your 6-digit PIN code" required>
               </div>

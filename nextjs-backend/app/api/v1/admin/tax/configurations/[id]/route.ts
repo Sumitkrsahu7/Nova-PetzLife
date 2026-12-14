@@ -6,8 +6,12 @@ import { execute } from "@/lib/db";
 
 const taxUpdateSchema = z.object({
   taxName: z.string().min(1).max(100),
-  taxRate: z.coerce.number().min(0).max(100),
-  taxType: z.string().max(40).optional().default("GST"),
+  hsnCode: z.string().min(1).max(50).optional(),
+  cgstRate: z.coerce.number().min(0).max(50).optional(),
+  sgstRate: z.coerce.number().min(0).max(50).optional(),
+  igstRate: z.coerce.number().min(0).max(100).optional(),
+  taxRate: z.coerce.number().min(0).max(100).optional(),
+  pricingMode: z.enum(["INCLUSIVE", "EXCLUSIVE"]).optional().default("INCLUSIVE"),
   isActive: z.boolean().optional().default(true),
 });
 
@@ -27,14 +31,43 @@ export async function PUT(
 
   try {
     const d = parsed.data;
+    const fallbackTotal = d.taxRate ?? 0;
+    const cgstRate = d.cgstRate ?? Math.round((fallbackTotal / 2) * 100) / 100;
+    const sgstRate = d.sgstRate ?? Math.round((fallbackTotal - cgstRate) * 100) / 100;
+    const igstRate = d.igstRate ?? Math.round((cgstRate + sgstRate) * 100) / 100;
+
     const res = await execute(
       `UPDATE tax_configurations
-       SET tax_name = ?, tax_rate = ?, tax_type = ?, is_active = ?, updated_at = NOW()
+       SET tax_name = ?, hsn_code = COALESCE(?, hsn_code),
+           cgst_rate = ?, sgst_rate = ?, igst_rate = ?,
+           pricing_mode = ?, is_active = ?, updated_at = NOW()
        WHERE id = ?`,
-      [d.taxName.trim(), d.taxRate, d.taxType, d.isActive ? 1 : 0, Number(id)]
+      [
+        d.taxName.trim(),
+        d.hsnCode ? d.hsnCode.trim() : null,
+        cgstRate,
+        sgstRate,
+        igstRate,
+        d.pricingMode,
+        d.isActive ? 1 : 0,
+        Number(id),
+      ]
     );
     if (res.affectedRows === 0) return notFound("Tax configuration not found");
-    return ok({ id: Number(id), ...d }, "Tax configuration updated");
+    return ok(
+      {
+        id: Number(id),
+        taxName: d.taxName.trim(),
+        hsnCode: d.hsnCode?.trim(),
+        cgstRate,
+        sgstRate,
+        igstRate,
+        taxRate: igstRate,
+        pricingMode: d.pricingMode,
+        isActive: d.isActive,
+      },
+      "Tax configuration updated"
+    );
   } catch (err) {
     console.error("Admin tax config PUT error:", err);
     return serverError("Failed to update tax configuration");

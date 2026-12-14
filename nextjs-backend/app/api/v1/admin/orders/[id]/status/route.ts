@@ -49,18 +49,63 @@ export async function PATCH(
       return notFound("Order not found");
     }
 
-    const prevStatus = rows[0].order_status;
+    const prevStatus = String(rows[0].order_status);
+    const nextStatus = parsed.data.status;
+
+    const terminalStatuses = new Set(["CANCELLED", "DELIVERED", "REFUNDED"]);
+    if (prevStatus !== nextStatus && terminalStatuses.has(prevStatus)) {
+      await conn.rollback();
+      return badRequest(`Cannot transition order from ${prevStatus} to ${nextStatus}`);
+    }
+
     await conn.execute(
       "UPDATE orders SET order_status = ?, updated_at = NOW() WHERE id = ?",
-      [parsed.data.status, Number(id)]
+      [nextStatus, Number(id)]
     );
+
+    if (prevStatus !== "CANCELLED" && nextStatus === "CANCELLED") {
+      const [items] = await conn.query<
+        (RowDataPacket & { product_id: number; variant_id: number | null; quantity: number })[]
+      >("SELECT product_id, variant_id, quantity FROM order_items WHERE order_id = ?", [Number(id)]);
+      for (const it of items) {
+        if (it.variant_id) {
+          await conn.execute(
+            "UPDATE product_variants SET available_stock = available_stock + ?, reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE id = ?",
+            [it.quantity, it.quantity, it.variant_id]
+          );
+        } else {
+          await conn.execute(
+            "UPDATE inventory SET available_stock = available_stock + ?, reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE product_id = ? LIMIT 1",
+            [it.quantity, it.quantity, it.product_id]
+          );
+        }
+      }
+    } else if (prevStatus !== "DELIVERED" && nextStatus === "DELIVERED") {
+      const [items] = await conn.query<
+        (RowDataPacket & { product_id: number; variant_id: number | null; quantity: number })[]
+      >("SELECT product_id, variant_id, quantity FROM order_items WHERE order_id = ?", [Number(id)]);
+      for (const it of items) {
+        if (it.variant_id) {
+          await conn.execute(
+            "UPDATE product_variants SET current_stock = GREATEST(0, COALESCE(current_stock, available_stock) - ?), reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE id = ?",
+            [it.quantity, it.quantity, it.variant_id]
+          );
+        } else {
+          await conn.execute(
+            "UPDATE inventory SET current_stock = GREATEST(0, COALESCE(current_stock, available_stock) - ?), reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE product_id = ? LIMIT 1",
+            [it.quantity, it.quantity, it.product_id]
+          );
+        }
+      }
+    }
+
     await conn.execute(
       `INSERT INTO order_status_history (order_id, previous_status, new_status, changed_by, reason, created_at)
        VALUES (?, ?, ?, ?, ?, NOW())`,
       [
         Number(id),
         prevStatus,
-        parsed.data.status,
+        nextStatus,
         auth.user.email,
         parsed.data.reason || "Updated by admin",
       ]

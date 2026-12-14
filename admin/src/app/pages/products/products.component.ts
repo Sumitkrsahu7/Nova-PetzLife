@@ -686,12 +686,12 @@ export class ProductsComponent implements OnInit {
       discountedPrice: Number(this.editDiscountedPrice)
     };
 
-    // Update product via update endpoint
+    // Update product via update endpoint preserving existing metadata
     this.http.put<any>(`${environment.apiUrl}/admin/products/${this.selectedPriceProduct.id}`, {
       name: this.selectedPriceProduct.name,
       sku: this.selectedPriceProduct.sku,
-      brandId: 1,
-      categoryId: 1,
+      brandId: this.selectedPriceProduct.brandId,
+      categoryId: this.selectedPriceProduct.categoryId,
       basePrice: payload.basePrice,
       discountedPrice: payload.discountedPrice
     }).subscribe({

@@ -42,9 +42,19 @@ export async function POST(request: NextRequest) {
         customer_id: number;
         final_payable_amount: string | number;
         payment_status: string;
+        customer_name: string | null;
+        customer_email: string | null;
+        customer_phone: string | null;
       }
     >(
-      "SELECT id, order_number, customer_id, final_payable_amount, payment_status FROM orders WHERE order_number = ? AND customer_id = ? LIMIT 1",
+      `SELECT o.id, o.order_number, o.customer_id, o.final_payable_amount, o.payment_status,
+              CONCAT_WS(' ', c.first_name, c.last_name) AS customer_name,
+              c.email AS customer_email,
+              c.phone AS customer_phone
+       FROM orders o
+       LEFT JOIN customers c ON c.id = o.customer_id
+       WHERE o.order_number = ? AND o.customer_id = ?
+       LIMIT 1`,
       [parsed.data.orderNumber.trim(), ctx.customerId]
     );
 
@@ -71,9 +81,15 @@ export async function POST(request: NextRequest) {
       {
         orderNumber: order.order_number,
         gatewayOrderId: gwOrder.gatewayOrderId,
+        razorpayOrderId: gwOrder.gatewayOrderId,
         amountPaise: gwOrder.amountPaise,
+        amountInPaise: gwOrder.amountPaise,
+        amount,
         currency: gwOrder.currency,
         keyId: gwOrder.keyId,
+        customerName: (order.customer_name || "").trim(),
+        customerEmail: order.customer_email || ctx.user.email || "",
+        customerPhone: order.customer_phone || "",
       },
       "Razorpay order created"
     );

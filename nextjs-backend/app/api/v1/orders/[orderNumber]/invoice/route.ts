@@ -135,7 +135,9 @@ export async function GET(
         paymentMethod: order.payment_method,
         paymentStatus: order.payment_status,
         deliverySlot: order.delivery_slot || "Standard Local Delivery",
-        placeOfSupply: "Kerala (32)",
+        placeOfSupply:
+          order.place_of_supply ||
+          (addr?.state ? String(addr.state) : `${shop?.state || "Kerala"} (32)`),
         reverseCharge: "No",
         customerName:
           inv?.customer_name ||
@@ -156,19 +158,37 @@ export async function GET(
           const variantLbl = it.joined_variant_name
             ? ` (${it.joined_variant_name})`
             : "";
+          const taxableAmt = Number(it.taxable_amount ?? lineTotal);
+          const cgstR = Number(it.cgst_rate ?? (Number(it.tax_rate || 0) / 2));
+          const sgstR = Number(it.sgst_rate ?? (Number(it.tax_rate || 0) / 2));
+          const igstR = Number(it.igst_rate ?? 0);
+          const itemTax = Number(it.tax_amount || 0);
+          const totalRate = cgstR + sgstR + igstR;
+          const cgstAmt =
+            totalRate > 0 && cgstR > 0
+              ? Math.round(((itemTax * cgstR) / totalRate) * 100) / 100
+              : 0;
+          const sgstAmt =
+            totalRate > 0 && sgstR > 0
+              ? Math.round((itemTax - cgstAmt) * 100) / 100
+              : 0;
+          const igstAmt =
+            igstR > 0 ? Math.round(itemTax * 100) / 100 : 0;
           return {
             itemNumber: idx + 1,
             productName: `${prodName}${variantLbl}`,
             brandName: it.brand_name || it.joined_brand_name || "Novapetz",
             sku: it.sku || it.joined_sku || "-",
-            hsnCode: it.hsn_code || "2309",
+            hsnCode: it.hsn_code || null,
             quantity: qty,
             unitPrice,
-            taxableAmount: lineTotal,
-            cgstRate: Number(it.tax_rate || 0) / 2,
-            cgstAmount: Number(it.tax_amount || 0) / 2,
-            sgstRate: Number(it.tax_rate || 0) / 2,
-            sgstAmount: Number(it.tax_amount || 0) / 2,
+            taxableAmount: taxableAmt,
+            cgstRate: cgstR,
+            cgstAmount: cgstAmt,
+            sgstRate: sgstR,
+            sgstAmount: sgstAmt,
+            igstRate: igstR,
+            igstAmount: igstAmt,
             grossTotal: lineTotal,
             returnPolicySummary: "7-Day Return Policy",
           };
