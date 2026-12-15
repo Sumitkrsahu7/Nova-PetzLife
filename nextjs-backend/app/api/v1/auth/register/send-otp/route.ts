@@ -24,6 +24,25 @@ export async function POST(request: NextRequest) {
     }
 
     const email = parsed.data.email.trim().toLowerCase();
+    const cooldownRl = await checkRateLimitDistributed(
+      request,
+      "send-email-otp-cooldown",
+      1,
+      EMAIL_OTP_COOLDOWN_SECONDS * 1000,
+      email
+    );
+    if (!cooldownRl.allowed) {
+      const retryAfterSeconds = Math.max(
+        1,
+        cooldownRl.retryAfterSec || EMAIL_OTP_COOLDOWN_SECONDS
+      );
+      return fail(
+        `Please wait ${retryAfterSeconds}s before requesting another OTP.`,
+        429,
+        { retryAfterSeconds }
+      );
+    }
+
     const existing = await queryOne<RowDataPacket>(
       "SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1",
       [email]

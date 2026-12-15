@@ -325,7 +325,7 @@ import { CouponsComponent } from '../coupons/coupons.component';
     </div>
   `,
   styles: [`
-    .admin-page { padding: 1.5rem; max-width: 1280px; margin: 0 auto; }
+    .admin-page { padding: 0.5rem; max-width: 98%; margin: 0 auto; }
     .page-header { margin-bottom: 1.25rem; h1 { margin: 0.35rem 0 0.25rem; font-size: 1.55rem; color: #155C3B; } .subtitle { margin: 0; color: #64748B; font-size: 0.9rem; } }
     .alert { padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-weight: 600; font-size: 0.9rem; }
     .alert-success { background: #E7F5E9; color: #155C3B; border-left: 4px solid #248B58; }
@@ -397,7 +397,7 @@ export class MarketingHubComponent implements OnInit {
   constructor(
     private growthService: AdminGrowthService,
     private route: ActivatedRoute
-  ) {}
+  ) { }
 
   ngOnInit(): void {
     const tabParam = this.route.snapshot.queryParamMap.get('tab') || this.route.snapshot.data['defaultTab'];

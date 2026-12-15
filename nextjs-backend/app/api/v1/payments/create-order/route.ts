@@ -10,7 +10,7 @@ import {
 } from "@/lib/api-response";
 import { resolveCartContext } from "@/lib/cart";
 import { execute, queryOne } from "@/lib/db";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 import { createRazorpayGatewayOrder } from "@/lib/razorpay";
 import type { RowDataPacket } from "mysql2/promise";
 
@@ -19,7 +19,7 @@ const createOrderSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const rl = checkRateLimit(request, "payment-create-order", 15, 60_000);
+  const rl = await checkRateLimitDistributed(request, "payment-create-order", 15, 60_000);
   if (!rl.allowed) {
     return fail("Too many payment order requests. Please wait.", 429);
   }

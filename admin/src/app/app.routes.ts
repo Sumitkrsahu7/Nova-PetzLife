@@ -36,7 +36,7 @@ export const routes: Routes = [
   { path: 'support-tickets', component: SupportTicketsComponent, canActivate: [adminAuthGuard], data: { permissions: ['CUSTOMER_SUPPORT_VIEW', 'CUSTOMER_SUPPORT_EDIT'] } },
   { path: 'reviews', component: ReviewsComponent, canActivate: [adminAuthGuard] },
   { path: 'audit', component: AuditComponent, canActivate: [adminAuthGuard], data: { superAdminOnly: true } },
-  { path: 'products', component: ProductsComponent, canActivate: [adminAuthGuard], data: { permissions: ['PRODUCT_VIEW', 'PRODUCT_CREATE', 'PRODUCT_EDIT', 'MANAGE_PRODUCTS'] } },
+  { path: 'products', component: ProductsComponent, canActivate: [adminAuthGuard], data: { permissions: ['PRODUCT_VIEW', 'PRODUCT_CREATE', 'PRODUCT_EDIT', 'MANAGE_PRODUCTS', 'MANAGE_PRICING'] } },
   { path: 'inventory', component: InventoryComponent, canActivate: [adminAuthGuard], data: { permissions: ['INVENTORY_VIEW', 'INVENTORY_EDIT', 'MANAGE_INVENTORY'] } },
   { path: 'categories', component: CategoriesComponent, canActivate: [adminAuthGuard], data: { permissions: ['MANAGE_CATEGORIES', 'PRODUCT_VIEW', 'MANAGE_PRODUCTS'] } },
   { path: 'brands', component: BrandsComponent, canActivate: [adminAuthGuard], data: { permissions: ['MANAGE_BRANDS', 'PRODUCT_VIEW', 'MANAGE_PRODUCTS'] } },

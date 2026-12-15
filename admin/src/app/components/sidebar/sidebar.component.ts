@@ -57,13 +57,12 @@ export class SidebarComponent implements OnInit {
     {
       title: 'CATALOG & PRICING',
       items: [
-        { label: 'Products & Variants', icon: '🏷️', route: '/products', permissions: ['PRODUCT_VIEW', 'PRODUCT_CREATE', 'PRODUCT_EDIT', 'MANAGE_PRODUCTS'] },
+        { label: 'Products, Pricing & GST', icon: '🏷️', route: '/products', permissions: ['PRODUCT_VIEW', 'PRODUCT_CREATE', 'PRODUCT_EDIT', 'MANAGE_PRODUCTS', 'MANAGE_PRICING'] },
         { label: 'Category Hierarchy', icon: '📂', route: '/categories', permission: 'PRODUCT_VIEW' },
         { label: 'Brand Isolation', icon: '✨', route: '/brands', permission: 'PRODUCT_VIEW' },
         { label: 'Marketing, Offers & Coupons', icon: '🎁', route: '/marketing', badge: 'Active', badgeType: 'success', permissions: ['PRODUCT_VIEW', 'MANAGE_PRODUCTS', 'MANAGE_PRICING'] },
         { label: 'Hero Banners', icon: '🖼️', route: '/hero-banners', permission: 'PRODUCT_VIEW' },
-        { label: 'Qty Discounts & COD/UPI', icon: '💳', route: '/discount-payment-rules', permission: 'PRODUCT_VIEW' },
-        { label: 'Pricing Engine & GST', icon: '💰', route: '/pricing', permission: 'PRODUCT_VIEW' }
+        { label: 'Qty Discounts & COD/UPI', icon: '💳', route: '/discount-payment-rules', permission: 'PRODUCT_VIEW' }
       ]
     },
     {

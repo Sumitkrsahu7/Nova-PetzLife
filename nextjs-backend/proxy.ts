@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const DEFAULT_ORIGINS = [
-  "http://localhost:4200",
-  "http://localhost:4201",
+  ...(process.env.NODE_ENV === "production"
+    ? []
+    : ["http://localhost:4200", "http://localhost:4201"]),
   "https://nova-petzlife-frontend.onrender.com",
   "https://nova-petzlife-admin.onrender.com",
   "https://nova-petzlife.onrender.com",

@@ -1,14 +1,14 @@
 import { NextRequest } from "next/server";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
 import { query, queryOne } from "@/lib/db";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ orderNumber: string }> }
 ) {
-  const rl = checkRateLimit(request, "order-track", 30, 60_000);
+  const rl = await checkRateLimitDistributed(request, "order-track", 30, 60_000);
   if (!rl.allowed) {
     return fail("Too many tracking requests. Please wait before trying again.", 429);
   }

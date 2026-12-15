@@ -9,7 +9,7 @@ import {
 } from "@/lib/api-response";
 import { resolveCartContext } from "@/lib/cart";
 import { checkoutOrder } from "@/lib/orders";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 
 const checkoutSchema = z.object({
   addressId: z.coerce.number().int().positive().optional().nullable(),
@@ -36,7 +36,7 @@ const checkoutSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const rl = checkRateLimit(request, "checkout", 15, 60_000);
+  const rl = await checkRateLimitDistributed(request, "checkout", 15, 60_000);
   if (!rl.allowed) {
     return fail("Too many checkout attempts. Please wait before trying again.", 429);
   }

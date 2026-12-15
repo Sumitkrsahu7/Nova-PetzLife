@@ -1,8 +1,10 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
 import { AdminGrowthService } from '../../core/services/admin-growth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-hero-banners',
@@ -38,11 +40,25 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
           </div>
           <div class="form-field">
             <label>Desktop Image URL *</label>
-            <input type="text" [(ngModel)]="form.imageUrl" name="imageUrl" required placeholder="assets/images/shop/hero-dog.jpg" />
+            <div class="upload-row">
+              <input type="text" [(ngModel)]="form.imageUrl" name="imageUrl" required placeholder="https://... or upload an image" />
+              <label class="btn-upload" [class.disabled]="isUploadingDesktop">
+                {{ isUploadingDesktop ? 'Uploading...' : 'Upload' }}
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" (change)="onImageSelected($event, 'desktop')" [disabled]="isUploadingDesktop" hidden />
+              </label>
+            </div>
+            <img *ngIf="form.imageUrl" [src]="form.imageUrl" alt="Desktop banner preview" class="form-thumb" (error)="onPreviewError($event)" />
           </div>
           <div class="form-field">
             <label>Mobile Image URL (Optional)</label>
-            <input type="text" [(ngModel)]="form.mobileImageUrl" name="mobileImageUrl" placeholder="assets/images/shop/hero-dog-portrait.jpg" />
+            <div class="upload-row">
+              <input type="text" [(ngModel)]="form.mobileImageUrl" name="mobileImageUrl" placeholder="https://... or upload an image" />
+              <label class="btn-upload" [class.disabled]="isUploadingMobile">
+                {{ isUploadingMobile ? 'Uploading...' : 'Upload' }}
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" (change)="onImageSelected($event, 'mobile')" [disabled]="isUploadingMobile" hidden />
+              </label>
+            </div>
+            <img *ngIf="form.mobileImageUrl" [src]="form.mobileImageUrl" alt="Mobile banner preview" class="form-thumb" (error)="onPreviewError($event)" />
           </div>
           <div class="form-field">
             <label>CTA Text *</label>
@@ -68,7 +84,7 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
             <label><input type="checkbox" [(ngModel)]="form.isActive" name="isActive" /> Active on Storefront</label>
           </div>
           <div class="form-actions full">
-            <button type="submit" class="btn-primary" [disabled]="isSaving">{{ editingId ? 'Update Banner' : 'Create Banner' }}</button>
+            <button type="submit" class="btn-primary" [disabled]="isSaving || isUploadingDesktop || isUploadingMobile">{{ editingId ? 'Update Banner' : 'Create Banner' }}</button>
             <button *ngIf="editingId" type="button" class="btn-secondary" (click)="resetForm()">Cancel</button>
           </div>
         </form>
@@ -115,19 +131,22 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
     </div>
   `,
   styles: [`
-    .admin-page { padding: 1.5rem; max-width: 1280px; margin: 0 auto; }
+    .admin-page { padding: 0.5rem; max-width: 98%; margin: 0 auto; }
     .page-header { margin-bottom: 1.25rem; h1 { margin: 0.35rem 0 0.25rem; font-size: 1.55rem; color: #155C3B; } .subtitle { margin: 0; color: #64748B; font-size: 0.9rem; } }
     .alert { padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-weight: 600; }
     .alert-success { background: #E7F5E9; color: #155C3B; }
     .alert-error { background: #FEE2E2; color: #991B1B; }
     .panel-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 1.25rem; h2 { margin: 0 0 1rem; font-size: 1.1rem; } }
-    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
-    .form-field { display: flex; flex-direction: column; gap: 0.35rem; &.full { grid-column: 1 / -1; } &.checkbox-row { justify-content: center; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0.85rem; }
+    .form-field { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; &.full { grid-column: 1 / -1; } &.checkbox-row { justify-content: center; }
       label { font-size: 0.82rem; font-weight: 700; color: #334155; }
-      input, select { padding: 0.55rem 0.75rem; border: 1px solid #CBD5E1; border-radius: 8px; } }
+      input, select { width: 100%; box-sizing: border-box; padding: 0.55rem 0.75rem; border: 1px solid #CBD5E1; border-radius: 8px; } }
     .form-actions { display: flex; gap: 0.75rem; }
     .btn-primary { background: #248B58; color: #FFF; border: none; padding: 0.6rem 1.2rem; border-radius: 8px; font-weight: 700; cursor: pointer; }
     .btn-secondary { background: #F1F5F9; color: #1E293B; border: 1px solid #CBD5E1; padding: 0.6rem 1rem; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .upload-row { display: flex; gap: 0.5rem; align-items: center; input { flex: 1; min-width: 0; } }
+    .btn-upload { display: inline-flex; align-items: center; justify-content: center; background: #F1F5F9; color: #155C3B; border: 1px solid #CBD5E1; padding: 0.55rem 0.85rem; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer; white-space: nowrap; &:hover { background: #E2E8F0; } &.disabled { opacity: 0.6; cursor: not-allowed; } }
+    .form-thumb { margin-top: 0.35rem; width: 120px; height: 68px; object-fit: cover; border-radius: 8px; border: 1px solid #E2E8F0; background: #F8FAFC; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 0.86rem;
       th, td { text-align: left; padding: 0.65rem 0.75rem; border-bottom: 1px solid #E2E8F0; }
@@ -143,6 +162,8 @@ export class HeroBannersComponent implements OnInit {
   banners: any[] = [];
   editingId: number | null = null;
   isSaving = false;
+  isUploadingDesktop = false;
+  isUploadingMobile = false;
   successMsg = '';
   errorMsg = '';
 
@@ -152,7 +173,7 @@ export class HeroBannersComponent implements OnInit {
     themeKey: 'slide-main', displayOrder: 4, isActive: true
   };
 
-  constructor(private growthService: AdminGrowthService) {}
+  constructor(private growthService: AdminGrowthService, private http: HttpClient) { }
 
   ngOnInit(): void {
     this.load();
@@ -160,6 +181,56 @@ export class HeroBannersComponent implements OnInit {
 
   load(): void {
     this.growthService.getBanners().subscribe({ next: res => { this.banners = res?.data || []; } });
+  }
+
+  onImageSelected(event: Event, target: 'desktop' | 'mobile'): void {
+    const input = event.target as HTMLInputElement;
+    const file = input?.files?.[0];
+    if (!file) return;
+
+    this.errorMsg = '';
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (file.type && !allowed.includes(file.type.toLowerCase())) {
+      this.errorMsg = 'Only JPG, PNG, WEBP, and GIF images are allowed.';
+      input.value = '';
+      return;
+    }
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      this.errorMsg = 'Image size must be 5 MB or less.';
+      input.value = '';
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    if (target === 'desktop') this.isUploadingDesktop = true;
+    else this.isUploadingMobile = true;
+
+    this.http.post<any>(`${environment.apiUrl}/admin/media/upload`, formData).subscribe({
+      next: res => {
+        if (target === 'desktop') this.isUploadingDesktop = false;
+        else this.isUploadingMobile = false;
+        const url = res?.data?.url;
+        if (url) {
+          if (target === 'desktop') this.form.imageUrl = url;
+          else this.form.mobileImageUrl = url;
+          this.successMsg = `${target === 'desktop' ? 'Desktop' : 'Mobile'} banner image uploaded.`;
+        } else {
+          this.errorMsg = res?.message || 'Upload succeeded without image URL.';
+        }
+        input.value = '';
+      },
+      error: err => {
+        if (target === 'desktop') this.isUploadingDesktop = false;
+        else this.isUploadingMobile = false;
+        this.errorMsg = err?.error?.message || 'Image upload failed.';
+        input.value = '';
+      }
+    });
+  }
+
+  onPreviewError(event: Event): void {
+    (event.target as HTMLImageElement).style.display = 'none';
   }
 
   saveBanner(): void {

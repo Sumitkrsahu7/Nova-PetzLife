@@ -4,7 +4,7 @@ import { badRequest, fail, ok, serverError } from "@/lib/api-response";
 import { resolveCartContext } from "@/lib/cart";
 import { queryOne } from "@/lib/db";
 import { calculateCouponDiscount } from "@/lib/pricing";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 import type { RowDataPacket } from "mysql2/promise";
 
 const validateSchema = z.object({
@@ -28,7 +28,7 @@ interface CouponRow extends RowDataPacket {
 }
 
 export async function POST(request: NextRequest) {
-  const rl = checkRateLimit(request, "coupon-validate", 20, 60_000);
+  const rl = await checkRateLimitDistributed(request, "coupon-validate", 20, 60_000);
   if (!rl.allowed) {
     return fail("Too many coupon validation requests. Please wait.", 429);
   }

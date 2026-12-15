@@ -11,7 +11,7 @@ import {
 import { resolveCartContext } from "@/lib/cart";
 import { pool } from "@/lib/db";
 import { ensureInvoiceForOrder } from "@/lib/orders";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 import { verifyRazorpayPaymentSignature } from "@/lib/razorpay";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
@@ -23,7 +23,7 @@ const verifySchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const rl = checkRateLimit(request, "payment-verify", 20, 60_000);
+  const rl = await checkRateLimitDistributed(request, "payment-verify", 20, 60_000);
   if (!rl.allowed) {
     return fail("Too many payment verification requests. Please wait.", 429);
   }

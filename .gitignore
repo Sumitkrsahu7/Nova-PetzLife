@@ -117,3 +117,6 @@ STAGING_DEPLOYMENT_VERIFICATION_REPORT.md
 **/*_SECURITY_REPORT.md
 **/*_AUDIT_REPORT.md
 **/*STAGING_DEPLOYMENT_VERIFICATION*.md
+
+# Local runtime uploads
+nextjs-backend/uploads/

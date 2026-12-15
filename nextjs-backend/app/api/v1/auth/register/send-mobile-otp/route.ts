@@ -40,6 +40,23 @@ export async function POST(request: NextRequest) {
     }
 
     const phone = parsed.data.phone;
+    const cooldownRl = await checkRateLimitDistributed(
+      request,
+      "send-mobile-otp-cooldown",
+      1,
+      MOBILE_OTP_COOLDOWN_SECONDS * 1000,
+      phone
+    );
+    if (!cooldownRl.allowed) {
+      const retryAfterSeconds = Math.max(
+        1,
+        cooldownRl.retryAfterSec || MOBILE_OTP_COOLDOWN_SECONDS
+      );
+      return fail(`Please wait ${retryAfterSeconds}s before resending OTP.`, 429, {
+        retryAfterSeconds,
+      });
+    }
+
     const existing = await queryOne<RowDataPacket>(
       "SELECT id FROM users WHERE phone = ? LIMIT 1",
       [phone]
