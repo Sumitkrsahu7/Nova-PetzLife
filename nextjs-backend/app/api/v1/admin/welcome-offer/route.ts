@@ -7,11 +7,8 @@ import type { RowDataPacket } from "mysql2/promise";
 
 const welcomeSchema = z.object({
   isEnabled: z.coerce.boolean(),
-  offerMode: z.enum(["DIRECT_PERCENTAGE", "COUPON"]).default("DIRECT_PERCENTAGE"),
-  discountPercentage: z.coerce.number().min(0).max(100),
-  couponCode: z.string().max(50).optional().nullable(),
-  minPurchaseAmount: z.coerce.number().min(0).optional().default(0),
-  maxDiscountAmount: z.coerce.number().min(0).optional().nullable(),
+  discountPercentage: z.coerce.number().min(1, "Discount percentage must be between 1 and 100").max(100),
+  couponCode: z.string().trim().min(2, "Welcome coupon code is required").max(50),
   title: z.string().max(150).optional().nullable(),
   description: z.string().max(500).optional().nullable(),
   validFrom: z.string().optional().nullable(),
@@ -39,28 +36,27 @@ export async function GET(request: NextRequest) {
         ? {
             id: Number(row.id),
             isEnabled: Boolean(row.is_enabled),
-            offerMode: row.offer_mode || "DIRECT_PERCENTAGE",
-            discountPercentage: Number(row.discount_percentage || 0),
-            couponCode: row.coupon_code || "",
-            minPurchaseAmount: Number(row.min_purchase_amount || 0),
-            maxDiscountAmount:
-              row.max_discount_amount !== null
-                ? Number(row.max_discount_amount)
-                : null,
-            title: row.title || "",
-            description: row.description || "",
+            offerMode: "COUPON",
+            discountPercentage: Number(row.discount_percentage || 10),
+            couponCode: row.coupon_code || "WELCOME10",
+            minPurchaseAmount: 0,
+            maxDiscountAmount: null,
+            title: row.title || "WELCOME TO OUR STORE!",
+            description:
+              row.description ||
+              `Enjoy ${Number(row.discount_percentage || 10)}% OFF on your first order.`,
             validFrom: row.valid_from ? new Date(row.valid_from).toISOString() : null,
             validUntil: row.valid_until ? new Date(row.valid_until).toISOString() : null,
           }
         : {
             isEnabled: false,
-            offerMode: "DIRECT_PERCENTAGE",
+            offerMode: "COUPON",
             discountPercentage: 10,
             couponCode: "WELCOME10",
-            minPurchaseAmount: 499,
-            maxDiscountAmount: 300,
-            title: "Welcome to Nova PetzLife!",
-            description: "Enjoy a welcome discount on your very first order.",
+            minPurchaseAmount: 0,
+            maxDiscountAmount: null,
+            title: "WELCOME TO OUR STORE!",
+            description: "Enjoy 10% OFF on your first order.",
             validFrom: null,
             validUntil: null,
           },
@@ -91,6 +87,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const d = parsed.data;
+    const normalizedCode = d.couponCode.trim().toUpperCase();
     const validFrom = toMysqlDateTime(d.validFrom);
     const validUntil = toMysqlDateTime(d.validUntil);
     const existing = await queryOne<RowDataPacket & { id: number }>(
@@ -100,19 +97,16 @@ export async function PUT(request: NextRequest) {
     if (existing) {
       await execute(
         `UPDATE welcome_offer_config
-         SET is_enabled = ?, offer_mode = ?, discount_percentage = ?, coupon_code = ?,
-             min_purchase_amount = ?, max_discount_amount = ?, title = ?, description = ?,
+         SET is_enabled = ?, offer_mode = 'COUPON', discount_percentage = ?, coupon_code = ?,
+             min_purchase_amount = 0, max_discount_amount = 0, title = ?, description = ?,
              valid_from = ?, valid_until = ?, updated_at = NOW()
          WHERE id = ?`,
         [
           d.isEnabled ? 1 : 0,
-          d.offerMode,
           d.discountPercentage,
-          d.couponCode ? d.couponCode.trim().toUpperCase() : null,
-          d.minPurchaseAmount,
-          d.maxDiscountAmount ?? 0,
-          d.title || "Welcome to Nova PetzLife!",
-          d.description || "Enjoy a welcome discount on your very first order.",
+          normalizedCode,
+          d.title?.trim() || "WELCOME TO OUR STORE!",
+          d.description?.trim() || `Enjoy ${d.discountPercentage}% OFF on your first order.`,
           validFrom,
           validUntil,
           existing.id,
@@ -124,23 +118,29 @@ export async function PUT(request: NextRequest) {
           is_enabled, offer_mode, discount_percentage, coupon_code,
           min_purchase_amount, max_discount_amount, title, description,
           valid_from, valid_until, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+        ) VALUES (?, 'COUPON', ?, ?, 0, 0, ?, ?, ?, ?, NOW())`,
         [
           d.isEnabled ? 1 : 0,
-          d.offerMode,
           d.discountPercentage,
-          d.couponCode ? d.couponCode.trim().toUpperCase() : null,
-          d.minPurchaseAmount,
-          d.maxDiscountAmount ?? 0,
-          d.title || "Welcome to Nova PetzLife!",
-          d.description || "Enjoy a welcome discount on your very first order.",
+          normalizedCode,
+          d.title?.trim() || "WELCOME TO OUR STORE!",
+          d.description?.trim() || `Enjoy ${d.discountPercentage}% OFF on your first order.`,
           validFrom,
           validUntil,
         ]
       );
     }
 
-    return ok(d, "Welcome offer config updated");
+    return ok(
+      {
+        ...d,
+        couponCode: normalizedCode,
+        offerMode: "COUPON",
+        minPurchaseAmount: 0,
+        maxDiscountAmount: null,
+      },
+      "Welcome offer config updated"
+    );
   } catch (err) {
     console.error("Admin welcome offer PUT error:", err);
     return serverError("Failed to update welcome offer config");

@@ -5,6 +5,15 @@ import { mergeGuestCartIntoCustomer, resolveCartContext } from "@/lib/cart";
 
 const mergeSchema = z.object({
   sessionToken: z.string().min(1),
+  items: z
+    .array(
+      z.object({
+        productId: z.coerce.number().int().positive(),
+        variantId: z.coerce.number().int().positive().nullable().optional(),
+        quantity: z.coerce.number().int().min(1).max(100),
+      })
+    )
+    .optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -22,7 +31,8 @@ export async function POST(request: NextRequest) {
 
     const merged = await mergeGuestCartIntoCustomer(
       ctx.customerId,
-      parsed.data.sessionToken.trim()
+      parsed.data.sessionToken.trim(),
+      parsed.data.items || []
     );
     return ok(merged, "Cart merged");
   } catch (err) {

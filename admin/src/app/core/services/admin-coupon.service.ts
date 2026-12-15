@@ -11,6 +11,10 @@ export interface AdminCoupon {
   discountValue: number;
   minOrderValue: number;
   maxDiscountAmount?: number;
+  categoryId?: number | null;
+  categoryName?: string | null;
+  firstOrderOnly?: boolean;
+  perCustomerUsageLimit?: number | null;
   startDate?: string;
   endDate?: string;
   isActive: boolean;
@@ -26,6 +30,9 @@ export interface CreateCouponPayload {
   discountValue: number;
   minOrderValue: number;
   maxDiscountAmount?: number | null;
+  categoryId?: number | null;
+  firstOrderOnly?: boolean;
+  perCustomerUsageLimit?: number | null;
   startDate?: string;
   endDate?: string;
   isActive?: boolean;
@@ -67,6 +74,16 @@ export class AdminCouponService {
     return this.http.post<{ success: boolean; data: AdminCoupon }>(this.apiUrl, payload, {
       headers: this.getAuthHeaders()
     });
+  }
+
+  public updateCoupon(id: number, payload: CreateCouponPayload): Observable<{ success: boolean; data: AdminCoupon }> {
+    return this.http.put<{ success: boolean; data: AdminCoupon }>(`${this.apiUrl}/${id}`, payload, {
+      headers: this.getAuthHeaders()
+    });
+  }
+
+  public getCategories(): Observable<any> {
+    return this.http.get(`${environment.apiUrl}/categories/flat`);
   }
 
   public toggleCoupon(id: number): Observable<{ success: boolean; data: AdminCoupon }> {

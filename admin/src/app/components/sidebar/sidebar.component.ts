@@ -48,7 +48,6 @@ export class SidebarComponent implements OnInit {
         { label: 'Dashboard', icon: '📊', route: '/dashboard' },
         { label: 'Orders & Dispatch', icon: '📦', route: '/orders', badge: 'Active', badgeType: 'success', permission: 'ORDER_VIEW' },
         { label: 'Customers & Accounts', icon: '👥', route: '/customers' },
-        { label: 'Registered Pets', icon: '🐾', route: '/pets' },
         { label: 'Inventory & Stock', icon: '📋', route: '/inventory', permissions: ['INVENTORY_VIEW', 'INVENTORY_EDIT', 'MANAGE_INVENTORY'] },
         { label: 'Returns & Refunds', icon: '🔄', route: '/returns', badge: 'Review', badgeType: 'warning', permission: 'ORDER_VIEW' },
         { label: 'Customer Inquiries', icon: '💬', route: '/support-tickets', badge: 'Help', badgeType: 'warning', permission: 'CUSTOMER_SUPPORT_VIEW' }
@@ -61,8 +60,7 @@ export class SidebarComponent implements OnInit {
         { label: 'Category Hierarchy', icon: '📂', route: '/categories', permission: 'PRODUCT_VIEW' },
         { label: 'Brand Isolation', icon: '✨', route: '/brands', permission: 'PRODUCT_VIEW' },
         { label: 'Marketing, Offers & Coupons', icon: '🎁', route: '/marketing', badge: 'Active', badgeType: 'success', permissions: ['PRODUCT_VIEW', 'MANAGE_PRODUCTS', 'MANAGE_PRICING'] },
-        { label: 'Hero Banners', icon: '🖼️', route: '/hero-banners', permission: 'PRODUCT_VIEW' },
-        { label: 'Qty Discounts & COD/UPI', icon: '💳', route: '/discount-payment-rules', permission: 'PRODUCT_VIEW' }
+        { label: 'COD & UPI Pricing Rules', icon: '💳', route: '/discount-payment-rules', permission: 'PRODUCT_VIEW' }
       ]
     },
     {

@@ -16,7 +16,7 @@
     <div class="rating-overview-card">
       <div class="overview-left">
         <div class="score-display">
-          <span class="big-score">{{ businessInfo.overallRating.toFixed(1) }}</span>
+          <span class="big-score">{{ (businessInfo.overallRating || 0).toFixed(1) }}</span>
           <div class="stars-wrap">
             <span class="stars">★★★★★</span>
             <span class="review-count">Based on {{ businessInfo.totalReviewCount }}+ Google Reviews</span>

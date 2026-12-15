@@ -6,16 +6,24 @@
       <p class="subtitle">Configure promotional codes, percentage / flat discounts, minimum order thresholds, and usage caps</p>
     </div>
     <div class="header-actions">
-      <button (click)="fetchCoupons()" class="btn-refresh">🔄 Refresh</button>
-      <button (click)="openCreateModal()" class="btn-create">+ Create New Coupon</button>
+      <button type="button" (click)="fetchCoupons()" class="btn-refresh">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+        <span>Refresh</span>
+      </button>
+      <button type="button" (click)="openCreateModal()" class="btn-create">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        <span>Create New Coupon</span>
+      </button>
     </div>
   </div>
 
-  <div *ngIf="successMessage" class="alert alert-success">
-    ✓ {{ successMessage }}
+  <div *ngIf="successMessage" class="alert alert-success" role="status">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+    <span>{{ successMessage }}</span>
   </div>
-  <div *ngIf="errorMessage" class="alert alert-error">
-    ⚠️ {{ errorMessage }}
+  <div *ngIf="errorMessage" class="alert alert-error" role="alert">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+    <span>{{ errorMessage }}</span>
   </div>
 
   <!-- Coupons Table -->
@@ -28,6 +36,7 @@
       <thead>
         <tr>
           <th>Coupon Code</th>
+          <th>Category</th>
           <th>Type & Value</th>
           <th>Min Order</th>
           <th>Max Discount</th>
@@ -39,10 +48,10 @@
       </thead>
       <tbody>
         <tr *ngIf="isLoading">
-          <td colspan="8" class="loading-cell">Loading promotional coupons...</td>
+          <td colspan="9" class="loading-cell">Loading promotional coupons...</td>
         </tr>
         <tr *ngIf="!isLoading && coupons.length === 0">
-          <td colspan="8" class="empty-cell">No promotional coupons created yet. Click "+ Create New Coupon" to start.</td>
+          <td colspan="9" class="empty-cell">No promotional coupons created yet. Click "+ Create New Coupon" to start.</td>
         </tr>
         <tr *ngFor="let coupon of paginatedCoupons">
           <td>
@@ -52,38 +61,48 @@
             <div class="code-desc">{{ coupon.description }}</div>
           </td>
           <td>
+            <span class="category-pill">{{ coupon.categoryName || 'All Categories' }}</span>
+          </td>
+          <td>
             <span class="type-pill" [class.perc]="coupon.discountType === 'PERCENTAGE'" [class.fixed]="coupon.discountType === 'FIXED'">
               {{ coupon.discountType === 'PERCENTAGE' ? (coupon.discountValue + '% OFF') : ('₹' + coupon.discountValue + ' FLAT') }}
             </span>
           </td>
-          <td>₹{{ coupon.minOrderValue | number:'1.2-2' }}</td>
-          <td>
+          <td class="num-cell">₹{{ coupon.minOrderValue | number:'1.2-2' }}</td>
+          <td class="num-cell">
             <span *ngIf="coupon.maxDiscountAmount">₹{{ coupon.maxDiscountAmount | number:'1.2-2' }}</span>
             <span *ngIf="!coupon.maxDiscountAmount" class="text-muted">No Cap</span>
           </td>
           <td>
             <div class="date-range">
               <span>{{ coupon.startDate ? (coupon.startDate | date:'mediumDate') : 'Immediate' }}</span>
-              <span class="arrow">➔</span>
+              <span class="arrow" aria-hidden="true">→</span>
               <span>{{ coupon.endDate ? (coupon.endDate | date:'mediumDate') : 'No Expiry' }}</span>
             </div>
           </td>
           <td>
             <div class="usage-stats">
-              <strong>{{ coupon.usageCount ?? 0 }}</strong> / {{ coupon.usageLimit || '∞' }}
+              <strong>{{ coupon.usageCount ?? 0 }}</strong><span class="usage-sep"> / </span><span>{{ coupon.usageLimit || '∞' }}</span>
             </div>
           </td>
           <td>
-            <button (click)="toggleActive(coupon)"
+            <button type="button" (click)="toggleActive(coupon)"
                     class="status-toggle-btn"
                     [class.active]="coupon.isActive"
-                    [class.inactive]="!coupon.isActive">
-              {{ coupon.isActive ? 'ACTIVE' : 'INACTIVE' }}
+                    [class.inactive]="!coupon.isActive"
+                    [title]="coupon.isActive ? 'Click to deactivate' : 'Click to activate'">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span>{{ coupon.isActive ? 'ACTIVE' : 'INACTIVE' }}</span>
             </button>
           </td>
           <td>
             <div class="row-actions">
-              <button (click)="deleteCoupon(coupon)" class="btn-delete" title="Delete Coupon">🗑️</button>
+              <button type="button" (click)="openEditModal(coupon)" class="btn-edit" title="Edit Coupon" aria-label="Edit Coupon">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+              </button>
+              <button type="button" (click)="deleteCoupon(coupon)" class="btn-delete" title="Delete Coupon" aria-label="Delete Coupon">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+              </button>
             </div>
           </td>
         </tr>
@@ -102,13 +121,14 @@
   <div *ngIf="showCreateModal" class="modal-overlay">
     <div class="modal-box">
       <div class="modal-header">
-        <h2>Create Promotional Coupon</h2>
+        <h2>{{ editingCouponId ? 'Edit Promotional Coupon' : 'Create Promotional Coupon' }}</h2>
         <button (click)="closeModal()" class="btn-close">✕</button>
       </div>
 
       <form (ngSubmit)="saveCoupon()" class="coupon-form">
-        <div *ngIf="modalErrorMessage" class="alert alert-error">
-          ⚠️ {{ modalErrorMessage }}
+        <div *ngIf="modalErrorMessage" class="alert alert-error" role="alert">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+          <span>{{ modalErrorMessage }}</span>
         </div>
 
         <div class="form-row">
@@ -174,6 +194,24 @@
 
         <div class="form-row">
           <div class="field-group">
+            <label>Category (Optional)</label>
+            <select [(ngModel)]="newCoupon.categoryId" name="categoryId">
+              <option [ngValue]="null">All Categories (Storewide)</option>
+              <option *ngFor="let cat of categories" [ngValue]="cat.id">{{ cat.name }}</option>
+            </select>
+            <small>Leave empty to apply across all eligible products</small>
+          </div>
+
+          <div class="field-group checkbox-group">
+            <label class="cb-label">
+              <input type="checkbox" [(ngModel)]="newCoupon.firstOrderOnly" name="firstOrderOnly">
+              First order only
+            </label>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field-group">
             <label>Total Campaign Usage Limit</label>
             <input type="number" [(ngModel)]="newCoupon.totalUsageLimit" name="totalUsageLimit" placeholder="e.g. 500">
           </div>
@@ -189,7 +227,7 @@
         <div class="modal-footer">
           <button type="button" (click)="closeModal()" class="btn-cancel">Cancel</button>
           <button type="submit" [disabled]="isSaving" class="btn-save">
-            {{ isSaving ? 'Saving...' : 'Create Promotional Coupon' }}
+            {{ isSaving ? 'Saving...' : (editingCouponId ? 'Update Promotional Coupon' : 'Create Promotional Coupon') }}
           </button>
         </div>
       </form>

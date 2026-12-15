@@ -52,7 +52,7 @@ export class ProductCardComponent {
 
   get cartItem(): CartItem | null {
     const items = this.cartService.getCurrentCart()?.items || [];
-    const targetVariantId = this.selectedVariant?.id ?? null;
+    const targetVariantId = this.activeVariant?.id ?? null;
     return items.find(
       (i: CartItem) => i.productId === this.product.id && (i.variantId ?? null) === targetVariantId
     ) || null;
@@ -95,15 +95,15 @@ export class ProductCardComponent {
   }
 
   get currentPrice(): number {
-    if (this.selectedVariant) {
-      return this.selectedVariant.discountedPrice || this.selectedVariant.price;
+    if (this.activeVariant) {
+      return this.activeVariant.discountedPrice || this.activeVariant.price;
     }
     return this.product.discountedPrice || this.product.price;
   }
 
   get originalPrice(): number | undefined {
-    if (this.selectedVariant && this.selectedVariant.discountedPrice) {
-      return this.selectedVariant.price;
+    if (this.activeVariant) {
+      return this.activeVariant.discountedPrice ? this.activeVariant.price : undefined;
     }
     return this.product.discountedPrice ? this.product.price : undefined;
   }
@@ -129,7 +129,7 @@ export class ProductCardComponent {
     this.stockLimitMessage = '';
     this.addToCart.emit({
       product: this.product,
-      variant: this.selectedVariant
+      variant: this.activeVariant
     });
 
     this.addedFeedback = true;

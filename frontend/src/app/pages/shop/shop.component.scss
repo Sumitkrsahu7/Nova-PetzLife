@@ -243,7 +243,7 @@
 .mobile-slide-media {
   position: relative;
   width: 100%;
-  height: 175px;
+  height: clamp(205px, 56vw, 265px);
   overflow: hidden;
 
   &::before {
@@ -278,7 +278,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 12%;
+  object-position: center 20%;
   display: block;
 }
 
@@ -344,8 +344,7 @@
 
 .bento-hero-main {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  display: flex;
   align-items: center;
   background: #F3EEE5;
   border-radius: 20px;
@@ -353,29 +352,35 @@
   min-height: 360px;
   border: 1px solid rgba(28, 43, 30, 0.06);
 
-  @media (max-width: 640px) {
-    grid-template-columns: 1fr;
-    min-height: auto;
+  @media (max-width: 1024px) {
+    min-height: 320px;
+  }
+
+  @media (max-width: 768px) {
+    min-height: 290px;
   }
 
   @media (max-height: 540px) and (orientation: landscape) {
-    min-height: 260px;
+    min-height: 250px;
   }
 }
 
 .bento-hero-content {
   position: relative;
   z-index: 2;
+  max-width: 54%;
   padding: 2.25rem 1.5rem 2.25rem 2.5rem;
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
 
-  @media (max-width: 768px) {
-    padding: 1.75rem 1.5rem;
+  @media (max-width: 900px) {
+    max-width: 62%;
+    padding: 1.75rem 1.25rem 1.75rem 1.75rem;
   }
 
   @media (max-width: 640px) {
+    max-width: 100%;
     padding: 1.5rem 1.25rem 1rem;
   }
 }
@@ -405,28 +410,31 @@
 }
 
 .bento-hero-media {
-  position: relative;
+  position: absolute;
+  inset: 0;
+  width: 100%;
   height: 100%;
-  min-height: 280px;
   overflow: hidden;
+  z-index: 0;
 
   &::before {
     content: '';
     position: absolute;
     inset: 0 auto 0 0;
-    width: 48px;
-    background: linear-gradient(to right, #F3EEE5 0%, rgba(243, 238, 229, 0) 100%);
+    width: 68%;
+    background: linear-gradient(
+      90deg,
+      #F3EEE5 0%,
+      rgba(243, 238, 229, 0.94) 36%,
+      rgba(243, 238, 229, 0.55) 68%,
+      rgba(243, 238, 229, 0) 100%
+    );
     z-index: 1;
     pointer-events: none;
 
-    @media (max-width: 640px) {
-      display: none;
+    @media (max-width: 900px) {
+      width: 78%;
     }
-  }
-
-  @media (max-width: 640px) {
-    min-height: 210px;
-    max-height: 250px;
   }
 }
 
@@ -434,7 +442,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
+  object-position: 68% 28%;
   display: block;
 }
 
@@ -503,16 +511,31 @@
 }
 
 .promo-media {
+  position: relative;
   height: 100%;
-  min-height: 150px;
+  min-height: 155px;
   overflow: hidden;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 52px;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(to right, #E6ECE0 0%, rgba(230, 236, 224, 0) 100%);
+  }
+
+  .promo-cats &::before {
+    background: linear-gradient(to right, #F4EAE5 0%, rgba(244, 234, 229, 0) 100%);
+  }
 }
 
 .promo-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
+  object-position: center 22%;
   display: block;
 }
 

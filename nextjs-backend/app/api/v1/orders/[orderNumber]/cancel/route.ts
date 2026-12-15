@@ -27,7 +27,7 @@ export async function POST(
 
     await conn.beginTransaction();
     const [rows] = await conn.query<RowDataPacket[]>(
-      "SELECT id, order_status FROM orders WHERE order_number = ? AND customer_id = ? LIMIT 1 FOR UPDATE",
+      "SELECT id, order_status, payment_status FROM orders WHERE order_number = ? AND customer_id = ? LIMIT 1 FOR UPDATE",
       [orderNumber.trim(), ctx.customerId]
     );
     if (rows.length === 0) {
@@ -45,6 +45,12 @@ export async function POST(
       "UPDATE orders SET order_status = 'CANCELLED', cancellation_reason = ?, cancelled_at = NOW(), cancelled_by = ?, updated_at = NOW() WHERE id = ?",
       [reason, ctx.user.email, order.id]
     );
+    if (String(order.payment_status || "").toUpperCase() !== "PAID") {
+      await conn.execute(
+        "DELETE FROM welcome_offer_redemptions WHERE order_id = ?",
+        [order.id]
+      );
+    }
     await conn.execute(
       `INSERT INTO order_status_history (order_id, previous_status, new_status, changed_by, reason, created_at)
        VALUES (?, ?, 'CANCELLED', ?, ?, NOW())`,

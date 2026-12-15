@@ -10,10 +10,8 @@ import {
 } from "./delivery";
 import {
   calculateCodFee,
-  calculateCouponDiscount,
-  evaluateQuantityDiscounts,
+  evaluateCouponForCart,
   PaymentPricingInput,
-  QuantityDiscountRuleInput,
 } from "./pricing";
 import {
   calculateGstLineItem,
@@ -21,6 +19,10 @@ import {
   isIntraStateSupply,
   resolveInvoiceDocumentType,
 } from "./gst";
+import {
+  evaluateWelcomeCouponCode,
+  recordWelcomeRedemptionTx,
+} from "./welcome-offer";
 import type {
   PoolConnection,
   ResultSetHeader,
@@ -95,6 +97,7 @@ export async function checkoutOrder(
         product_name: string;
         sku: string;
         brand_name: string | null;
+        category_id: number | null;
         category_slug: string | null;
         base_price: string | number;
         discounted_price: string | number | null;
@@ -104,7 +107,7 @@ export async function checkoutOrder(
     >(
       `SELECT ci.id, ci.product_id, ci.variant_id, ci.quantity,
               p.name AS product_name, p.sku, b.name AS brand_name,
-              c.slug AS category_slug, p.base_price, p.discounted_price,
+              p.category_id, c.slug AS category_slug, p.base_price, p.discounted_price,
               pv.price AS variant_price, pv.discounted_price AS variant_discounted_price
        FROM cart_items ci
        JOIN products p ON p.id = ci.product_id
@@ -127,6 +130,7 @@ export async function checkoutOrder(
       productName: string;
       brandName: string | null;
       sku: string;
+      categoryId: number | null;
       categorySlug: string | null;
       quantity: number;
       unitPrice: number;
@@ -181,6 +185,7 @@ export async function checkoutOrder(
         productName: ci.product_name,
         brandName: ci.brand_name,
         sku: ci.sku,
+        categoryId: ci.category_id !== null && ci.category_id !== undefined ? Number(ci.category_id) : null,
         categorySlug: ci.category_slug,
         quantity: qty,
         unitPrice,
@@ -295,102 +300,81 @@ export async function checkoutOrder(
       throw new Error(`DELIVERY_INELIGIBLE:${delivEval.message}`);
     }
 
-    // 5. Quantity discount, Coupon, Welcome discount, and COD fee (server-side)
-    const [ruleRows] = await conn.query<
-      (RowDataPacket & {
-        id: number;
-        name: string;
-        min_quantity: number;
-        discount_type: string;
-        discount_value: string | number;
-        min_order_value: string | number | null;
-        max_discount_amount: string | number | null;
-        eligible_product_ids: string | null;
-        eligible_category_slugs: string | null;
-        excluded_product_ids: string | null;
-        excluded_category_slugs: string | null;
-        is_stackable: number;
-        is_active: number;
-        priority: number;
-        start_date: Date | null;
-        end_date: Date | null;
-      })[]
-    >("SELECT * FROM quantity_discount_rules WHERE is_active = 1");
+    // 5. Coupon, Welcome discount, and COD fee (server-side, product-level)
+    await conn.query("SELECT id FROM customers WHERE id = ? FOR UPDATE", [
+      customerId,
+    ]);
+    const quantityDiscount = 0;
+    let remaining = subtotal;
+    const itemCouponDiscounts = new Array<number>(preparedItems.length).fill(0);
 
-    const qtyRules: QuantityDiscountRuleInput[] = ruleRows.map((r) => ({
-      id: Number(r.id),
-      name: r.name,
-      minQuantity: Number(r.min_quantity),
-      discountType: r.discount_type,
-      discountValue: Number(r.discount_value),
-      minOrderValue:
-        r.min_order_value !== null ? Number(r.min_order_value) : 0,
-      maxDiscountAmount:
-        r.max_discount_amount !== null ? Number(r.max_discount_amount) : null,
-      eligibleProductIds: r.eligible_product_ids
-        ? r.eligible_product_ids.split(",").map((s) => Number(s.trim())).filter(Boolean)
-        : [],
-      eligibleCategorySlugs: r.eligible_category_slugs
-        ? r.eligible_category_slugs.split(",").map((s) => s.trim()).filter(Boolean)
-        : [],
-      excludedProductIds: r.excluded_product_ids
-        ? r.excluded_product_ids.split(",").map((s) => Number(s.trim())).filter(Boolean)
-        : [],
-      excludedCategorySlugs: r.excluded_category_slugs
-        ? r.excluded_category_slugs.split(",").map((s) => s.trim()).filter(Boolean)
-        : [],
-      isStackable: Boolean(r.is_stackable),
-      isActive: Boolean(r.is_active),
-      priority: Number(r.priority || 0),
-      startDate: r.start_date,
-      endDate: r.end_date,
-    }));
-
-    const qtyEval = evaluateQuantityDiscounts(
-      preparedItems.map((it) => ({
-        productId: it.productId,
-        categorySlug: it.categorySlug,
-        quantity: it.quantity,
-        lineTotal: it.lineTotal,
-      })),
-      subtotal,
-      qtyRules
-    );
-    const quantityDiscount = qtyEval.discountAmount;
-    let remaining = round2(Math.max(0, subtotal - quantityDiscount));
-
-    // Coupon discount
+    // Coupon or Welcome discount (never stacked)
     let couponDiscount = 0;
+    let welcomeDiscount = 0;
     let appliedCouponId: number | null = null;
+    let appliedWelcomeCode: string | null = null;
     const couponCode = payload.couponCode?.trim().toUpperCase() || null;
 
     if (couponCode) {
-      const [cRows] = await conn.query<
-        (RowDataPacket & {
-          id: number;
-          code: string;
-          discount_type: string;
-          discount_value: string | number;
-          min_order_value: string | number | null;
-          max_discount_amount: string | number | null;
-          usage_limit: number | null;
-          usage_count: number;
-          per_customer_usage_limit: number | null;
-          start_date: Date | null;
-          end_date: Date | null;
-          is_active: number;
-        })[]
-      >("SELECT * FROM coupons WHERE UPPER(code) = ? LIMIT 1 FOR UPDATE", [
-        couponCode,
-      ]);
+      const welcomeEval = await evaluateWelcomeCouponCode({
+        conn,
+        code: couponCode,
+        subtotal: remaining,
+        customerId,
+        userId: user.id,
+        email: user.email,
+      });
 
-      if (cRows.length > 0) {
+      if (welcomeEval.isWelcomeCode) {
+        if (!welcomeEval.valid) {
+          throw new Error(`COUPON_INVALID:${welcomeEval.message}`);
+        }
+        welcomeDiscount = welcomeEval.discountAmount;
+        appliedWelcomeCode = welcomeEval.couponCode;
+        remaining = round2(Math.max(0, remaining - welcomeDiscount));
+      } else {
+        const [cRows] = await conn.query<
+          (RowDataPacket & {
+            id: number;
+            code: string;
+            discount_type: string;
+            discount_value: string | number;
+            min_order_value: string | number | null;
+            max_discount_amount: string | number | null;
+            category_id: number | null;
+            category_name: string | null;
+            first_order_only: number | null;
+            usage_limit: number | null;
+            usage_count: number;
+            per_customer_usage_limit: number | null;
+            start_date: Date | null;
+            end_date: Date | null;
+            is_active: number;
+          })[]
+        >(
+          `SELECT cp.*, c.name AS category_name
+           FROM coupons cp
+           LEFT JOIN categories c ON c.id = cp.category_id
+           WHERE UPPER(cp.code) = ?
+           LIMIT 1 FOR UPDATE`,
+          [couponCode]
+        );
+
+        if (cRows.length === 0) {
+          throw new Error("COUPON_INVALID:Invalid coupon code");
+        }
+
         const c = cRows[0];
         const [uRows] = await conn.query<(RowDataPacket & { cnt: number })[]>(
           "SELECT COUNT(*) AS cnt FROM coupon_usage WHERE coupon_id = ? AND customer_id = ?",
           [c.id, customerId]
         );
-        const cEval = calculateCouponDiscount(
+        const [ordCountRows] = await conn.query<(RowDataPacket & { cnt: number })[]>(
+          "SELECT COUNT(*) AS cnt FROM orders WHERE customer_id = ? AND order_status <> 'CANCELLED'",
+          [customerId]
+        );
+
+        const cEval = evaluateCouponForCart(
           {
             id: Number(c.id),
             code: c.code,
@@ -402,6 +386,12 @@ export async function checkoutOrder(
               c.max_discount_amount !== null
                 ? Number(c.max_discount_amount)
                 : null,
+            categoryId:
+              c.category_id !== null && c.category_id !== undefined
+                ? Number(c.category_id)
+                : null,
+            categoryName: c.category_name || null,
+            firstOrderOnly: Boolean(c.first_order_only),
             usageLimit: c.usage_limit !== null ? Number(c.usage_limit) : null,
             usageCount: Number(c.usage_count || 0),
             perCustomerUsageLimit:
@@ -412,53 +402,30 @@ export async function checkoutOrder(
             endDate: c.end_date,
             isActive: Boolean(c.is_active),
           },
-          remaining,
-          Number(uRows[0]?.cnt || 0)
-        );
-        if (cEval.valid) {
-          couponDiscount = cEval.discountAmount;
-          appliedCouponId = Number(c.id);
-          remaining = round2(Math.max(0, remaining - couponDiscount));
-        }
-      }
-    }
-
-    // Welcome discount
-    let welcomeDiscount = 0;
-    const [wRows] = await conn.query<
-      (RowDataPacket & {
-        is_enabled: number;
-        offer_mode: string;
-        discount_percentage: string | number;
-        coupon_code: string | null;
-        min_purchase_amount: string | number | null;
-        max_discount_amount: string | number | null;
-      })[]
-    >("SELECT * FROM welcome_offer_config ORDER BY id DESC LIMIT 1");
-
-    if (wRows.length > 0 && wRows[0].is_enabled && remaining > 0) {
-      const w = wRows[0];
-      const minP = Number(w.min_purchase_amount || 0);
-      const isCouponMode = w.offer_mode === "COUPON";
-      const codeOk =
-        !isCouponMode ||
-        (!appliedCouponId &&
-          Boolean(couponCode) &&
-          Boolean(w.coupon_code) &&
-          couponCode === w.coupon_code!.toUpperCase());
-      if (remaining >= minP && codeOk) {
-        const [rRows] = await conn.query<(RowDataPacket & { cnt: number })[]>(
-          "SELECT COUNT(*) AS cnt FROM welcome_offer_redemptions WHERE customer_id = ? OR user_id = ? OR LOWER(normalized_email) = LOWER(?)",
-          [customerId, user.id, user.email]
-        );
-        if (Number(rRows[0]?.cnt || 0) === 0) {
-          let wd = (remaining * Number(w.discount_percentage || 0)) / 100;
-          if (w.max_discount_amount) {
-            wd = Math.min(wd, Number(w.max_discount_amount));
+          preparedItems.map((it) => ({
+            productId: it.productId,
+            productName: it.productName,
+            categoryId: it.categoryId,
+            categorySlug: it.categorySlug,
+            quantity: it.quantity,
+            lineTotal: it.lineTotal,
+          })),
+          {
+            customerUsageCount: Number(uRows[0]?.cnt || 0),
+            customerCompletedOrdersCount: Number(ordCountRows[0]?.cnt || 0),
           }
-          welcomeDiscount = round2(Math.min(wd, remaining));
-          remaining = round2(Math.max(0, remaining - welcomeDiscount));
+        );
+
+        if (!cEval.valid) {
+          throw new Error(`COUPON_INVALID:${cEval.message}`);
         }
+
+        couponDiscount = cEval.discountAmount;
+        appliedCouponId = Number(c.id);
+        cEval.lineAllocations.forEach((alloc, idx) => {
+          itemCouponDiscounts[idx] = alloc.discountAmount;
+        });
+        remaining = round2(Math.max(0, remaining - couponDiscount));
       }
     }
 
@@ -534,10 +501,10 @@ export async function checkoutOrder(
           cgst_rate: string | number;
           sgst_rate: string | number;
           igst_rate: string | number;
-          pricing_mode: string | null;
+          is_tax_inclusive: number | null;
         })[]
       >(
-        `SELECT ptc.product_id, tc.hsn_code, tc.cgst_rate, tc.sgst_rate, tc.igst_rate, tc.pricing_mode
+        `SELECT ptc.product_id, tc.hsn_code, tc.cgst_rate, tc.sgst_rate, tc.igst_rate, ptc.is_tax_inclusive
          FROM product_tax_configurations ptc
          JOIN tax_configurations tc ON tc.id = ptc.tax_config_id
          WHERE ptc.product_id IN (${tPh}) AND tc.is_active = 1`,
@@ -549,7 +516,7 @@ export async function checkoutOrder(
           cgstRate: Number(tr.cgst_rate || 0),
           sgstRate: Number(tr.sgst_rate || 0),
           igstRate: Number(tr.igst_rate || 0),
-          pricingMode: tr.pricing_mode === "EXCLUSIVE" ? "EXCLUSIVE" : "INCLUSIVE",
+          pricingMode: tr.is_tax_inclusive === 0 ? "EXCLUSIVE" : "INCLUSIVE",
         });
       }
     }
@@ -557,7 +524,11 @@ export async function checkoutOrder(
     const recipientState = String(addressSnapshot?.state || "Kerala");
     const intraState = isIntraStateSupply(recipientState, "Kerala");
     const placeOfSupply = intraState ? "Kerala (32)" : recipientState;
-    const discountRatio = subtotal > 0 ? remaining / subtotal : 1;
+    const afterCouponSubtotal = round2(Math.max(0, subtotal - couponDiscount));
+    const extraDiscountRatio =
+      afterCouponSubtotal > 0
+        ? Math.max(0, (afterCouponSubtotal - welcomeDiscount - upiDiscount) / afterCouponSubtotal)
+        : 1;
 
     let totalTaxAmount = 0;
     let totalCgst = 0;
@@ -571,7 +542,8 @@ export async function checkoutOrder(
     >();
     preparedItems.forEach((item, idx) => {
       const cfg = taxConfigMap.get(item.productId) || null;
-      const postDiscountLine = round2(item.lineTotal * discountRatio);
+      const afterItemCoupon = round2(Math.max(0, item.lineTotal - itemCouponDiscounts[idx]));
+      const postDiscountLine = round2(afterItemCoupon * extraDiscountRatio);
       const gst = calculateGstLineItem({
         lineTotal: postDiscountLine,
         config: cfg,
@@ -779,20 +751,18 @@ export async function checkoutOrder(
       );
     }
 
-    if (welcomeDiscount > 0) {
-      await conn.execute(
-        `INSERT INTO welcome_offer_redemptions (customer_id, user_id, normalized_email, normalized_phone, order_id, coupon_code_used, discount_applied, redeemed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, NOW())`,
-        [
-          customerId,
-          user.id,
-          user.email.toLowerCase(),
-          user.phone || null,
-          orderId,
-          couponCode,
-          welcomeDiscount,
-        ]
-      );
+    // Only record welcome redemption immediately for confirmed COD orders;
+    // online payment orders record redemption upon payment verification/capture.
+    if (isCod && welcomeDiscount > 0) {
+      await recordWelcomeRedemptionTx(conn, {
+        customerId,
+        userId: user.id,
+        email: user.email,
+        phone: user.phone || null,
+        orderId,
+        couponCode: appliedWelcomeCode || couponCode || "WELCOME",
+        discountApplied: welcomeDiscount,
+      });
     }
 
     // Clear cart

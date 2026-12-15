@@ -13,6 +13,10 @@ import { pool } from "@/lib/db";
 import { ensureInvoiceForOrder } from "@/lib/orders";
 import { checkRateLimitDistributed } from "@/lib/rate-limit";
 import { verifyRazorpayPaymentSignature } from "@/lib/razorpay";
+import {
+  getLatestWelcomeConfig,
+  recordWelcomeRedemptionTx,
+} from "@/lib/welcome-offer";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 const verifySchema = z.object({
@@ -62,12 +66,14 @@ export async function POST(request: NextRequest) {
     const [oRows] = await conn.query<
       (RowDataPacket & {
         id: number;
+        customer_id: number;
         order_status: string;
         payment_status: string;
         final_payable_amount: string | number;
+        welcome_discount_amount: string | number | null;
       })[]
     >(
-      "SELECT id, order_status, payment_status, final_payable_amount FROM orders WHERE order_number = ? AND customer_id = ? LIMIT 1 FOR UPDATE",
+      "SELECT id, customer_id, order_status, payment_status, final_payable_amount, welcome_discount_amount FROM orders WHERE order_number = ? AND customer_id = ? LIMIT 1 FOR UPDATE",
       [orderNumber, ctx.customerId]
     );
 
@@ -163,6 +169,33 @@ export async function POST(request: NextRequest) {
          VALUES (?, ?, 'CONFIRMED', ?, 'Payment verified via Razorpay', NOW())`,
         [order.id, order.order_status, ctx.user.email]
       );
+
+      const welcomeAmt = Number(order.welcome_discount_amount || 0);
+      if (welcomeAmt > 0) {
+        const wCfg = await getLatestWelcomeConfig(conn);
+        try {
+          await recordWelcomeRedemptionTx(conn, {
+            customerId: Number(order.customer_id),
+            userId: ctx.user.id,
+            email: ctx.user.email,
+            phone: ctx.user.phone || null,
+            orderId: Number(order.id),
+            couponCode: wCfg?.couponCode || "WELCOME",
+            discountApplied: welcomeAmt,
+          });
+        } catch (wErr) {
+          if (
+            wErr instanceof Error &&
+            wErr.message.startsWith("WELCOME_ALREADY_REDEEMED:")
+          ) {
+            await conn.rollback();
+            return badRequest(
+              "Welcome offer has already been redeemed on another order"
+            );
+          }
+          throw wErr;
+        }
+      }
     }
 
     await ensureInvoiceForOrder(

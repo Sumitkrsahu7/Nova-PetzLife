@@ -283,46 +283,59 @@
 
         <div class="summary-divider"></div>
 
-        <!-- Coupon / Promotion Code Section -->
+        <!-- Swiggy-Style Coupon Application Section -->
         <div class="coupon-section">
-          <label class="coupon-label">Promo / Coupon Code</label>
+          <label class="coupon-label">APPLY COUPON</label>
           <div *ngIf="!appliedCouponCode" class="coupon-input-group">
             <input type="text"
                    [(ngModel)]="couponCodeInput"
-                   placeholder="e.g. WELCOME100"
+                   placeholder="Enter coupon code"
                    (keyup.enter)="applyCoupon()"
                    class="coupon-input">
             <button type="button"
                     (click)="applyCoupon()"
                     [disabled]="isApplyingCoupon || !couponCodeInput.trim()"
                     class="btn-apply-coupon">
-              {{ isApplyingCoupon ? '...' : 'Apply' }}
+              {{ isApplyingCoupon ? '...' : 'APPLY' }}
             </button>
           </div>
 
           <div *ngIf="appliedCouponCode" class="applied-coupon-pill">
             <div class="pill-info">
               <span class="pill-icon">🏷️</span>
-              <span class="pill-code">{{ appliedCouponCode }}</span>
-              <span class="pill-discount">-₹{{ discountAmount | number:'1.2-2' }}</span>
+              <div>
+                <span class="pill-code">{{ appliedCouponCode }}</span>
+                <span class="pill-discount"> -₹{{ discountAmount | number:'1.2-2' }}</span>
+                <div *ngIf="couponCategoryName || eligibleSubtotal > 0" style="font-size:0.74rem;color:#065F46;">
+                  {{ couponCategoryName ? (couponCategoryName + ' • ') : '' }}Eligible subtotal: ₹{{ eligibleSubtotal | number:'1.2-2' }}
+                </div>
+              </div>
             </div>
-            <button type="button" (click)="removeCoupon()" class="btn-remove-coupon" title="Remove coupon">✕</button>
+            <button type="button" (click)="removeCoupon()" class="btn-remove-coupon" title="Remove coupon">REMOVE</button>
           </div>
 
           <p *ngIf="couponSuccessMessage" class="coupon-msg-success">✓ {{ couponSuccessMessage }}</p>
           <p *ngIf="couponValidationMessage" class="coupon-msg-error">⚠️ {{ couponValidationMessage }}</p>
 
           <!-- Available Active Coupons -->
-          <div *ngIf="activeCoupons.length > 0 && !appliedCouponCode" class="available-coupons">
-            <span class="avail-title">Available Offers:</span>
-            <div class="coupon-chips">
-              <button *ngFor="let c of activeCoupons"
-                      type="button"
-                      (click)="applyCoupon(c.code)"
-                      class="coupon-chip"
-                      [title]="c.description">
-                <strong>{{ c.code }}</strong>: {{ c.discountType === 'PERCENTAGE' ? (c.discountValue + '% OFF') : ('₹' + c.discountValue + ' OFF') }}
-              </button>
+          <div *ngIf="activeCoupons.length > 0 && !appliedCouponCode" class="available-coupons" style="margin-top:0.75rem;">
+            <span class="avail-title" style="display:block;font-size:0.75rem;font-weight:700;letter-spacing:0.05em;color:#64748B;margin-bottom:0.45rem;">AVAILABLE COUPONS</span>
+            <div style="display:flex;flex-direction:column;gap:0.5rem;">
+              <div *ngFor="let c of activeCoupons" style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.6rem 0.75rem;border:1px dashed #CBD5E1;border-radius:10px;background:#F8FAFC;">
+                <div style="min-width:0;">
+                  <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                    <strong style="font-size:0.86rem;color:#155C3B;">{{ c.code }}</strong>
+                    <span *ngIf="c.categoryName" style="font-size:0.7rem;background:#E0F2FE;color:#0369A1;padding:0.1rem 0.45rem;border-radius:999px;font-weight:600;">{{ c.categoryName }}</span>
+                  </div>
+                  <div style="font-size:0.76rem;color:#475569;margin-top:0.15rem;">
+                    {{ c.description || (c.discountType === 'PERCENTAGE' ? ('Get ' + c.discountValue + '% OFF') : ('Flat ₹' + c.discountValue + ' OFF')) }}
+                  </div>
+                  <div style="font-size:0.72rem;color:#64748B;">Minimum order: ₹{{ c.minOrderValue || 0 }}</div>
+                </div>
+                <button type="button" (click)="applyCoupon(c.code)" style="flex-shrink:0;background:#FFFFFF;color:#155C3B;border:1px solid #155C3B;border-radius:8px;padding:0.35rem 0.75rem;font-size:0.76rem;font-weight:700;cursor:pointer;">
+                  APPLY
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -330,13 +343,13 @@
         <div class="summary-divider"></div>
 
         <div class="calc-row">
-          <span>Subtotal</span>
+          <span>Product Subtotal</span>
           <span>₹{{ cart?.subtotal || 0 | number:'1.2-2' }}</span>
         </div>
 
-        <div *ngIf="quantityDiscount > 0" class="calc-row discount-row">
-          <span>Bundle Discount ({{ appliedQuantityRules.join(', ') }})</span>
-          <span class="discount-val">-₹{{ quantityDiscount | number:'1.2-2' }}</span>
+        <div *ngIf="discountAmount > 0" class="calc-row discount-row">
+          <span>Coupon Discount ({{ appliedCouponCode }})</span>
+          <span class="discount-val">-₹{{ discountAmount | number:'1.2-2' }}</span>
         </div>
 
         <div *ngIf="welcomeDiscount > 0" class="calc-row discount-row">
@@ -344,19 +357,24 @@
           <span class="discount-val">-₹{{ welcomeDiscount | number:'1.2-2' }}</span>
         </div>
 
-        <div *ngIf="discountAmount > 0" class="calc-row discount-row">
-          <span>Promotional Discount ({{ appliedCouponCode }})</span>
-          <span class="discount-val">-₹{{ discountAmount | number:'1.2-2' }}</span>
+        <div *ngIf="discountAmount > 0 || welcomeDiscount > 0" class="calc-row">
+          <span>Discounted Product Value</span>
+          <span>₹{{ discountedProductValue | number:'1.2-2' }}</span>
+        </div>
+
+        <div *ngIf="taxAmount > 0" class="calc-row">
+          <span>GST {{ exclusiveTaxToAdd > 0 ? '(Added)' : '(Included)' }}</span>
+          <span>₹{{ taxAmount | number:'1.2-2' }}</span>
+        </div>
+
+        <div class="calc-row">
+          <span>Delivery Charges</span>
+          <span [class.free]="deliveryFee === 0">{{ deliveryFee === 0 ? 'FREE' : ('₹' + (deliveryFee | number:'1.2-2')) }}</span>
         </div>
 
         <div *ngIf="paymentMethod === 'COD' && codChargeEnabled && codFee > 0" class="calc-row">
           <span>{{ codLabel }}</span>
           <span>+₹{{ codFee | number:'1.2-2' }}</span>
-        </div>
-
-        <div class="calc-row">
-          <span>Delivery Charge (our)</span>
-          <span [class.free]="deliveryFee === 0">{{ deliveryFee === 0 ? 'FREE' : ('₹' + (deliveryFee | number:'1.2-2')) }}</span>
         </div>
 
         <div class="summary-divider"></div>
@@ -392,6 +410,24 @@
         </p>
       </div>
     </div>
+  </div>
+
+  <!-- Mobile Sticky Bottom Place Order Bar -->
+  <div class="mobile-sticky-checkout-bar">
+    <div class="sticky-total">
+      <span>Final Payable</span>
+      <strong>₹{{ totalPayable | number:'1.2-2' }}</strong>
+    </div>
+    <button type="button"
+            (click)="placeOrder()"
+            [disabled]="isSubmitting || isVerifyingPayment || !isAddressValid"
+            class="btn-sticky-order"
+            [class.btn-disabled]="isSubmitting || isVerifyingPayment || !isAddressValid">
+      <span *ngIf="isVerifyingPayment">Verifying...</span>
+      <span *ngIf="!isVerifyingPayment && isSubmitting">Processing...</span>
+      <span *ngIf="!isVerifyingPayment && !isSubmitting && pendingOrderNumber && paymentMethod === 'RAZORPAY'">Retry Payment →</span>
+      <span *ngIf="!isVerifyingPayment && !isSubmitting && (!pendingOrderNumber || paymentMethod !== 'RAZORPAY')">Place Order →</span>
+    </button>
   </div>
 </div>
 
