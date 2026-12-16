@@ -224,23 +224,23 @@
 
           <div class="payment-methods">
             <label class="payment-tile" [class.selected]="paymentMethod === 'COD'">
-              <input type="radio" name="paymentMethod" value="COD" [(ngModel)]="paymentMethod" (change)="refreshServerPricingPreview()">
+              <input type="radio" name="paymentMethod" value="COD" [(ngModel)]="paymentMethod" (change)="onPaymentMethodChange()">
               <div class="method-body">
                 <div class="method-title">
                   <span class="method-name-wrap">
                     <span class="method-icon">💵</span>
                     <strong>Cash on Delivery (COD) / UPI on Delivery</strong>
                   </span>
-                  <span *ngIf="codChargeEnabled && codFee > 0" class="method-badges">
-                    <span class="fee-pill fee-pill-warn">+₹{{ codFee | number:'1.2-2' }} fee</span>
+                  <span *ngIf="codChargeEnabled && availableCodFee > 0" class="method-badges">
+                    <span class="fee-pill fee-pill-warn">+₹{{ availableCodFee | number:'1.2-2' }} fee</span>
                   </span>
                 </div>
-                <p>Pay upon delivery at your doorstep. <span *ngIf="codChargeEnabled && codFee > 0">Includes {{ codLabel }} (₹{{ codFee | number:'1.2-2' }}).</span></p>
+                <p>Pay upon delivery at your doorstep. <span *ngIf="codChargeEnabled && availableCodFee > 0">Includes {{ codLabel }} (₹{{ availableCodFee | number:'1.2-2' }}).</span></p>
               </div>
             </label>
 
             <label class="payment-tile" [class.selected]="paymentMethod === 'RAZORPAY'">
-              <input type="radio" name="paymentMethod" value="RAZORPAY" [(ngModel)]="paymentMethod" (change)="refreshServerPricingPreview()">
+              <input type="radio" name="paymentMethod" value="RAZORPAY" [(ngModel)]="paymentMethod" (change)="onPaymentMethodChange()">
               <div class="method-body">
                 <div class="method-title">
                   <span class="method-name-wrap">
@@ -249,8 +249,8 @@
                   </span>
                   <span class="method-badges">
                     <span class="test-pill">Instant Confirmation</span>
-                    <span *ngIf="codChargeEnabled && codFee > 0" class="fee-pill fee-pill-save">
-                      Save ₹{{ codFee | number:'1.2-2' }} vs COD
+                    <span *ngIf="codChargeEnabled && availableCodFee > 0" class="fee-pill fee-pill-save">
+                      Save ₹{{ availableCodFee | number:'1.2-2' }} vs COD
                     </span>
                   </span>
                 </div>

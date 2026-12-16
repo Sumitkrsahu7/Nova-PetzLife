@@ -277,12 +277,12 @@ export class ProductDetailComponent implements OnInit {
       if (res && res.success === false) {
         this.cartError = true;
         this.cartMessage = res.message || 'Unable to add item to cart.';
+        setTimeout(() => { this.cartMessage = ''; this.cartError = false; }, 3500);
       } else {
         this.cartError = false;
-        this.cartMessage = `Added ${qtyToAdd} ${variant ? '(' + variant.variantName + ') ' : ''}to cart!`;
+        this.cartMessage = '';
         this.quantity = 1;
       }
-      setTimeout(() => { this.cartMessage = ''; this.cartError = false; }, 4500);
     });
   }
 

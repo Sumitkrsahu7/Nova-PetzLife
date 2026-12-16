@@ -927,8 +927,6 @@ export class ShopComponent implements OnInit, OnDestroy {
       returnAllowed: event.product.returnAllowed ?? true,
       returnWindowDays: 7
     }).subscribe();
-    this.cartMessage = `Added "${event.product.name}" to cart!`;
-    setTimeout(() => { this.cartMessage = ''; }, 3000);
   }
 
   private getFallbackCatalog(): ProductCardData[] {

@@ -158,7 +158,9 @@ export async function GET(
       ...(totalSgst > 0 ? [`SGST                 : INR ${totalSgst.toFixed(2)}`] : []),
       ...(totalIgst > 0 ? [`IGST                 : INR ${totalIgst.toFixed(2)}`] : []),
       `Delivery Charge      : INR ${Number(order.delivery_charge || 0).toFixed(2)}`,
-      `COD Fee              : INR ${Number(order.cod_fee || 0).toFixed(2)}`,
+      ...(Number(order.cod_fee || 0) > 0
+        ? [`COD Fee              : INR ${Number(order.cod_fee || 0).toFixed(2)}`]
+        : []),
       `FINAL PAYABLE        : INR ${Number(order.final_payable_amount || 0).toFixed(2)}`,
       "==========================================================================",
       "Thank you for shopping with Nova PetzLife!"

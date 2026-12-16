@@ -175,6 +175,10 @@
           </div>
         </div>
 
+        <div *ngIf="selectedOrder.codFee && selectedOrder.codFee > 0" class="order-total-bar" style="font-size: 0.9rem; font-weight: 500; border-bottom: none; padding-bottom: 0.25rem;">
+          <span>COD Handling Fee:</span>
+          <span>₹{{ selectedOrder.codFee | number:'1.2-2' }}</span>
+        </div>
         <div class="order-total-bar">
           <span>Final Total Payable:</span>
           <strong>₹{{ selectedOrder.finalPayableAmount | number:'1.2-2' }}</strong>

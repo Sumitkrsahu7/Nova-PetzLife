@@ -183,8 +183,8 @@ export async function checkoutOrder(
         productId: Number(ci.product_id),
         variantId: ci.variant_id !== null ? Number(ci.variant_id) : null,
         productName: ci.product_name,
-        brandName: ci.brand_name,
-        sku: ci.sku,
+        brandName: ci.brand_name || "Nova PetzLife",
+        sku: ci.sku || `SKU-${ci.product_id}`,
         categoryId: ci.category_id !== null && ci.category_id !== undefined ? Number(ci.category_id) : null,
         categorySlug: ci.category_slug,
         quantity: qty,
@@ -737,7 +737,7 @@ export async function checkoutOrder(
     await conn.execute(
       `INSERT INTO order_status_history (order_id, previous_status, new_status, changed_by, reason, created_at)
        VALUES (?, NULL, ?, ?, 'Order placed via checkout', NOW())`,
-      [orderId, initialStatus, user.email]
+      [orderId, initialStatus, user.email || user.phone || `user-${user.id}`]
     );
 
     if (appliedCouponId !== null && couponDiscount > 0) {

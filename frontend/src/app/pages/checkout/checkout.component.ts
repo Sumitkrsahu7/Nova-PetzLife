@@ -74,6 +74,7 @@ export class CheckoutComponent implements OnInit {
   appliedQuantityRules: string[] = [];
   welcomeDiscount = 0;
   codFee = 0;
+  availableCodFee = 0;
   codChargeEnabled = false;
   codLabel = 'Cash on Delivery Handling Fee';
   upiPayablePreview = 0;
@@ -102,7 +103,7 @@ export class CheckoutComponent implements OnInit {
   longitude = 76.9442;
 
   selectedSlot = '';
-  paymentMethod = 'COD'; // Default to Cash on Delivery
+  paymentMethod = 'RAZORPAY'; // Default to Online Payment (₹0 COD fee until COD is selected)
   orderNotes = '';
 
   // Trivandrum Popular Neighbourhood Presets
@@ -458,6 +459,11 @@ export class CheckoutComponent implements OnInit {
     return base + activeCodFee;
   }
 
+  onPaymentMethodChange(): void {
+    this.codFee = this.paymentMethod === 'COD' && this.codChargeEnabled ? this.availableCodFee : 0;
+    this.refreshServerPricingPreview();
+  }
+
   refreshServerPricingPreview(): void {
     this.growthService.getCartPricingPreview(
       this.cartService.getSessionToken(),
@@ -478,8 +484,11 @@ export class CheckoutComponent implements OnInit {
           this.totalSgst = Number(d.totalSgst || 0);
           this.totalIgst = Number(d.totalIgst || 0);
           this.exclusiveTaxToAdd = Number(d.exclusiveTaxToAdd || 0);
-          this.codFee = Number(d.codFee || 0);
+          this.availableCodFee = Number(d.codFee || 0);
           this.codChargeEnabled = Boolean(d.codChargeEnabled);
+          this.codFee = this.paymentMethod === 'COD' && this.codChargeEnabled
+            ? Number(d.selectedPaymentFee ?? d.codFee ?? 0)
+            : 0;
           this.codLabel = d.codLabel || 'Cash on Delivery Handling Fee';
           this.upiPayablePreview = Number(d.upiPayable || 0) + this.deliveryFee;
           this.codPayablePreview = Number(d.codPayable || 0) + this.deliveryFee;

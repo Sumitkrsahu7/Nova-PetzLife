@@ -151,10 +151,6 @@
             {{ deliveryFee === 0 ? '₹0.00' : ('₹' + (deliveryFee | number:'1.2-2')) }}
           </span>
         </div>
-        <div class="summary-row muted" *ngIf="codChargeEnabled && codFee > 0">
-          <span>{{ codLabel }} (if COD selected)</span>
-          <span>+₹{{ codFee | number:'1.2-2' }}</span>
-        </div>
 
         <div class="summary-divider"></div>
 

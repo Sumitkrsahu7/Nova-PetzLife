@@ -24,18 +24,9 @@ import { CartService } from './core/services/cart.service';
         <router-outlet></router-outlet>
       </main>
 
-      <!-- Global Added-to-Cart Toast with Go to Cart CTA -->
+      <!-- Minimal Add-to-Cart Action Pill -->
       <div *ngIf="addedToast && !isAuthOnlyRoute" class="cart-added-toast" role="status" aria-live="polite">
-        <div class="toast-info">
-          <span class="toast-check" aria-hidden="true">✓</span>
-          <div class="toast-text">
-            <strong>Added to Cart</strong>
-            <span>{{ addedToast.productName }} ({{ addedToast.totalItems }} in cart)</span>
-          </div>
-        </div>
-        <div class="toast-actions">
-          <button type="button" class="btn-toast-close" (click)="dismissAddedToast()" aria-label="Dismiss">&times;</button>
-        </div>
+        <button type="button" class="btn-go-cart" (click)="goToCart()">Go to Cart →</button>
       </div>
 
       <app-offer-login-popup *ngIf="!isAuthOnlyRoute"></app-offer-login-popup>
@@ -62,79 +53,31 @@ import { CartService } from './core/services/cart.service';
       right: 20px;
       bottom: 84px;
       z-index: 1150;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.85rem;
-      background: #155C3B;
-      color: #FFFFFF;
-      padding: 0.75rem 1rem;
-      border-radius: 14px;
-      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25);
-      max-width: min(440px, calc(100vw - 24px));
-      animation: slideToastUp 0.22s ease-out;
-    }
-    .toast-info {
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-      min-width: 0;
-    }
-    .toast-check {
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      background: #248B58;
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      font-weight: 800;
-      flex-shrink: 0;
-    }
-    .toast-text {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      strong { font-size: 0.85rem; line-height: 1.2; }
-      span { font-size: 0.75rem; color: #DCFCE7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    }
-    .toast-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.45rem;
-      flex-shrink: 0;
+      animation: slideToastUp 0.2s ease-out;
     }
     .btn-go-cart {
-      background: #FFFFFF;
-      color: #155C3B;
-      border: none;
+      background: #155C3B;
+      color: #FFFFFF;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
       border-radius: 999px;
-      padding: 0.45rem 0.9rem;
-      font-size: 0.8rem;
-      font-weight: 800;
+      padding: 0.62rem 1.2rem;
+      font-size: 0.86rem;
+      font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
+      box-shadow: 0 10px 26px rgba(21, 92, 59, 0.32);
+      transition: background 0.15s ease, transform 0.15s ease;
     }
-    .btn-toast-close {
-      background: rgba(255, 255, 255, 0.16);
-      color: #FFFFFF;
-      border: none;
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      font-size: 1rem;
-      line-height: 1;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
+    .btn-go-cart:hover {
+      background: #10492E;
+      transform: translateY(-1px);
     }
     @media (max-width: 768px) {
       .cart-added-toast {
-        left: 12px;
         right: 12px;
         bottom: calc(74px + env(safe-area-inset-bottom, 0px));
-        max-width: calc(100vw - 24px);
       }
     }
     @keyframes slideToastUp {
@@ -186,7 +129,7 @@ export class AppComponent implements OnInit, OnDestroy {
         if (this.toastTimer) clearTimeout(this.toastTimer);
         this.toastTimer = setTimeout(() => {
           this.addedToast = null;
-        }, 5000);
+        }, 2000);
       })
     );
     if (typeof window !== 'undefined') {

@@ -98,7 +98,7 @@ export class CartComponent implements OnInit {
           this.welcomeDiscount = Number(d.welcomeDiscount || 0);
           this.taxAmount = Number(d.taxAmount || 0);
           this.exclusiveTaxToAdd = Number(d.exclusiveTaxToAdd || 0);
-          this.codFee = Number(d.codFee || 0);
+          this.codFee = Number(d.selectedPaymentFee || 0);
           this.codChargeEnabled = Boolean(d.codChargeEnabled);
           this.codLabel = d.codLabel || 'Cash on Delivery Handling Fee';
           this.appliedQuantityRules = Array.isArray(d.appliedQuantityRules) ? d.appliedQuantityRules : [];

@@ -8,7 +8,7 @@ import type { RowDataPacket } from "mysql2/promise";
 const updateCouponSchema = z.object({
   code: z.string().min(2).max(50),
   description: z.string().max(255).optional().nullable(),
-  discountType: z.enum(["PERCENTAGE", "FIXED"]),
+  discountType: z.enum(["PERCENTAGE", "FIXED", "FLAT"]),
   discountValue: z.coerce.number().min(0),
   minOrderValue: z.coerce.number().min(0).optional().default(0),
   maxDiscountAmount: z.coerce.number().min(0).optional().nullable(),

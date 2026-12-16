@@ -8,7 +8,7 @@ import type { RowDataPacket } from "mysql2/promise";
 const couponSchema = z.object({
   code: z.string().min(2).max(50),
   description: z.string().max(255).optional().nullable(),
-  discountType: z.enum(["PERCENTAGE", "FIXED"]),
+  discountType: z.enum(["PERCENTAGE", "FIXED", "FLAT"]),
   discountValue: z.coerce.number().min(0),
   minOrderValue: z.coerce.number().min(0).optional().default(0),
   maxDiscountAmount: z.coerce.number().min(0).optional().nullable(),
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
         id: Number(c.id),
         code: c.code,
         description: c.description,
-        discountType: c.discount_type,
+        discountType: c.discount_type === "FLAT" ? "FIXED" : c.discount_type,
         discountValue: Number(c.discount_value),
         minOrderValue: Number(c.min_order_value || 0),
         maxDiscountAmount:
