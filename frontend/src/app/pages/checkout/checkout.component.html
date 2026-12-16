@@ -429,5 +429,49 @@
       <span *ngIf="!isVerifyingPayment && !isSubmitting && (!pendingOrderNumber || paymentMethod !== 'RAZORPAY')">Place Order →</span>
     </button>
   </div>
+
+  <!-- Simulated Razorpay Checkout Modal (used when real gateway keys are not configured) -->
+  <div *ngIf="showSimPaymentModal && simPaymentOrder"
+       class="sim-rzp-backdrop"
+       style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 1300;"
+       role="dialog"
+       aria-modal="true"
+       aria-labelledby="simRzpTitle">
+    <div class="sim-rzp-modal"
+         style="background: #fff; border-radius: 18px; max-width: 420px; width: 100%; padding: 1.5rem; box-shadow: 0 24px 60px rgba(15,23,42,0.28); border: 1.5px solid #C8EBD1;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.85rem;">
+        <div>
+          <span style="display: inline-block; background: #FEF3C7; color: #92400E; font-size: 0.72rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 999px; letter-spacing: 0.05em;">DEMO PAYMENT GATEWAY</span>
+          <h3 id="simRzpTitle" style="margin: 0.4rem 0 0; font-size: 1.2rem; font-weight: 800; color: #155C3B;">NOVA PETZLIFE Checkout</h3>
+        </div>
+        <button type="button" (click)="cancelSimulatedPayment()" [disabled]="isSimProcessing" aria-label="Close payment window"
+                style="width: 32px; height: 32px; border-radius: 50%; border: 1px solid #E2E8F0; background: #fff; font-size: 1.2rem; cursor: pointer;">&times;</button>
+      </div>
+      <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 0.9rem 1rem; margin-bottom: 1.1rem; font-size: 0.9rem;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 0.35rem;">
+          <span style="color: #64748B;">Order Reference</span>
+          <strong>{{ simPaymentOrder.orderNumber }}</strong>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 1.05rem;">
+          <span style="color: #64748B;">Amount Payable</span>
+          <strong style="color: #155C3B;">₹{{ simPaymentOrder.amount | number:'1.2-2' }}</strong>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 0.6rem;">
+        <button type="button" class="btn-sim-success" (click)="completeSimulatedPayment('SUCCESS')" [disabled]="isSimProcessing"
+                style="background: #155C3B; color: #fff; border: none; border-radius: 10px; padding: 0.8rem 1rem; font-weight: 700; font-size: 0.94rem; cursor: pointer;">
+          {{ isSimProcessing ? 'Processing...' : 'Simulate Payment Success' }}
+        </button>
+        <button type="button" class="btn-sim-failure" (click)="completeSimulatedPayment('FAILED')" [disabled]="isSimProcessing"
+                style="background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; border-radius: 10px; padding: 0.75rem 1rem; font-weight: 700; font-size: 0.9rem; cursor: pointer;">
+          Simulate Payment Failure
+        </button>
+        <button type="button" class="btn-sim-cancel" (click)="cancelSimulatedPayment()" [disabled]="isSimProcessing"
+                style="background: #fff; color: #475569; border: 1px solid #CBD5E1; border-radius: 10px; padding: 0.65rem 1rem; font-weight: 600; font-size: 0.86rem; cursor: pointer;">
+          Cancel &amp; Return to Checkout
+        </button>
+      </div>
+    </div>
+  </div>
 </div>
 

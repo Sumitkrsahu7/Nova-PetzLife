@@ -511,6 +511,11 @@
     overflow-y: auto;
     margin-bottom: 1rem;
 
+    @media (max-width: 900px) {
+      max-height: none;
+      overflow-y: visible;
+    }
+
     .mini-item-row {
       display: flex;
       align-items: center;

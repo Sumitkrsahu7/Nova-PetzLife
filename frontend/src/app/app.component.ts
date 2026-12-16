@@ -34,7 +34,6 @@ import { CartService } from './core/services/cart.service';
           </div>
         </div>
         <div class="toast-actions">
-          <button type="button" class="btn-go-cart" (click)="goToCart()">Go to Cart →</button>
           <button type="button" class="btn-toast-close" (click)="dismissAddedToast()" aria-label="Dismiss">&times;</button>
         </div>
       </div>

@@ -158,7 +158,7 @@ export class HomeComponent implements OnInit {
         name: v.variantName,
         price: v.price,
         discountedPrice: v.discountedPrice,
-        stock: 10
+        stock: Number(v.availableStock ?? v.stock ?? p.availableStock ?? 0)
       }))
     };
   }

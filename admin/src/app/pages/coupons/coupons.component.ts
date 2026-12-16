@@ -82,6 +82,7 @@ export class CouponsComponent implements OnInit {
 
   fetchCoupons(): void {
     this.isLoading = true;
+    this.errorMessage = '';
     this.adminCouponService.getCoupons().subscribe({
       next: res => {
         this.isLoading = false;
@@ -93,9 +94,10 @@ export class CouponsComponent implements OnInit {
           this.coupons = [];
         }
       },
-      error: () => {
+      error: err => {
         this.isLoading = false;
         this.coupons = [];
+        this.errorMessage = err?.error?.message || 'Failed to load promotional coupons from server.';
       }
     });
   }

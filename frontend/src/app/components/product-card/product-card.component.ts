@@ -1,6 +1,7 @@
-import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ProductCardData, ProductVariant } from '../../models/product.model';
 import { CartItem, CartService } from '../../core/services/cart.service';
 
@@ -11,12 +12,24 @@ import { CartItem, CartService } from '../../core/services/cart.service';
   templateUrl: './product-card.component.html',
   styleUrls: ['./product-card.component.scss']
 })
-export class ProductCardComponent {
+export class ProductCardComponent implements OnInit, OnDestroy {
   @Input({ required: true }) product!: ProductCardData;
   @Output() addToCart = new EventEmitter<{ product: ProductCardData; variant?: ProductVariant }>();
   @Output() toggleWishlist = new EventEmitter<ProductCardData>();
 
   private cartService = inject(CartService);
+  private cdr = inject(ChangeDetectorRef);
+  private cartSub?: Subscription;
+
+  ngOnInit(): void {
+    this.cartSub = this.cartService.cart$.subscribe(() => {
+      this.cdr.markForCheck();
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.cartSub?.unsubscribe();
+  }
 
   selectedVariant?: ProductVariant;
   isWishlisted: boolean = false;

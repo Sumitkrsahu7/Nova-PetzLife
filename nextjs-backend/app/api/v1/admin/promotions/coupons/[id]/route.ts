@@ -38,11 +38,23 @@ export async function PUT(
   try {
     const body = await request.json().catch(() => null);
     const parsed = updateCouponSchema.safeParse(body);
-    if (!parsed.success) return badRequest("Invalid coupon payload");
+    if (!parsed.success) {
+      const details = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+      return badRequest(details || "Invalid coupon payload");
+    }
 
     const d = parsed.data;
+    const cleanCode = d.code.trim().toUpperCase();
     if (d.discountType === "PERCENTAGE" && d.discountValue > 100) {
       return badRequest("Percentage discount cannot exceed 100%");
+    }
+    const startDt = d.startDate && d.startDate.trim() ? new Date(d.startDate.trim()) : new Date();
+    const endDt = d.endDate && d.endDate.trim() ? new Date(d.endDate.trim()) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+    if (Number.isNaN(startDt.getTime()) || Number.isNaN(endDt.getTime())) {
+      return badRequest("Invalid start or expiry date");
+    }
+    if (startDt.getTime() > endDt.getTime()) {
+      return badRequest("Start date cannot be after expiry date");
     }
     if (d.categoryId !== null && d.categoryId !== undefined) {
       const cat = await queryOne<RowDataPacket & { id: number }>(
@@ -60,7 +72,7 @@ export async function PUT(
            start_date = ?, end_date = ?, is_active = ?
        WHERE id = ?`,
       [
-        d.code.trim().toUpperCase(),
+        cleanCode,
         d.description || null,
         d.discountType,
         d.discountValue,
@@ -70,15 +82,18 @@ export async function PUT(
         d.usageLimit ?? null,
         d.perCustomerUsageLimit,
         d.firstOrderOnly ? 1 : 0,
-        d.startDate ? new Date(d.startDate) : new Date(),
-        d.endDate ? new Date(d.endDate) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+        startDt,
+        endDt,
         d.isActive ? 1 : 0,
         Number(id),
       ]
     );
     if (res.affectedRows === 0) return notFound("Coupon not found");
-    return ok({ id: Number(id), ...d }, "Coupon updated");
-  } catch (err) {
+    return ok({ id: Number(id), ...d, code: cleanCode }, "Coupon updated");
+  } catch (err: any) {
+    if (err?.code === "ER_DUP_ENTRY") {
+      return fail("Coupon code already exists. Please use a different code.", 409);
+    }
     console.error("Admin coupons PUT error:", err);
     return serverError("Failed to update coupon");
   }

@@ -78,12 +78,37 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => null);
     const parsed = couponSchema.safeParse(body);
-    if (!parsed.success) return badRequest("Invalid coupon payload");
+    if (!parsed.success) {
+      const details = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+      return badRequest(details || "Invalid coupon payload");
+    }
 
     const d = parsed.data;
+    const cleanCode = d.code.trim().toUpperCase();
     if (d.discountType === "PERCENTAGE" && d.discountValue > 100) {
       return badRequest("Percentage discount cannot exceed 100%");
     }
+
+    const startDt = d.startDate && d.startDate.trim() ? new Date(d.startDate.trim()) : null;
+    const endDt = d.endDate && d.endDate.trim() ? new Date(d.endDate.trim()) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+    if (startDt && Number.isNaN(startDt.getTime())) {
+      return badRequest("Invalid start date");
+    }
+    if (Number.isNaN(endDt.getTime())) {
+      return badRequest("Invalid expiry date");
+    }
+    if (startDt && startDt.getTime() > endDt.getTime()) {
+      return badRequest("Start date cannot be after expiry date");
+    }
+
+    const existingDup = await queryOne<RowDataPacket & { id: number }>(
+      "SELECT id FROM coupons WHERE UPPER(code) = ? LIMIT 1",
+      [cleanCode]
+    );
+    if (existingDup) {
+      return fail(`Coupon code "${cleanCode}" already exists. Please use a different code.`, 409);
+    }
+
     let categoryName: string | null = null;
     if (d.categoryId !== null && d.categoryId !== undefined) {
       const cat = await queryOne<RowDataPacket & { id: number; name: string }>(
@@ -101,7 +126,7 @@ export async function POST(request: NextRequest) {
         first_order_only, start_date, end_date, is_active, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, COALESCE(?, NOW()), ?, ?, NOW())`,
       [
-        d.code.trim().toUpperCase(),
+        cleanCode,
         d.description || null,
         d.discountType,
         d.discountValue,
@@ -111,14 +136,17 @@ export async function POST(request: NextRequest) {
         d.usageLimit ?? null,
         d.perCustomerUsageLimit,
         d.firstOrderOnly ? 1 : 0,
-        d.startDate ? new Date(d.startDate) : null,
-        d.endDate ? new Date(d.endDate) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+        startDt,
+        endDt,
         d.isActive ? 1 : 0,
       ]
     );
 
-    return created({ id: res.insertId, ...d, categoryName }, "Coupon created");
-  } catch (err) {
+    return created({ id: res.insertId, ...d, code: cleanCode, categoryName }, "Coupon created");
+  } catch (err: any) {
+    if (err?.code === "ER_DUP_ENTRY") {
+      return fail("Coupon code already exists. Please use a different code.", 409);
+    }
     console.error("Admin coupons POST error:", err);
     return serverError("Failed to create coupon");
   }

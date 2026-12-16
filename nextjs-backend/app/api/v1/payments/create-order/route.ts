@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import {
@@ -11,7 +12,12 @@ import {
 import { resolveCartContext } from "@/lib/cart";
 import { execute, queryOne } from "@/lib/db";
 import { checkRateLimitDistributed } from "@/lib/rate-limit";
-import { createRazorpayGatewayOrder } from "@/lib/razorpay";
+import {
+  createRazorpayGatewayOrder,
+  createSimulatedOrderToken,
+  isRazorpayConfigured,
+  isRazorpaySimulationEnabled,
+} from "@/lib/razorpay";
 import type { RowDataPacket } from "mysql2/promise";
 
 const createOrderSchema = z.object({
@@ -66,6 +72,47 @@ export async function POST(request: NextRequest) {
     }
 
     const amount = Number(order.final_payable_amount);
+    if (!isRazorpayConfigured()) {
+      if (!isRazorpaySimulationEnabled()) {
+        return serverError("Payment gateway is not configured on the server");
+      }
+      const amountPaise = Math.round(amount * 100);
+      if (amountPaise < 100) {
+        return badRequest("Invalid payment amount");
+      }
+      const simOrderId = `sim_order_${crypto.randomBytes(8).toString("hex")}`;
+      const simAuthToken = createSimulatedOrderToken(
+        order.order_number,
+        simOrderId,
+        ctx.customerId
+      );
+
+      await execute(
+        `INSERT INTO payments (order_id, gateway_order_id, amount, currency, status, method, created_at, updated_at)
+         VALUES (?, ?, ?, 'INR', 'CREATED', 'RAZORPAY_SIMULATED', NOW(), NOW())`,
+        [order.id, simOrderId, amount]
+      );
+
+      return ok(
+        {
+          simulated: true,
+          simAuthToken,
+          orderNumber: order.order_number,
+          gatewayOrderId: simOrderId,
+          razorpayOrderId: simOrderId,
+          amountPaise,
+          amountInPaise: amountPaise,
+          amount,
+          currency: "INR",
+          keyId: "rzp_sim_mode",
+          customerName: (order.customer_name || "").trim(),
+          customerEmail: order.customer_email || ctx.user.email || "",
+          customerPhone: order.customer_phone || "",
+        },
+        "Simulated payment order created"
+      );
+    }
+
     const gwOrder = await createRazorpayGatewayOrder({
       amountInRupees: amount,
       receipt: order.order_number,
@@ -79,6 +126,7 @@ export async function POST(request: NextRequest) {
 
     return ok(
       {
+        simulated: false,
         orderNumber: order.order_number,
         gatewayOrderId: gwOrder.gatewayOrderId,
         razorpayOrderId: gwOrder.gatewayOrderId,

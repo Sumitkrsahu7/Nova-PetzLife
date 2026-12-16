@@ -639,6 +639,13 @@ export class CheckoutComponent implements OnInit {
         if (payRes?.success && payRes.data) {
           const paymentOrder = payRes.data;
 
+          if (paymentOrder.simulated) {
+            this.isSubmitting = false;
+            this.simPaymentOrder = paymentOrder;
+            this.showSimPaymentModal = true;
+            return;
+          }
+
           if (typeof (window as any).Razorpay !== 'undefined') {
             const options = {
               key: paymentOrder.keyId,
@@ -692,6 +699,61 @@ export class CheckoutComponent implements OnInit {
         this.errorMessage = err.error?.message || 'Could not initiate Razorpay payment. Please try again.';
       }
     });
+  }
+
+  showSimPaymentModal = false;
+  simPaymentOrder: any = null;
+  isSimProcessing = false;
+
+  completeSimulatedPayment(outcome: 'SUCCESS' | 'FAILED'): void {
+    if (!this.simPaymentOrder || this.isSimProcessing) return;
+    const ord = this.simPaymentOrder;
+    const orderNumber = ord.orderNumber;
+    const gwOrderId = ord.razorpayOrderId ?? ord.gatewayOrderId;
+    const simPayId = `sim_pay_${Date.now()}`;
+
+    this.isSimProcessing = true;
+    this.errorMessage = '';
+    this.paymentStateNotice = '';
+
+    this.paymentService.verifyPayment({
+      orderNumber,
+      razorpayOrderId: gwOrderId,
+      razorpayPaymentId: simPayId,
+      razorpaySignature: 'SIMULATED',
+      simulated: true,
+      outcome,
+      simAuthToken: ord.simAuthToken,
+      failureReason: outcome === 'FAILED' ? 'Simulated payment declined by test user.' : undefined
+    }).subscribe({
+      next: res => {
+        this.isSimProcessing = false;
+        this.showSimPaymentModal = false;
+        this.simPaymentOrder = null;
+        if (outcome === 'SUCCESS' && res?.success && res?.data?.paymentStatus === 'PAID') {
+          this.cartService.clearCart().subscribe();
+          this.router.navigate(['/invoice', orderNumber]);
+        } else {
+          this.errorMessage = res?.data?.failureReason || 'Simulated payment failed. Your order remains reserved; please retry payment or switch to COD.';
+        }
+      },
+      error: err => {
+        this.isSimProcessing = false;
+        this.showSimPaymentModal = false;
+        this.simPaymentOrder = null;
+        this.errorMessage = err?.error?.message || 'Simulated payment could not be processed. Please try again.';
+      }
+    });
+  }
+
+  cancelSimulatedPayment(): void {
+    const orderNumber = this.simPaymentOrder?.orderNumber || this.pendingOrderNumber;
+    this.showSimPaymentModal = false;
+    this.simPaymentOrder = null;
+    this.isSubmitting = false;
+    if (orderNumber) {
+      this.paymentStateNotice = `Payment window was closed for Order #${orderNumber}. Your items remain reserved. Click "Retry Online Payment" to try again or switch to Cash on Delivery.`;
+    }
   }
 
   private verifyAndRedirect(orderNumber: string, razorpayOrderId: string, razorpayPaymentId: string, razorpaySignature: string): void {
