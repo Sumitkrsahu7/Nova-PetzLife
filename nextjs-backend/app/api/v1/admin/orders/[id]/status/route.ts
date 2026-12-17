@@ -5,18 +5,26 @@ import { requireAdminPermission } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
-const statusSchema = z.object({
-  status: z.enum([
-    "PENDING_PAYMENT",
-    "CONFIRMED",
-    "PACKED",
-    "DISPATCHED",
-    "OUT_FOR_DELIVERY",
-    "DELIVERED",
-    "CANCELLED",
-  ]),
-  reason: z.string().max(255).optional().nullable(),
-});
+const statusEnum = z.enum([
+  "PENDING_PAYMENT",
+  "CONFIRMED",
+  "PACKED",
+  "DISPATCHED",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+  "CANCELLED",
+]);
+
+const statusSchema = z
+  .object({
+    status: statusEnum.optional(),
+    newStatus: statusEnum.optional(),
+    reason: z.string().max(255).optional().nullable(),
+    deliveryOtp: z.string().max(20).optional().nullable(),
+  })
+  .refine((d) => Boolean(d.status || d.newStatus), {
+    message: "Order status is required",
+  });
 
 export async function PATCH(
   request: NextRequest,
@@ -50,7 +58,7 @@ export async function PATCH(
     }
 
     const prevStatus = String(rows[0].order_status);
-    const nextStatus = parsed.data.status;
+    const nextStatus = (parsed.data.status || parsed.data.newStatus)!;
 
     const terminalStatuses = new Set(["CANCELLED", "DELIVERED", "REFUNDED"]);
     if (prevStatus !== nextStatus && terminalStatuses.has(prevStatus)) {

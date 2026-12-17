@@ -109,7 +109,10 @@ export async function GET(
 
     const lines: string[] = [
       `${shop?.shop_name || "NOVA PETZLIFE"} - ${process.env.STORE_GSTIN ? "TAX INVOICE" : "ORDER RECEIPT"}`,
-      `${shop?.address_line || "Kuravankonam"}, ${shop?.city || "Thiruvananthapuram"}, ${shop?.state || "Kerala"} - ${shop?.pin_code || "695003"}`,
+      ...wrapText(
+        `${shop?.address_line || "Kuravankonam"}, ${shop?.city || "Thiruvananthapuram"}, ${shop?.state || "Kerala"} - ${shop?.pin_code || "695003"}`,
+        74
+      ),
       ...gstinLine,
       "==========================================================================",
       `Invoice / Receipt No : ${invoiceNo}`,

@@ -14,6 +14,11 @@ export interface InventoryRecord {
   productName: string;
   sku: string;
   brandName: string;
+  categoryName: string;
+  petType: string;
+  basePrice: number;
+  discountedPrice?: number | null;
+  isActive: boolean;
   availableStock: number;
   reservedStock: number;
   minThreshold: number;
@@ -31,8 +36,17 @@ export class InventoryComponent implements OnInit {
   inventoryList: InventoryRecord[] = [];
   isLoading = false;
   showLowStockOnly = false;
+  statusFilter: 'ALL' | 'ACTIVE' | 'INACTIVE' = 'ALL';
   searchQuery = '';
-  sortBy: 'stock-asc' | 'stock-desc' | 'name-asc' | 'name-desc' = 'stock-asc';
+  sortBy:
+    | 'stock-asc'
+    | 'stock-desc'
+    | 'name-asc'
+    | 'name-desc'
+    | 'brand-asc'
+    | 'brand-desc'
+    | 'price-asc'
+    | 'price-desc' = 'stock-asc';
 
   // Pagination state
   currentPage = 0;
@@ -43,12 +57,18 @@ export class InventoryComponent implements OnInit {
     if (this.showLowStockOnly) {
       list = list.filter(i => i.isLowStock);
     }
+    if (this.statusFilter === 'ACTIVE') {
+      list = list.filter(i => i.isActive);
+    } else if (this.statusFilter === 'INACTIVE') {
+      list = list.filter(i => !i.isActive);
+    }
     if (this.searchQuery.trim()) {
       const q = this.searchQuery.toLowerCase().trim();
       list = list.filter(i =>
         (i.productName && i.productName.toLowerCase().includes(q)) ||
         (i.sku && i.sku.toLowerCase().includes(q)) ||
-        (i.brandName && i.brandName.toLowerCase().includes(q))
+        (i.brandName && i.brandName.toLowerCase().includes(q)) ||
+        (i.categoryName && i.categoryName.toLowerCase().includes(q))
       );
     }
     switch (this.sortBy) {
@@ -60,6 +80,14 @@ export class InventoryComponent implements OnInit {
         return list.sort((a, b) => (a.productName || '').localeCompare(b.productName || ''));
       case 'name-desc':
         return list.sort((a, b) => (b.productName || '').localeCompare(a.productName || ''));
+      case 'brand-asc':
+        return list.sort((a, b) => (a.brandName || '').localeCompare(b.brandName || ''));
+      case 'brand-desc':
+        return list.sort((a, b) => (b.brandName || '').localeCompare(a.brandName || ''));
+      case 'price-asc':
+        return list.sort((a, b) => (a.discountedPrice ?? a.basePrice) - (b.discountedPrice ?? b.basePrice));
+      case 'price-desc':
+        return list.sort((a, b) => (b.discountedPrice ?? b.basePrice) - (a.discountedPrice ?? a.basePrice));
       default:
         return list;
     }
@@ -123,6 +151,11 @@ export class InventoryComponent implements OnInit {
             productName: item.productName,
             sku: item.sku || 'SKU-000',
             brandName: item.brandName || 'Petzlife',
+            categoryName: item.categoryName || 'Uncategorized',
+            petType: item.petType || 'ALL',
+            basePrice: Number(item.basePrice || 0),
+            discountedPrice: item.discountedPrice ?? null,
+            isActive: item.isActive !== undefined ? Boolean(item.isActive) : true,
             availableStock: item.availableStock,
             reservedStock: item.reservedStock || 0,
             minThreshold: item.minThreshold || 5,
@@ -150,6 +183,11 @@ export class InventoryComponent implements OnInit {
             productName: item.productName,
             sku: item.sku || 'SKU-000',
             brandName: item.brandName || 'Petzlife',
+            categoryName: item.categoryName || 'Uncategorized',
+            petType: item.petType || 'ALL',
+            basePrice: Number(item.basePrice || 0),
+            discountedPrice: item.discountedPrice ?? null,
+            isActive: item.isActive !== undefined ? Boolean(item.isActive) : true,
             availableStock: item.availableStock,
             reservedStock: item.reservedStock || 0,
             minThreshold: item.minThreshold || 5,

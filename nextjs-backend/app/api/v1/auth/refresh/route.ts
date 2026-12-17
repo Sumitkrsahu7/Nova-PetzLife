@@ -96,13 +96,21 @@ export async function POST(request: NextRequest) {
     const newHash = hashRefreshToken(newRefreshToken);
     const ip = getClientIp(request);
 
-    // Preliminary expiry; touchSessionOnRefresh preserves rememberMe lifetime
-    const tentativeExpiry = new Date(Date.now() + NORMAL_SESSION_EXPIRY_MS);
+    // Preserve the original absolute 6-hour session expiry from initial login
+    const absoluteExpiresAt = new Date(tokenRow.expires_at);
+    const remainingMs = absoluteExpiresAt.getTime() - Date.now();
+    if (remainingMs <= 0) {
+      const resp = unauthorized("Session expired. Please sign in again.");
+      clearAccessCookie(resp, portalHint);
+      clearRefreshCookie(resp, portalHint);
+      return resp;
+    }
+
     const activityCheck = await touchSessionOnRefresh(
       oldHash,
       newHash,
       user.id,
-      tentativeExpiry
+      absoluteExpiresAt
     );
 
     if (!activityCheck.ok) {
@@ -111,17 +119,12 @@ export async function POST(request: NextRequest) {
         [ip, tokenRow.id]
       );
       const resp = unauthorized(
-        activityCheck.reason || "Session expired due to 30 minutes of inactivity"
+        activityCheck.reason || "Session expired. Please sign in again."
       );
       clearAccessCookie(resp, activityCheck.portal);
       clearRefreshCookie(resp, activityCheck.portal);
       return resp;
     }
-
-    const expiresAt = new Date(
-      Date.now() +
-        getSessionLifetimeMs(activityCheck.portal, activityCheck.rememberMe)
-    );
 
     await execute(
       `UPDATE refresh_tokens
@@ -133,15 +136,11 @@ export async function POST(request: NextRequest) {
     await execute(
       `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, created_by_ip)
        VALUES (?, ?, ?, ?)`,
-      [user.id, newHash, expiresAt, ip]
+      [user.id, newHash, absoluteExpiresAt, ip]
     );
 
-    await execute(
-      "UPDATE session_activity SET expires_at = ? WHERE token_hash = ?",
-      [expiresAt, newHash]
-    );
-
-    const accessToken = await signAccessToken(user.email, user.roles);
+    const accessMaxMs = Math.min(getAccessExpirationMs(), remainingMs);
+    const accessToken = await signAccessToken(user.email, user.roles, accessMaxMs);
     const { passwordHash: _, ...safeUser } = user;
 
     const response = ok(
@@ -156,13 +155,14 @@ export async function POST(request: NextRequest) {
       response,
       activityCheck.portal,
       accessToken,
-      Math.floor(getAccessExpirationMs() / 1000)
+      Math.max(1, Math.floor(accessMaxMs / 1000))
     );
     setRefreshCookie(
       response,
       activityCheck.portal,
       newRefreshToken,
-      activityCheck.rememberMe
+      activityCheck.rememberMe,
+      Math.max(1, Math.floor(remainingMs / 1000))
     );
     return response;
   } catch (err) {

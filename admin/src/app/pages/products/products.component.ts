@@ -218,17 +218,61 @@ export class ProductsComponent implements OnInit {
     this.archivedPage = 0;
   }
 
-  // Pricing Table Pagination
+  // Pricing Table Search & Pagination
+  pricingSearchInput = '';
+  pricingSearchQuery = '';
   pricingPage = 0;
   pricingPageSize = 10;
 
+  applyPricingSearch(): void {
+    this.pricingSearchQuery = this.pricingSearchInput.trim();
+    this.pricingPage = 0;
+  }
+
+  clearPricingSearch(): void {
+    this.pricingSearchInput = '';
+    this.pricingSearchQuery = '';
+    this.pricingPage = 0;
+  }
+
+  get filteredPricingProducts(): ProductItem[] {
+    const q = this.pricingSearchQuery.trim().toLowerCase();
+    if (!q) return this.products;
+
+    const scored: { item: ProductItem; rank: number }[] = [];
+    for (const p of this.products) {
+      const name = (p.name || '').toLowerCase();
+      const sku = (p.sku || '').toLowerCase();
+      const variants: any[] = Array.isArray((p as any).variants) ? (p as any).variants : [];
+      const variantMatch = variants.some(
+        (v) =>
+          (v?.sku || '').toLowerCase().includes(q) ||
+          (v?.variantName || '').toLowerCase().includes(q)
+      );
+
+      if (name.startsWith(q)) {
+        scored.push({ item: p, rank: 1 });
+      } else if (name.includes(q)) {
+        scored.push({ item: p, rank: 2 });
+      } else if (sku.startsWith(q)) {
+        scored.push({ item: p, rank: 3 });
+      } else if (sku.includes(q) || variantMatch) {
+        scored.push({ item: p, rank: 4 });
+      }
+    }
+
+    return scored
+      .sort((a, b) => a.rank - b.rank || (a.item.name || '').localeCompare(b.item.name || ''))
+      .map((s) => s.item);
+  }
+
   get paginatedPricingProducts(): ProductItem[] {
     const start = this.pricingPage * this.pricingPageSize;
-    return this.products.slice(start, start + this.pricingPageSize);
+    return this.filteredPricingProducts.slice(start, start + this.pricingPageSize);
   }
 
   get totalPricingElements(): number {
-    return this.products.length;
+    return this.filteredPricingProducts.length;
   }
 
   onPricingPageChange(page: number): void {

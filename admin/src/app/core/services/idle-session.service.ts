@@ -7,7 +7,7 @@ import { AdminAuthService } from './admin-auth.service';
   providedIn: 'root'
 })
 export class IdleSessionService implements OnDestroy {
-  static readonly INACTIVITY_LIMIT_MS = 30 * 60 * 1000; // 30 minutes
+  static readonly INACTIVITY_LIMIT_MS = 6 * 60 * 60 * 1000; // 6 hours
   static readonly EXPIRED_MSG_KEY = 'nova_admin_session_expired_msg';
   private readonly ACTIVITY_KEY = 'nova_admin_last_activity';
   private readonly CHANNEL_NAME = 'nova_admin_auth_sync';
@@ -108,7 +108,7 @@ export class IdleSessionService implements OnDestroy {
         try {
           sessionStorage.setItem(
             IdleSessionService.EXPIRED_MSG_KEY,
-            'Your admin session expired after 30 minutes of inactivity. Please sign in again.'
+            'Your admin session expired after 6 hours. Please sign in again.'
           );
         } catch {}
         this.adminAuthService.logout(true, true);
