@@ -23,6 +23,7 @@ const apiSecurityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  serverExternalPackages: ["mysql2"],
   poweredByHeader: false,
   async headers() {
     return [

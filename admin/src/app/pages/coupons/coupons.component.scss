@@ -21,39 +21,53 @@
 
   .header-actions {
     display: flex;
-    gap: 0.75rem;
+    flex-wrap: wrap;
+    gap: 0.65rem;
 
     .btn-refresh {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
       background: #f1f5f9;
       border: 1px solid #cbd5e1;
       padding: 0.55rem 1rem;
       border-radius: 8px;
+      font-size: 0.875rem;
       font-weight: 600;
       color: #334155;
       cursor: pointer;
+      transition: background-color 0.15s ease;
       &:hover { background: #e2e8f0; }
     }
 
     .btn-create {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
       background: #248b58;
       color: #fff;
       border: none;
-      padding: 0.55rem 1.25rem;
+      padding: 0.55rem 1.2rem;
       border-radius: 8px;
+      font-size: 0.875rem;
       font-weight: 700;
       cursor: pointer;
       box-shadow: 0 2px 6px rgba(36, 139, 88, 0.25);
+      transition: background-color 0.15s ease;
       &:hover { background: #155c3b; }
     }
   }
 }
 
 .alert {
-  padding: 0.75rem 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem 1.15rem;
   border-radius: 8px;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 600;
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.15rem;
   &.alert-success { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
   &.alert-error { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
 }
@@ -76,17 +90,20 @@
 .coupons-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 680px;
-  border-collapse: collapse;
+  min-width: 760px;
   text-align: left;
-  font-size: 0.875rem;
+  font-size: 0.85rem;
 
   thead {
     background: #f8fafc;
     th {
-      padding: 0.75rem 1.25rem;
+      padding: 0.8rem 0.75rem;
       color: #475569;
+      font-size: 0.74rem;
       font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
       border-bottom: 1px solid #e2e8f0;
     }
   }
@@ -94,47 +111,73 @@
   tbody {
     tr {
       border-bottom: 1px solid #f1f5f9;
+      transition: background-color 0.12s ease;
       &:hover { background: #f8fafc; }
     }
 
     td {
-      padding: 1rem 1.25rem;
+      padding: 0.85rem 0.75rem;
       color: #334155;
       vertical-align: middle;
+
+      &.num-cell {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
     }
 
     .empty-cell, .loading-cell {
       text-align: center;
-      padding: 3rem 1.5rem;
+      padding: 2.75rem 1.5rem;
       color: #64748b;
     }
   }
 }
 
 .code-wrapper {
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.35rem;
   .code-badge {
+    display: inline-block;
     background: #e7f5e9;
     color: #155c3b;
     font-weight: 800;
-    font-family: monospace;
-    font-size: 0.95rem;
-    padding: 0.2rem 0.5rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.88rem;
+    letter-spacing: 0.03em;
+    padding: 0.22rem 0.55rem;
     border-radius: 6px;
     border: 1px dashed #248b58;
+    white-space: nowrap;
   }
 }
 
 .code-desc {
   font-size: 0.78rem;
+  line-height: 1.4;
   color: #64748b;
-  max-width: 260px;
+  max-width: 240px;
+}
+
+.category-pill {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #334155;
 }
 
 .type-pill {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
   font-size: 0.75rem;
   font-weight: 700;
-  padding: 0.25rem 0.5rem;
+  padding: 0.26rem 0.6rem;
   border-radius: 6px;
   &.perc { background: #eff6ff; color: #1d4ed8; }
   &.fixed { background: #fdf4ff; color: #86198f; }
@@ -143,40 +186,75 @@
 .text-muted { color: #94a3b8; font-style: italic; }
 
 .date-range {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  white-space: nowrap;
   font-size: 0.8rem;
   color: #475569;
-  .arrow { color: #94a3b8; font-size: 0.75rem; }
+  .arrow { color: #94a3b8; font-size: 0.78rem; }
 }
 
 .usage-stats {
+  white-space: nowrap;
   font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
   strong { color: #1e293b; }
+  .usage-sep { color: #94a3b8; }
 }
 
 .status-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
   border: none;
   font-size: 0.72rem;
   font-weight: 800;
-  padding: 0.3rem 0.65rem;
+  padding: 0.32rem 0.7rem;
   border-radius: 9999px;
   cursor: pointer;
   transition: all 0.2s;
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
   &.active { background: #dcfce7; color: #15803d; }
   &.inactive { background: #f1f5f9; color: #64748b; }
-  &:hover { opacity: 0.8; }
+  &:hover { opacity: 0.85; }
 }
 
 .row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+
+  .btn-edit,
+  .btn-delete {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .btn-edit {
+    background: #f1f5f9;
+    color: #334155;
+    border-color: #cbd5e1;
+    &:hover { background: #e2e8f0; color: #0f172a; }
+  }
+
   .btn-delete {
     background: #fee2e2;
-    border: none;
-    border-radius: 6px;
-    padding: 0.3rem 0.5rem;
-    cursor: pointer;
-    font-size: 0.85rem;
+    color: #dc2626;
     &:hover { background: #fecaca; }
   }
 }
@@ -280,21 +358,40 @@
   }
 
   @media (max-width: 768px) {
-    padding: 0.75rem;
+    padding: 0.25rem 0 1.5rem;
 
     .page-header {
       flex-direction: column;
       align-items: flex-start;
       gap: 0.75rem;
 
-      .btn-create {
+      .header-actions {
         width: 100%;
       }
     }
 
+    .modal-overlay {
+      padding: 0.75rem;
+    }
+
     .modal-box {
-      width: 95%;
-      margin: 1rem;
+      width: 100%;
+      max-height: 90dvh;
+      padding: 1.25rem;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .modal-overlay .modal-box .coupon-form .form-row {
+      grid-template-columns: 1fr;
+    }
+
+    .modal-overlay .modal-box .coupon-form .field-group.checkbox-group {
+      margin-top: 0.25rem;
+    }
+
+    .modal-overlay .modal-box .coupon-form .modal-footer {
+      flex-wrap: wrap;
     }
   }
 }

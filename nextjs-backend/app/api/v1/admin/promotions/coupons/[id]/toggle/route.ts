@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { execute, queryOne } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
@@ -8,7 +8,11 @@ export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, [
+    "MANAGE_PRICING",
+    "MANAGE_PRODUCTS",
+    "PRODUCT_EDIT",
+  ]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const { id } = await context.params;
@@ -23,7 +27,7 @@ export async function PUT(
 
     const nextActive = row.is_active ? 0 : 1;
     await execute(
-      "UPDATE coupons SET is_active = ?, updated_at = NOW() WHERE id = ?",
+      "UPDATE coupons SET is_active = ? WHERE id = ?",
       [nextActive, Number(id)]
     );
     return ok({ id: Number(id), isActive: Boolean(nextActive) }, "Coupon status toggled");

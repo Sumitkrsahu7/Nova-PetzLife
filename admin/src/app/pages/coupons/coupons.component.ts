@@ -16,6 +16,8 @@ import { PaginationComponent } from '../../components/pagination/pagination.comp
 export class CouponsComponent implements OnInit {
   @Input() embedded = false;
   coupons: AdminCoupon[] = [];
+  categories: Array<{ id: number; name: string }> = [];
+  editingCouponId: number | null = null;
   isLoading = false;
   isSaving = false;
   showCreateModal = false;
@@ -52,6 +54,8 @@ export class CouponsComponent implements OnInit {
     discountValue: 10,
     minOrderValue: 500,
     maxDiscountAmount: 200 as number | null | undefined,
+    categoryId: null as number | null,
+    firstOrderOnly: false,
     validFrom: new Date().toISOString().split('T')[0],
     validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
     isActive: true,
@@ -62,11 +66,23 @@ export class CouponsComponent implements OnInit {
   constructor(private adminCouponService: AdminCouponService) {}
 
   ngOnInit(): void {
+    this.fetchCategories();
     this.fetchCoupons();
+  }
+
+  fetchCategories(): void {
+    this.adminCouponService.getCategories().subscribe({
+      next: res => {
+        if (res?.success && Array.isArray(res.data)) {
+          this.categories = res.data;
+        }
+      }
+    });
   }
 
   fetchCoupons(): void {
     this.isLoading = true;
+    this.errorMessage = '';
     this.adminCouponService.getCoupons().subscribe({
       next: res => {
         this.isLoading = false;
@@ -78,14 +94,16 @@ export class CouponsComponent implements OnInit {
           this.coupons = [];
         }
       },
-      error: () => {
+      error: err => {
         this.isLoading = false;
         this.coupons = [];
+        this.errorMessage = err?.error?.message || 'Failed to load promotional coupons from server.';
       }
     });
   }
 
   openCreateModal(): void {
+    this.editingCouponId = null;
     this.newCoupon = {
       code: '',
       description: '',
@@ -93,11 +111,36 @@ export class CouponsComponent implements OnInit {
       discountValue: 10,
       minOrderValue: 500,
       maxDiscountAmount: 200,
+      categoryId: null,
+      firstOrderOnly: false,
       validFrom: new Date().toISOString().split('T')[0],
       validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       isActive: true,
       totalUsageLimit: 100,
       perCustomerUsageLimit: 1
+    };
+    this.showCreateModal = true;
+    this.errorMessage = '';
+    this.modalErrorMessage = '';
+    this.successMessage = '';
+  }
+
+  openEditModal(c: AdminCoupon): void {
+    this.editingCouponId = c.id;
+    this.newCoupon = {
+      code: c.code,
+      description: c.description || '',
+      discountType: c.discountType,
+      discountValue: c.discountValue,
+      minOrderValue: c.minOrderValue,
+      maxDiscountAmount: c.maxDiscountAmount ?? null,
+      categoryId: c.categoryId ?? null,
+      firstOrderOnly: Boolean(c.firstOrderOnly),
+      validFrom: c.startDate ? String(c.startDate).slice(0, 10) : '',
+      validUntil: c.endDate ? String(c.endDate).slice(0, 10) : '',
+      isActive: c.isActive,
+      totalUsageLimit: c.usageLimit ?? null,
+      perCustomerUsageLimit: c.perCustomerUsageLimit ?? 1
     };
     this.showCreateModal = true;
     this.errorMessage = '';
@@ -152,6 +195,11 @@ export class CouponsComponent implements OnInit {
       maxDiscountAmount: this.newCoupon.maxDiscountAmount && Number(this.newCoupon.maxDiscountAmount) > 0
         ? Number(this.newCoupon.maxDiscountAmount)
         : null,
+      categoryId: this.newCoupon.categoryId ? Number(this.newCoupon.categoryId) : null,
+      firstOrderOnly: Boolean(this.newCoupon.firstOrderOnly),
+      perCustomerUsageLimit: this.newCoupon.perCustomerUsageLimit && Number(this.newCoupon.perCustomerUsageLimit) > 0
+        ? Number(this.newCoupon.perCustomerUsageLimit)
+        : 1,
       usageLimit: this.newCoupon.totalUsageLimit && Number(this.newCoupon.totalUsageLimit) > 0
         ? Number(this.newCoupon.totalUsageLimit)
         : null,
@@ -162,12 +210,18 @@ export class CouponsComponent implements OnInit {
 
     this.isSaving = true;
 
-    this.adminCouponService.createCoupon(payload).subscribe({
+    const req$ = this.editingCouponId
+      ? this.adminCouponService.updateCoupon(this.editingCouponId, payload)
+      : this.adminCouponService.createCoupon(payload);
+
+    req$.subscribe({
       next: () => {
+        const verb = this.editingCouponId ? 'updated' : 'created';
         this.isSaving = false;
         this.showCreateModal = false;
+        this.editingCouponId = null;
         this.modalErrorMessage = '';
-        this.successMessage = `Coupon "${code}" created successfully!`;
+        this.successMessage = `Coupon "${code}" ${verb} successfully!`;
         this.fetchCoupons();
         setTimeout(() => this.successMessage = '', 4000);
       },

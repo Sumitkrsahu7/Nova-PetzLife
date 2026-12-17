@@ -5,6 +5,7 @@ import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { IdleSessionService } from '../../core/services/idle-session.service';
 import { CartService } from '../../core/services/cart.service';
+import { StorefrontGrowthService } from '../../core/services/storefront-growth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { RunningDogLoaderComponent } from '../../components/running-dog-loader/running-dog-loader.component';
 import { environment } from '../../../environments/environment';
@@ -45,6 +46,7 @@ export class LoginComponent implements OnInit {
   constructor(
     private authService: AuthService,
     private cartService: CartService,
+    private growthService: StorefrontGrowthService,
     private router: Router,
     private route: ActivatedRoute
   ) {}
@@ -327,10 +329,12 @@ export class LoginComponent implements OnInit {
         this.cartService.mergeCartOnLogin().subscribe({
           next: () => {
             this.isLoading = false;
+            this.growthService.notifyCustomerLoggedIn();
             this.router.navigateByUrl(this.returnUrl);
           },
           error: () => {
             this.isLoading = false;
+            this.growthService.notifyCustomerLoggedIn();
             this.router.navigateByUrl(this.returnUrl);
           }
         });
@@ -416,10 +420,12 @@ export class LoginComponent implements OnInit {
         this.cartService.mergeCartOnLogin().subscribe({
           next: () => {
             this.isLoading = false;
+            this.growthService.notifyCustomerLoggedIn();
             this.router.navigateByUrl(this.returnUrl);
           },
           error: () => {
             this.isLoading = false;
+            this.growthService.notifyCustomerLoggedIn();
             this.router.navigateByUrl(this.returnUrl);
           }
         });

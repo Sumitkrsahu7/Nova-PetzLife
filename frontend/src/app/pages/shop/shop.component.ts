@@ -62,11 +62,13 @@ export class ShopComponent implements OnInit, OnDestroy {
   activeDepartmentSubtitle: string = '';
   activeDepartmentIcon: string = '';
 
-  // Dynamic Hero Banners from Backend API
+  // Static 3-Card Hero Showcase (no dynamic banner API)
   heroSlides: HeroSlideItem[] = [];
-  isLoadingBanners: boolean = true;
+  isLoadingBanners: boolean = false;
   bannersError: boolean = false;
   welcomeOffer: any = null;
+  activeOfferCoupon: string | null = null;
+  activeOfferCategory: string | null = null;
   quantityDiscountTiers: any[] = [];
   @ViewChild('heroCarousel') heroCarouselRef?: ElementRef<HTMLElement>;
   activeHeroSlideIndex: number = 0;
@@ -156,6 +158,13 @@ export class ShopComponent implements OnInit, OnDestroy {
     this.loadBestsellers();
 
     this.route.queryParams.subscribe(params => {
+      const offerC = params['offerCoupon'] || params['coupon'];
+      if (offerC && String(offerC).trim()) {
+        this.growthService.setOfferCoupon(String(offerC).trim().toUpperCase());
+      }
+      this.activeOfferCoupon = this.growthService.getOfferCoupon();
+      this.activeOfferCategory = params['offerCategory'] || null;
+
       const dept = params['department'];
       const cat = params['category'];
       const query = params['query'];
@@ -363,37 +372,53 @@ export class ShopComponent implements OnInit, OnDestroy {
   }
 
   loadHeroBanners(): void {
-    this.isLoadingBanners = true;
+    this.isLoadingBanners = false;
     this.bannersError = false;
-    this.growthService.getActiveBanners().subscribe({
-      next: res => {
-        this.isLoadingBanners = false;
-        const rows = Array.isArray(res?.data) ? res.data : [];
-        this.heroSlides = rows.map((b: any, idx: number) => ({
-          id: String(b.id),
-          kind: idx === 0 ? 'main' : 'promo',
-          themeClass: b.themeKey || (idx === 0 ? 'slide-main' : 'promo-dogs'),
-          titleLine1: b.title || '',
-          titleLine2: b.subtitle || '',
-          subtitle: b.description || '',
-          imageUrl: this.sanitizeImageUrl(b.imageUrl),
-          mobileImageUrl: b.mobileImageUrl ? this.sanitizeImageUrl(b.mobileImageUrl) : undefined,
-          imageAlt: `${b.title || ''} ${b.subtitle || ''}`.trim() || 'Promotional banner',
-          primaryCtaLabel: b.ctaText || 'Shop now',
-          primaryAction: 'department',
-          ctaDestination: b.ctaDestination || '/shop',
-          secondaryCtaText: b.secondaryCtaText || undefined,
-          secondaryCtaDestination: b.secondaryCtaDestination || undefined
-        }));
-        this.activeHeroSlideIndex = 0;
-        this.startHeroAutoScroll();
+    this.heroSlides = [
+      {
+        id: 'static-main',
+        kind: 'main',
+        themeClass: 'slide-main',
+        titleLine1: 'Happy pets,',
+        titleLine2: 'happy life',
+        subtitle: 'Food, toys, treats, and care essentials for every kind of companion.',
+        imageUrl: 'assets/images/shop/hero-dog.jpg',
+        mobileImageUrl: 'assets/images/shop/hero-dog-portrait.jpg',
+        imageAlt: 'Happy dog with rope toy',
+        primaryCtaLabel: 'Shop all',
+        primaryAction: 'all',
+        ctaDestination: '/shop?view=all',
+        secondaryCtaText: 'Shop by species',
+        secondaryCtaDestination: '#shop-categories'
       },
-      error: () => {
-        this.isLoadingBanners = false;
-        this.bannersError = true;
-        this.heroSlides = [];
+      {
+        id: 'static-dogs',
+        kind: 'promo',
+        themeClass: 'promo-dogs',
+        titleLine1: 'New arrivals',
+        titleLine2: 'for dogs',
+        subtitle: "Toys, treats & gear they'll love.",
+        imageUrl: 'assets/images/shop/promo-dog.jpg',
+        imageAlt: 'New arrivals for dogs',
+        primaryCtaLabel: 'Shop Dogs',
+        primaryAction: 'department',
+        ctaDestination: '/shop?department=dog-food'
+      },
+      {
+        id: 'static-cats',
+        kind: 'promo',
+        themeClass: 'promo-cats',
+        titleLine1: 'Cozy picks',
+        titleLine2: 'for cats',
+        subtitle: 'Beds, treats & more for purr-fect days.',
+        imageUrl: 'assets/images/shop/promo-cat.jpg',
+        imageAlt: 'Cozy picks for cats',
+        primaryCtaLabel: 'Shop Cats',
+        primaryAction: 'department',
+        ctaDestination: '/shop?department=cat-food'
       }
-    });
+    ];
+    this.activeHeroSlideIndex = 0;
   }
 
   loadWelcomeAndQuantityPromos(): void {
@@ -414,11 +439,7 @@ export class ShopComponent implements OnInit, OnDestroy {
         }
       });
     }
-    this.growthService.getActiveQuantityDiscounts().subscribe({
-      next: res => {
-        this.quantityDiscountTiers = Array.isArray(res?.data) ? res.data : [];
-      }
-    });
+    this.quantityDiscountTiers = [];
   }
 
   onHeroSlideAction(slide: HeroSlideItem): void {
@@ -579,9 +600,11 @@ export class ShopComponent implements OnInit, OnDestroy {
       this.activeDepartmentIcon = '';
       this.activeDepartmentSubtitle = 'Herbal shampoos, tick treatments, de-shedding tools & sanitary pads.';
     } else {
-      this.activeDepartmentTitle = this.activeDepartmentId || 'Department Catalog';
+      this.activeDepartmentTitle = this.activeOfferCategory || this.activeDepartmentId || 'Department Catalog';
       this.activeDepartmentIcon = '';
-      this.activeDepartmentSubtitle = 'Verified products available for direct store dispatch in Thiruvananthapuram.';
+      this.activeDepartmentSubtitle = this.activeOfferCoupon && this.activeOfferCategory
+        ? `Showing eligible ${this.activeOfferCategory} products for offer coupon ${this.activeOfferCoupon}.`
+        : 'Verified products available for direct store dispatch in Thiruvananthapuram.';
     }
   }
 
@@ -887,7 +910,7 @@ export class ShopComponent implements OnInit, OnDestroy {
         name: v.variantName,
         price: v.price,
         discountedPrice: v.discountedPrice,
-        stock: 10
+        stock: Number(v.availableStock ?? v.stock ?? p.availableStock ?? 0)
       }))
     };
   }
@@ -904,8 +927,6 @@ export class ShopComponent implements OnInit, OnDestroy {
       returnAllowed: event.product.returnAllowed ?? true,
       returnWindowDays: 7
     }).subscribe();
-    this.cartMessage = `Added "${event.product.name}" to cart!`;
-    setTimeout(() => { this.cartMessage = ''; }, 3000);
   }
 
   private getFallbackCatalog(): ProductCardData[] {

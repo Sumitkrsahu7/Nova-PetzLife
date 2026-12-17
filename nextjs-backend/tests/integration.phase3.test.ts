@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import mysql from "mysql2/promise";
 
-const BASE = process.env.TEST_BASE_URL || "http://localhost:8081";
+const BASE = process.env.TEST_BASE_URL || process.env.BASE_URL || "http://localhost:8080";
 
 async function api(path: string, init?: RequestInit) {
   const res = await fetch(`${BASE}${path}`, {

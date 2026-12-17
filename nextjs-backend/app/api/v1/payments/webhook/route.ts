@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 import { ensureInvoiceForOrder } from "@/lib/orders";
 import { verifyRazorpayWebhookSignature } from "@/lib/razorpay";
+import {
+  getLatestWelcomeConfig,
+  recordWelcomeRedemptionTx,
+} from "@/lib/welcome-offer";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function POST(request: NextRequest) {
@@ -67,6 +71,48 @@ export async function POST(request: NextRequest) {
           "UPDATE orders SET payment_status = 'PAID', order_status = 'CONFIRMED', paid_at = NOW(), updated_at = NOW() WHERE id = ? AND payment_status != 'PAID'",
           [paymentRow.order_id]
         );
+        const [ordRows] = await conn.query<
+          (RowDataPacket & {
+            customer_id: number;
+            welcome_discount_amount: string | number | null;
+            user_id: number;
+            email: string;
+            phone: string | null;
+          })[]
+        >(
+          `SELECT o.customer_id, o.welcome_discount_amount, c.user_id, u.email, u.phone
+           FROM orders o
+           JOIN customers c ON c.id = o.customer_id
+           JOIN users u ON u.id = c.user_id
+           WHERE o.id = ? LIMIT 1`,
+          [paymentRow.order_id]
+        );
+        if (
+          ordRows.length > 0 &&
+          Number(ordRows[0].welcome_discount_amount || 0) > 0
+        ) {
+          const wCfg = await getLatestWelcomeConfig(conn);
+          try {
+            await recordWelcomeRedemptionTx(conn, {
+              customerId: Number(ordRows[0].customer_id),
+              userId: Number(ordRows[0].user_id),
+              email: String(ordRows[0].email),
+              phone: ordRows[0].phone || null,
+              orderId: Number(paymentRow.order_id),
+              couponCode: wCfg?.couponCode || "WELCOME",
+              discountApplied: Number(ordRows[0].welcome_discount_amount),
+            });
+          } catch (wErr) {
+            if (
+              !(
+                wErr instanceof Error &&
+                wErr.message.startsWith("WELCOME_ALREADY_REDEEMED:")
+              )
+            ) {
+              throw wErr;
+            }
+          }
+        }
         await ensureInvoiceForOrder(conn, Number(paymentRow.order_id), "Customer");
       } else if (eventName === "payment.failed" && currentPayStatus !== "CAPTURED" && currentPayStatus !== "FAILED") {
         await conn.execute(

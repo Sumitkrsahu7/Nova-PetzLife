@@ -13,95 +13,16 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
       <div class="page-header">
         <div>
           <app-back-button></app-back-button>
-          <h1>Quantity Discounts &amp; COD / UPI Pricing</h1>
-          <p class="subtitle">Configure tiered quantity discounts and Cash-on-Delivery vs UPI checkout pricing.</p>
+          <h1>COD &amp; UPI Payment Pricing</h1>
+          <p class="subtitle">Configure Cash-on-Delivery handling fees and UPI checkout pricing.</p>
         </div>
       </div>
 
       <div *ngIf="successMsg" class="alert alert-success">{{ successMsg }}</div>
       <div *ngIf="errorMsg" class="alert alert-error">{{ errorMsg }}</div>
 
-      <!-- SECTION 1: QUANTITY DISCOUNTS -->
+      <!-- COD VS UPI PAYMENT PRICING -->
       <section class="panel-card">
-        <h2>Quantity-Based Product Discount Rules</h2>
-        <form (ngSubmit)="saveRule()" class="form-grid">
-          <div class="form-field">
-            <label>Rule Name *</label>
-            <input type="text" [(ngModel)]="ruleForm.name" name="rName" required placeholder="Bundle Saver (3+)" />
-          </div>
-          <div class="form-field">
-            <label>Min Product Quantity *</label>
-            <input type="number" min="1" [(ngModel)]="ruleForm.minQuantity" name="rQty" required />
-          </div>
-          <div class="form-field">
-            <label>Discount Type</label>
-            <select [(ngModel)]="ruleForm.discountType" name="rType">
-              <option value="PERCENTAGE">Percentage (%)</option>
-              <option value="FIXED">Fixed Amount (₹)</option>
-            </select>
-          </div>
-          <div class="form-field">
-            <label>Discount Value *</label>
-            <input type="number" step="0.5" min="0.01" [(ngModel)]="ruleForm.discountValue" name="rVal" required />
-          </div>
-          <div class="form-field">
-            <label>Min Order Value (₹)</label>
-            <input type="number" min="0" [(ngModel)]="ruleForm.minOrderValue" name="rMinOrder" />
-          </div>
-          <div class="form-field">
-            <label>Max Discount Cap (₹)</label>
-            <input type="number" min="0" [(ngModel)]="ruleForm.maxDiscountAmount" name="rMax" />
-          </div>
-          <div class="form-field">
-            <label>Eligible Category Slugs (csv)</label>
-            <input type="text" [(ngModel)]="ruleForm.eligibleCategorySlugs" name="rEligCats" placeholder="dog-food,cat-food" />
-          </div>
-          <div class="form-field">
-            <label>Excluded Product IDs (csv)</label>
-            <input type="text" [(ngModel)]="ruleForm.excludedProductIds" name="rExclIds" placeholder="e.g. 12,15" />
-          </div>
-          <div class="form-field checkbox-row">
-            <label><input type="checkbox" [(ngModel)]="ruleForm.isActive" name="rActive" /> Active</label>
-            <label><input type="checkbox" [(ngModel)]="ruleForm.isStackable" name="rStack" /> Stackable</label>
-          </div>
-          <div class="form-actions full">
-            <button type="submit" class="btn-primary">{{ editingRuleId ? 'Update Rule' : 'Add Discount Tier' }}</button>
-            <button *ngIf="editingRuleId" type="button" class="btn-secondary" (click)="resetRuleForm()">Cancel</button>
-          </div>
-        </form>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Rule</th>
-                <th>Min Qty</th>
-                <th>Discount</th>
-                <th>Stackable</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let r of rules">
-                <td><strong>{{ r.name }}</strong><br /><small>{{ r.eligibleCategorySlugs || 'All Categories' }}</small></td>
-                <td>{{ r.minQuantity }}+</td>
-                <td>{{ r.discountValue }}{{ r.discountType === 'PERCENTAGE' ? '%' : '₹' }}</td>
-                <td>{{ r.isStackable ? 'Yes' : 'No (Best Tier)' }}</td>
-                <td><span class="status-pill" [class.active]="r.isActive">{{ r.isActive ? 'Active' : 'Disabled' }}</span></td>
-                <td class="actions-cell">
-                  <button type="button" class="btn-sm" (click)="editRule(r)">Edit</button>
-                  <button type="button" class="btn-sm" (click)="toggleRule(r.id)">{{ r.isActive ? 'Disable' : 'Enable' }}</button>
-                  <button type="button" class="btn-sm danger" (click)="deleteRule(r.id)">Delete</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- SECTION 2: COD VS UPI PAYMENT PRICING -->
-      <section class="panel-card" style="margin-top: 1.5rem;">
         <div class="panel-head">
           <h2>COD vs UPI Payment Pricing Configuration</h2>
           <label class="switch-label">
@@ -186,14 +107,6 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
   `]
 })
 export class DiscountPaymentRulesComponent implements OnInit {
-  rules: any[] = [];
-  editingRuleId: number | null = null;
-  ruleForm: any = {
-    name: '', minQuantity: 3, discountType: 'PERCENTAGE', discountValue: 15,
-    minOrderValue: 0, maxDiscountAmount: null, eligibleCategorySlugs: '',
-    excludedProductIds: '', isActive: true, isStackable: false, priority: 1
-  };
-
   pricing: any = {
     codChargeEnabled: false, codChargeType: 'FIXED', codFixedFee: 30,
     codPercentageFee: 2, codMinFee: 0, codMaxFee: 150,
@@ -207,45 +120,7 @@ export class DiscountPaymentRulesComponent implements OnInit {
   constructor(private growthService: AdminGrowthService) { }
 
   ngOnInit(): void {
-    this.loadRules();
     this.loadPricing();
-  }
-
-  loadRules(): void {
-    this.growthService.getQuantityDiscounts().subscribe({ next: res => { this.rules = res?.data || []; } });
-  }
-
-  saveRule(): void {
-    const req$ = this.editingRuleId
-      ? this.growthService.updateQuantityDiscount(this.editingRuleId, this.ruleForm)
-      : this.growthService.createQuantityDiscount(this.ruleForm);
-    req$.subscribe({
-      next: () => { this.successMsg = 'Quantity discount rule saved.'; this.resetRuleForm(); this.loadRules(); },
-      error: err => { this.errorMsg = err?.error?.message || 'Failed to save rule'; }
-    });
-  }
-
-  editRule(r: any): void {
-    this.editingRuleId = r.id;
-    this.ruleForm = { ...r };
-  }
-
-  resetRuleForm(): void {
-    this.editingRuleId = null;
-    this.ruleForm = {
-      name: '', minQuantity: 3, discountType: 'PERCENTAGE', discountValue: 15,
-      minOrderValue: 0, maxDiscountAmount: null, eligibleCategorySlugs: '',
-      excludedProductIds: '', isActive: true, isStackable: false, priority: 1
-    };
-  }
-
-  toggleRule(id: number): void {
-    this.growthService.toggleQuantityDiscount(id).subscribe({ next: () => this.loadRules() });
-  }
-
-  deleteRule(id: number): void {
-    if (!confirm('Delete this discount rule?')) return;
-    this.growthService.deleteQuantityDiscount(id).subscribe({ next: () => this.loadRules() });
   }
 
   loadPricing(): void {

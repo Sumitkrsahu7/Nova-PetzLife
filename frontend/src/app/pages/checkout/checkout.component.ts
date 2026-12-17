@@ -60,12 +60,21 @@ export class CheckoutComponent implements OnInit {
   couponValidationMessage = '';
   couponSuccessMessage = '';
   isApplyingCoupon = false;
+  eligibleSubtotal = 0;
+  couponCategoryName: string | null = null;
+  discountedProductValue = 0;
+  taxAmount = 0;
+  totalCgst = 0;
+  totalSgst = 0;
+  totalIgst = 0;
+  exclusiveTaxToAdd = 0;
 
   // Dynamic Quantity Discount, Welcome Offer & COD/UPI Pricing
   quantityDiscount = 0;
   appliedQuantityRules: string[] = [];
   welcomeDiscount = 0;
   codFee = 0;
+  availableCodFee = 0;
   codChargeEnabled = false;
   codLabel = 'Cash on Delivery Handling Fee';
   upiPayablePreview = 0;
@@ -94,7 +103,7 @@ export class CheckoutComponent implements OnInit {
   longitude = 76.9442;
 
   selectedSlot = '';
-  paymentMethod = 'COD'; // Default to Cash on Delivery
+  paymentMethod = 'RAZORPAY'; // Default to Online Payment (₹0 COD fee until COD is selected)
   orderNotes = '';
 
   // Trivandrum Popular Neighbourhood Presets
@@ -121,13 +130,20 @@ export class CheckoutComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    const pendingOfferCoupon = this.growthService.getOfferCoupon();
+    if (pendingOfferCoupon && !this.couponCodeInput) {
+      this.couponCodeInput = pendingOfferCoupon;
+    }
+
     this.cartService.cart$.subscribe(cart => {
       this.cart = cart;
       if (cart && cart.items.length > 0) {
         this.runDeliveryCheck();
-        this.refreshServerPricingPreview();
-        if (this.appliedCouponCode) {
-          this.applyCoupon(this.appliedCouponCode);
+        const codeToCheck = this.appliedCouponCode || this.growthService.getOfferCoupon();
+        if (codeToCheck) {
+          this.applyCoupon(codeToCheck);
+        } else {
+          this.refreshServerPricingPreview();
         }
       }
     });
@@ -302,9 +318,34 @@ export class CheckoutComponent implements OnInit {
   loadActiveCoupons(): void {
     this.promotionService.getActiveCoupons().subscribe({
       next: res => {
-        if (res?.success && res.data) {
-          this.activeCoupons = res.data;
-        }
+        const regularCoupons = (res?.success && Array.isArray(res.data)) ? res.data : [];
+        this.activeCoupons = regularCoupons;
+        this.growthService.getWelcomeEligibility(this.cart?.subtotal || 0).subscribe({
+          next: wRes => {
+            const w = wRes?.data;
+            if (w?.eligible && w.couponCode) {
+              const alreadyListed = this.activeCoupons.some(
+                c => String(c.code || '').toUpperCase() === String(w.couponCode).toUpperCase()
+              );
+              if (!alreadyListed) {
+                this.activeCoupons = [
+                  {
+                    id: -1,
+                    code: w.couponCode,
+                    description: w.description || `First-time customer welcome offer (${w.discountPercentage}% OFF, no min order)`,
+                    discountType: 'PERCENTAGE',
+                    discountValue: w.discountPercentage,
+                    minOrderValue: 0,
+                    maxDiscountAmount: undefined,
+                    categoryName: undefined,
+                  } as any,
+                  ...this.activeCoupons,
+                ];
+              }
+            }
+          },
+          error: () => {}
+        });
       },
       error: () => {
         this.activeCoupons = [];
@@ -330,21 +371,28 @@ export class CheckoutComponent implements OnInit {
     this.couponValidationMessage = '';
     this.couponSuccessMessage = '';
 
-    const couponBase = Math.max(0, subtotal - Number((this as any).quantityDiscount || 0));
-    this.promotionService.validateCoupon(code, couponBase).subscribe({
+    this.growthService.validateCoupon(code).subscribe({
       next: res => {
         this.isApplyingCoupon = false;
         if (res?.success && res.data?.valid) {
           this.appliedCouponCode = res.data.code;
           this.discountAmount = res.data.discountAmount || 0;
-          this.couponSuccessMessage = `Coupon "${res.data.code}" applied! You save ₹${this.discountAmount.toFixed(2)}`;
+          this.eligibleSubtotal = res.data.eligibleSubtotal ?? subtotal;
+          this.couponCategoryName = res.data.categoryName || null;
+          this.couponSuccessMessage = `Coupon "${res.data.code}" applied! You save ₹${this.discountAmount.toFixed(2)}` +
+            (this.couponCategoryName ? ` on ${this.couponCategoryName} (₹${this.eligibleSubtotal.toFixed(2)} eligible)` : '');
           this.couponValidationMessage = '';
           this.couponCodeInput = res.data.code;
+          this.growthService.setOfferCoupon(res.data.code);
           this.growthService.dismissDailyOfferByCode(res.data.code);
+          this.refreshServerPricingPreview();
         } else {
           this.couponValidationMessage = res?.data?.message || 'Invalid or expired coupon';
           this.appliedCouponCode = null;
           this.discountAmount = 0;
+          this.eligibleSubtotal = 0;
+          this.couponCategoryName = null;
+          this.refreshServerPricingPreview();
         }
       },
       error: err => {
@@ -352,6 +400,9 @@ export class CheckoutComponent implements OnInit {
         this.couponValidationMessage = err.error?.message || 'Could not validate coupon code';
         this.appliedCouponCode = null;
         this.discountAmount = 0;
+        this.eligibleSubtotal = 0;
+        this.couponCategoryName = null;
+        this.refreshServerPricingPreview();
       }
     });
   }
@@ -359,9 +410,13 @@ export class CheckoutComponent implements OnInit {
   removeCoupon(): void {
     this.appliedCouponCode = null;
     this.discountAmount = 0;
+    this.eligibleSubtotal = 0;
+    this.couponCategoryName = null;
     this.couponCodeInput = '';
     this.couponSuccessMessage = '';
     this.couponValidationMessage = '';
+    this.growthService.setOfferCoupon(null);
+    this.refreshServerPricingPreview();
   }
 
   selectPreset(loc: any): void {
@@ -396,25 +451,44 @@ export class CheckoutComponent implements OnInit {
 
   get totalPayable(): number {
     if (!this.cart) return 0;
-    const base = Math.max(0, this.cart.subtotal - this.quantityDiscount - this.welcomeDiscount - this.discountAmount + this.deliveryFee);
+    const base = Math.max(
+      0,
+      this.cart.subtotal - this.welcomeDiscount - this.discountAmount + this.exclusiveTaxToAdd + this.deliveryFee
+    );
     const activeCodFee = (this.paymentMethod === 'COD' && this.codChargeEnabled) ? this.codFee : 0;
     return base + activeCodFee;
+  }
+
+  onPaymentMethodChange(): void {
+    this.codFee = this.paymentMethod === 'COD' && this.codChargeEnabled ? this.availableCodFee : 0;
+    this.refreshServerPricingPreview();
   }
 
   refreshServerPricingPreview(): void {
     this.growthService.getCartPricingPreview(
       this.cartService.getSessionToken(),
       this.appliedCouponCode || undefined,
-      this.paymentMethod === 'COD' ? 'COD' : 'UPI'
+      this.paymentMethod === 'COD' ? 'COD' : 'UPI',
+      this.state || 'Kerala'
     ).subscribe({
       next: res => {
         const d = res?.data;
         if (d) {
-          this.quantityDiscount = Number(d.quantityDiscount || 0);
-          this.appliedQuantityRules = Array.isArray(d.appliedQuantityRules) ? d.appliedQuantityRules : [];
+          this.quantityDiscount = 0;
+          this.appliedQuantityRules = [];
+          this.discountAmount = Number(d.couponDiscount || 0);
           this.welcomeDiscount = Number(d.welcomeDiscount || 0);
-          this.codFee = Number(d.codFee || 0);
+          this.discountedProductValue = Number(d.discountedProductValue ?? Math.max(0, (this.cart?.subtotal || 0) - this.discountAmount - this.welcomeDiscount));
+          this.taxAmount = Number(d.taxAmount || 0);
+          this.totalCgst = Number(d.totalCgst || 0);
+          this.totalSgst = Number(d.totalSgst || 0);
+          this.totalIgst = Number(d.totalIgst || 0);
+          this.exclusiveTaxToAdd = Number(d.exclusiveTaxToAdd || 0);
+          this.availableCodFee = Number(d.codFee || 0);
           this.codChargeEnabled = Boolean(d.codChargeEnabled);
+          this.codFee = this.paymentMethod === 'COD' && this.codChargeEnabled
+            ? Number(d.selectedPaymentFee ?? d.codFee ?? 0)
+            : 0;
           this.codLabel = d.codLabel || 'Cash on Delivery Handling Fee';
           this.upiPayablePreview = Number(d.upiPayable || 0) + this.deliveryFee;
           this.codPayablePreview = Number(d.codPayable || 0) + this.deliveryFee;
@@ -574,6 +648,13 @@ export class CheckoutComponent implements OnInit {
         if (payRes?.success && payRes.data) {
           const paymentOrder = payRes.data;
 
+          if (paymentOrder.simulated) {
+            this.isSubmitting = false;
+            this.simPaymentOrder = paymentOrder;
+            this.showSimPaymentModal = true;
+            return;
+          }
+
           if (typeof (window as any).Razorpay !== 'undefined') {
             const options = {
               key: paymentOrder.keyId,
@@ -627,6 +708,61 @@ export class CheckoutComponent implements OnInit {
         this.errorMessage = err.error?.message || 'Could not initiate Razorpay payment. Please try again.';
       }
     });
+  }
+
+  showSimPaymentModal = false;
+  simPaymentOrder: any = null;
+  isSimProcessing = false;
+
+  completeSimulatedPayment(outcome: 'SUCCESS' | 'FAILED'): void {
+    if (!this.simPaymentOrder || this.isSimProcessing) return;
+    const ord = this.simPaymentOrder;
+    const orderNumber = ord.orderNumber;
+    const gwOrderId = ord.razorpayOrderId ?? ord.gatewayOrderId;
+    const simPayId = `sim_pay_${Date.now()}`;
+
+    this.isSimProcessing = true;
+    this.errorMessage = '';
+    this.paymentStateNotice = '';
+
+    this.paymentService.verifyPayment({
+      orderNumber,
+      razorpayOrderId: gwOrderId,
+      razorpayPaymentId: simPayId,
+      razorpaySignature: 'SIMULATED',
+      simulated: true,
+      outcome,
+      simAuthToken: ord.simAuthToken,
+      failureReason: outcome === 'FAILED' ? 'Simulated payment declined by test user.' : undefined
+    }).subscribe({
+      next: res => {
+        this.isSimProcessing = false;
+        this.showSimPaymentModal = false;
+        this.simPaymentOrder = null;
+        if (outcome === 'SUCCESS' && res?.success && res?.data?.paymentStatus === 'PAID') {
+          this.cartService.clearCart().subscribe();
+          this.router.navigate(['/invoice', orderNumber]);
+        } else {
+          this.errorMessage = res?.data?.failureReason || 'Simulated payment failed. Your order remains reserved; please retry payment or switch to COD.';
+        }
+      },
+      error: err => {
+        this.isSimProcessing = false;
+        this.showSimPaymentModal = false;
+        this.simPaymentOrder = null;
+        this.errorMessage = err?.error?.message || 'Simulated payment could not be processed. Please try again.';
+      }
+    });
+  }
+
+  cancelSimulatedPayment(): void {
+    const orderNumber = this.simPaymentOrder?.orderNumber || this.pendingOrderNumber;
+    this.showSimPaymentModal = false;
+    this.simPaymentOrder = null;
+    this.isSubmitting = false;
+    if (orderNumber) {
+      this.paymentStateNotice = `Payment window was closed for Order #${orderNumber}. Your items remain reserved. Click "Retry Online Payment" to try again or switch to Cash on Delivery.`;
+    }
   }
 
   private verifyAndRedirect(orderNumber: string, razorpayOrderId: string, razorpayPaymentId: string, razorpaySignature: string): void {

@@ -10,6 +10,9 @@ interface CouponRow extends RowDataPacket {
   discount_value: string | number;
   min_order_value: string | number | null;
   max_discount_amount: string | number | null;
+  category_id: number | null;
+  category_name: string | null;
+  first_order_only: number | null;
   usage_limit: number | null;
   usage_count: number;
   start_date: Date | null;
@@ -20,15 +23,17 @@ interface CouponRow extends RowDataPacket {
 export async function GET() {
   try {
     const rows = await query<CouponRow[]>(
-      `SELECT id, code, description, discount_type, discount_value,
-              min_order_value, max_discount_amount, usage_limit, usage_count,
-              start_date, end_date, is_active
-       FROM coupons
-       WHERE is_active = 1
-         AND (start_date IS NULL OR start_date <= NOW())
-         AND (end_date IS NULL OR end_date >= NOW())
-         AND (usage_limit IS NULL OR usage_count < usage_limit)
-       ORDER BY id DESC`
+      `SELECT cp.id, cp.code, cp.description, cp.discount_type, cp.discount_value,
+              cp.min_order_value, cp.max_discount_amount, cp.category_id, c.name AS category_name,
+              cp.first_order_only, cp.usage_limit, cp.usage_count,
+              cp.start_date, cp.end_date, cp.is_active
+       FROM coupons cp
+       LEFT JOIN categories c ON c.id = cp.category_id
+       WHERE cp.is_active = 1
+         AND (cp.start_date IS NULL OR cp.start_date <= NOW())
+         AND (cp.end_date IS NULL OR cp.end_date >= NOW())
+         AND (cp.usage_limit IS NULL OR cp.usage_count < cp.usage_limit)
+       ORDER BY cp.id DESC`
     );
 
     const data = rows.map((c) => ({
@@ -41,6 +46,9 @@ export async function GET() {
         c.min_order_value !== null ? Number(c.min_order_value) : 0,
       maxDiscountAmount:
         c.max_discount_amount !== null ? Number(c.max_discount_amount) : null,
+      categoryId: c.category_id !== null && c.category_id !== undefined ? Number(c.category_id) : null,
+      categoryName: c.category_name || null,
+      firstOrderOnly: Boolean(c.first_order_only),
       startDate: c.start_date,
       endDate: c.end_date,
       isActive: Boolean(c.is_active),

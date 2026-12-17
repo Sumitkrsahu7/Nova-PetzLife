@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { AdminGrowthService } from '../../core/services/admin-growth.service';
+import { AdminCouponService, AdminCoupon } from '../../core/services/admin-coupon.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { CouponsComponent } from '../coupons/coupons.component';
 
@@ -16,7 +17,7 @@ import { CouponsComponent } from '../coupons/coupons.component';
         <div>
           <app-back-button></app-back-button>
           <h1>Marketing, Offers &amp; Coupons Hub</h1>
-          <p class="subtitle">Manage promotional coupons, first-time welcome discounts, the Offer of the Day dog character, and pet-targeted WhatsApp/Push campaigns.</p>
+          <p class="subtitle">Manage promotional coupons, first-time welcome discounts, and the coupon-driven Offer of the Day.</p>
         </div>
       </div>
 
@@ -25,23 +26,26 @@ import { CouponsComponent } from '../coupons/coupons.component';
 
       <div class="tabs-bar" role="tablist">
         <button type="button" role="tab" [class.active]="activeTab === 'welcome'" (click)="activeTab = 'welcome'">
-          🎁 First-Time Welcome Offer
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 12 20 22 4 22 4 12"></polyline><rect x="2" y="7" width="20" height="5"></rect><line x1="12" y1="22" x2="12" y2="7"></line><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path></svg>
+          <span>First-Time Welcome Offer</span>
         </button>
-        <button type="button" role="tab" [class.active]="activeTab === 'daily'" (click)="activeTab = 'daily'">
-          🐶 Offer of the Day
-        </button>
-        <button type="button" role="tab" [class.active]="activeTab === 'campaigns'" (click)="activeTab = 'campaigns'">
-          📣 Pet Segments &amp; WhatsApp/Push
+        <button type="button" role="tab" [class.active]="activeTab === 'daily'" (click)="activeTab = 'daily'; loadEligibleCoupons()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+          <span>Offer of the Day</span>
         </button>
         <button type="button" role="tab" [class.active]="activeTab === 'coupons'" (click)="activeTab = 'coupons'">
-          🎟️ Promotions &amp; Coupons
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path><path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path></svg>
+          <span>Promotions &amp; Coupons</span>
         </button>
       </div>
 
       <!-- TAB 1: WELCOME OFFER -->
       <section *ngIf="activeTab === 'welcome'" class="panel-card">
         <div class="panel-head">
-          <h2>First-Time Registration / Login Welcome Offer</h2>
+          <div>
+            <h2>First-Time Customer Welcome Offer</h2>
+            <p class="hint">Percentage discount only • One-time per customer account • No minimum order • No max cap • All eligible products.</p>
+          </div>
           <label class="switch-label">
             <input type="checkbox" [(ngModel)]="welcomeConfig.isEnabled" />
             <span>{{ welcomeConfig.isEnabled ? 'Enabled' : 'Disabled' }}</span>
@@ -50,35 +54,20 @@ import { CouponsComponent } from '../coupons/coupons.component';
 
         <form (ngSubmit)="saveWelcomeOffer()" class="form-grid">
           <div class="form-field">
-            <label>Offer Mode</label>
-            <select [(ngModel)]="welcomeConfig.offerMode" name="offerMode">
-              <option value="DIRECT_PERCENTAGE">Direct Automatic Percentage</option>
-              <option value="COUPON">Promotional Coupon Code</option>
-            </select>
+            <label>Welcome Coupon Code *</label>
+            <input type="text" [(ngModel)]="welcomeConfig.couponCode" name="couponCode" placeholder="WELCOME10" required />
           </div>
           <div class="form-field">
-            <label>Discount Percentage (%)</label>
+            <label>Discount Percentage (%) *</label>
             <input type="number" step="0.5" min="1" max="100" [(ngModel)]="welcomeConfig.discountPercentage" name="discountPercentage" required />
           </div>
-          <div class="form-field">
-            <label>Coupon Code (when mode = COUPON)</label>
-            <input type="text" [(ngModel)]="welcomeConfig.couponCode" name="couponCode" placeholder="WELCOME10" />
-          </div>
-          <div class="form-field">
-            <label>Min Purchase Amount (₹)</label>
-            <input type="number" min="0" [(ngModel)]="welcomeConfig.minPurchaseAmount" name="minPurchaseAmount" required />
-          </div>
-          <div class="form-field">
-            <label>Max Discount Cap (₹)</label>
-            <input type="number" min="0" [(ngModel)]="welcomeConfig.maxDiscountAmount" name="maxDiscountAmount" required />
-          </div>
-          <div class="form-field">
-            <label>Offer Title</label>
-            <input type="text" [(ngModel)]="welcomeConfig.title" name="title" required />
+          <div class="form-field full">
+            <label>Popup Headline</label>
+            <input type="text" [(ngModel)]="welcomeConfig.title" name="title" placeholder="WELCOME TO OUR STORE!" />
           </div>
           <div class="form-field full">
             <label>Customer Display Description</label>
-            <textarea rows="2" [(ngModel)]="welcomeConfig.description" name="description" required></textarea>
+            <textarea rows="2" [(ngModel)]="welcomeConfig.description" name="description" placeholder="Enjoy 10% OFF on your first order."></textarea>
           </div>
           <div class="form-field">
             <label>Valid From (Optional)</label>
@@ -89,7 +78,7 @@ import { CouponsComponent } from '../coupons/coupons.component';
             <input type="datetime-local" [(ngModel)]="welcomeValidUntilInput" name="validUntil" />
           </div>
           <div class="form-actions full">
-            <button type="submit" class="btn-primary" [disabled]="isSaving || !isDailyFormValid">Save Welcome Offer</button>
+            <button type="submit" class="btn-primary" [disabled]="isSaving || !isWelcomeFormValid">Save Welcome Offer</button>
           </div>
         </form>
 
@@ -105,75 +94,58 @@ import { CouponsComponent } from '../coupons/coupons.component';
         </div>
       </section>
 
-      <!-- TAB 2: OFFER OF THE DAY -->
+      <!-- TAB 2: OFFER OF THE DAY (SIMPLIFIED COUPON-DRIVEN) -->
       <section *ngIf="activeTab === 'daily'" class="panel-card">
         <div class="panel-head">
           <div>
-            <h2>Offer of the Day (Animated Dog Character)</h2>
-            <p class="hint">Continuity rule: active offers continue automatically across days until replaced, disabled, or expired.</p>
+            <h2>Offers of the Day (Customer Login Carousel)</h2>
+            <p class="hint">Link active coupons from Promotions &amp; Coupons. All active offers are displayed in an animated sliding carousel on customer login; expired or disabled coupons are automatically hidden.</p>
           </div>
         </div>
 
         <form (ngSubmit)="saveDailyOffer()" class="form-grid">
           <div class="form-field">
-            <label>Offer Title *</label>
-            <input type="text" [(ngModel)]="dailyForm.title" name="dTitle" required placeholder="Paw-some Daily Deal: 12% Off!" />
+            <label>Badge *</label>
+            <input type="text" [(ngModel)]="dailyForm.badgeText" name="dBadge" required placeholder="TODAY'S SPECIAL" />
           </div>
           <div class="form-field">
-            <label>Badge Label</label>
-            <input type="text" [(ngModel)]="dailyForm.badgeText" name="dBadge" placeholder="Offer of the Day" />
+            <label>Label *</label>
+            <input type="text" [(ngModel)]="dailyForm.title" name="dTitle" required placeholder="Get 10% OFF on Your Order!" />
           </div>
           <div class="form-field full">
-            <label>Speech Bubble Description *</label>
-            <input type="text" [(ngModel)]="dailyForm.description" name="dDesc" required />
+            <label>Description *</label>
+            <input type="text" [(ngModel)]="dailyForm.description" name="dDesc" required placeholder="Enjoy 10% off on orders above ₹500." />
           </div>
-          <div class="form-field">
-            <label>Discount Type</label>
-            <select [(ngModel)]="dailyForm.discountType" name="dType">
-              <option value="PERCENTAGE">Percentage (%)</option>
-              <option value="FIXED">Fixed Amount (₹)</option>
+          <div class="form-field full">
+            <label>Coupon *</label>
+            <select [(ngModel)]="dailyForm.couponId" name="dCouponId" required>
+              <option [ngValue]="null" disabled>Select an eligible active coupon...</option>
+              <option *ngFor="let cp of eligibleCoupons" [ngValue]="cp.id">
+                {{ cp.code }} — {{ cp.discountType === 'PERCENTAGE' ? (cp.discountValue + '% OFF') : ('₹' + cp.discountValue + ' OFF') }}
+                (Min ₹{{ cp.minOrderValue }}{{ cp.categoryName ? ' • ' + cp.categoryName : '' }})
+              </option>
             </select>
-          </div>
-          <div class="form-field">
-            <label>Discount Value *</label>
-            <input type="number" step="0.5" min="1" [(ngModel)]="dailyForm.discountValue" name="dVal" required />
-          </div>
-          <div class="form-field">
-            <label>Coupon Code</label>
-            <input type="text" [(ngModel)]="dailyForm.couponCode" name="dCoupon" placeholder="PAWDAY12" />
-          </div>
-          <div class="form-field">
-            <label>Min Purchase (₹)</label>
-            <input type="number" min="0" [(ngModel)]="dailyForm.minPurchaseAmount" name="dMin" />
-          </div>
-          <div class="form-field">
-            <label>Applicable Categories (comma slugs)</label>
-            <input type="text" [(ngModel)]="dailyForm.applicableCategorySlugs" name="dCats" placeholder="dog-food,cat-food" />
-          </div>
-          <div class="form-field">
-            <label>Expires At (Optional)</label>
-            <input type="datetime-local" [(ngModel)]="dailyExpiresInput" name="dExp" />
+            <small *ngIf="eligibleCoupons.length === 0" style="color: #DC2626; font-size: 0.78rem;">
+              No active, non-expired coupons found. Create one in Promotions &amp; Coupons first.
+            </small>
           </div>
           <div class="form-field checkbox-row">
             <label><input type="checkbox" [(ngModel)]="dailyForm.isActive" name="dActive" /> Active</label>
-            <label><input type="checkbox" [(ngModel)]="dailyForm.replacePreviousActive" name="dReplace" /> Replace previous active offer</label>
           </div>
           <div class="form-actions full">
             <button type="submit" class="btn-primary" [disabled]="isSaving || !isDailyFormValid">
-              {{ editingDailyId ? 'Update Daily Offer' : 'Publish Daily Offer' }}
+              Publish Offer of the Day
             </button>
-            <button *ngIf="editingDailyId" type="button" class="btn-secondary" (click)="resetDailyForm()">Cancel Edit</button>
           </div>
         </form>
 
-        <!-- Speech Bubble Live Preview -->
+        <!-- Clean Login Offer Popup Live Preview -->
         <div class="dog-preview-box">
-          <span class="preview-dog">🐶</span>
           <div class="preview-bubble">
-            <span class="badge">{{ dailyForm.badgeText || 'Offer of the Day' }}</span>
-            <strong>{{ dailyForm.title || 'Offer Title Preview' }}</strong>
-            <p>{{ dailyForm.description || 'Description preview appears here...' }}</p>
-            <small *ngIf="dailyForm.couponCode">Use code: <code>{{ dailyForm.couponCode }}</code></small>
+            <span class="badge">{{ dailyForm.badgeText || "TODAY'S SPECIAL" }}</span>
+            <strong>{{ dailyForm.title || 'Get 10% OFF on Your Order!' }}</strong>
+            <p>{{ dailyForm.description || 'Enjoy 10% off on orders above ₹500.' }}</p>
+            <small *ngIf="selectedDailyCoupon">Use Coupon: <code>{{ selectedDailyCoupon.code }}</code></small>
           </div>
         </div>
 
@@ -181,137 +153,34 @@ import { CouponsComponent } from '../coupons/coupons.component';
           <table>
             <thead>
               <tr>
-                <th>Title</th>
-                <th>Discount</th>
+                <th>Badge &amp; Label</th>
                 <th>Coupon</th>
+                <th>Discount</th>
                 <th>Status</th>
-                <th>Expires</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               <tr *ngFor="let o of dailyOffers">
-                <td><strong>{{ o.title }}</strong><br /><small>{{ o.description }}</small></td>
-                <td>{{ o.discountValue }}{{ o.discountType === 'PERCENTAGE' ? '%' : '₹' }}</td>
-                <td>{{ o.couponCode || '—' }}</td>
-                <td><span class="status-pill" [class.active]="o.isActive">{{ o.isActive ? 'Active' : 'Inactive' }}</span></td>
-                <td>{{ o.expiresAt ? (o.expiresAt | date:'short') : 'Continuous' }}</td>
+                <td>
+                  <span class="status-pill">{{ o.badgeText || "TODAY'S SPECIAL" }}</span>
+                  <strong style="margin-left:0.4rem;">{{ o.title }}</strong><br />
+                  <small>{{ o.description }}</small>
+                </td>
+                <td>
+                  <code>{{ o.couponCode || '—' }}</code>
+                  <span *ngIf="o.categoryName" style="display:block; font-size:0.74rem; color:#64748B;">{{ o.categoryName }}</span>
+                </td>
+                <td>{{ o.discountValue }}{{ o.discountType === 'PERCENTAGE' ? '%' : '₹' }} (Min ₹{{ o.minPurchaseAmount || 0 }})</td>
+                <td>
+                  <span class="status-pill" [class.active]="o.isActive && o.couponActive !== false">
+                    {{ (o.isActive && o.couponActive !== false) ? 'Active' : (o.isActive ? 'Coupon Inactive' : 'Disabled') }}
+                  </span>
+                </td>
                 <td class="actions-cell">
-                  <button type="button" class="btn-sm" (click)="editDailyOffer(o)">Edit</button>
                   <button type="button" class="btn-sm" (click)="toggleDailyOffer(o.id)">{{ o.isActive ? 'Disable' : 'Enable' }}</button>
                   <button type="button" class="btn-sm danger" (click)="deleteDailyOffer(o.id)">Delete</button>
                 </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- TAB 3: PET SEGMENTS & CAMPAIGNS -->
-      <section *ngIf="activeTab === 'campaigns'" class="panel-card">
-        <div class="panel-head">
-          <h2>Pet-Based Customer Segmentation &amp; Auto Alerts</h2>
-          <button type="button" class="btn-secondary" (click)="cleanupPush()">🧹 Cleanup Expired Push Subs</button>
-        </div>
-
-        <div class="alert alert-success" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
-          <div>
-            <strong>📲 Automatic Offer of the Day WhatsApp Broadcast Active:</strong>
-            <span *ngIf="activeDailyOffer">
-              Currently sending <strong>{{ activeDailyOffer.title }}</strong>
-              <span *ngIf="activeDailyOffer.couponCode"> (Code: <code>{{ activeDailyOffer.couponCode }}</code>)</span>
-              every day at 9:00 AM IST &amp; whenever you save an offer.
-            </span>
-            <span *ngIf="!activeDailyOffer">No active Offer of the Day set yet. Create one in the Offer of the Day tab.</span>
-          </div>
-          <button *ngIf="activeDailyOffer" type="button" class="btn-secondary" (click)="prefillFromActiveDailyOffer()">
-            📥 Load Active Offer Below
-          </button>
-        </div>
-
-        <div class="filter-bar">
-          <select [(ngModel)]="segmentFilter.petType">
-            <option value="">All Pet Types</option>
-            <option value="Dog">Dog</option>
-            <option value="Cat">Cat</option>
-            <option value="Bird">Bird</option>
-            <option value="Fish">Fish</option>
-          </select>
-          <input type="text" [(ngModel)]="segmentFilter.diet" placeholder="Dietary preference (e.g. grain-free)" />
-          <label><input type="checkbox" [(ngModel)]="segmentFilter.whatsappOnly" /> WhatsApp Opt-In Only</label>
-          <label><input type="checkbox" [(ngModel)]="segmentFilter.pushOnly" /> Push Opt-In Only</label>
-          <button type="button" class="btn-primary" (click)="loadSegments()">Filter Segment ({{ segments.length }})</button>
-        </div>
-
-        <form (ngSubmit)="dispatchCampaign()" class="form-grid">
-          <div class="form-field">
-            <label>Campaign Title *</label>
-            <input type="text" [(ngModel)]="campaignForm.title" name="cTitle" required placeholder="Special Dog Nutrition Deal" />
-          </div>
-          <div class="form-field">
-            <label>Channel</label>
-            <select [(ngModel)]="campaignForm.channel" name="cChannel">
-              <option value="BOTH">WhatsApp + Push/In-App</option>
-              <option value="WHATSAPP">WhatsApp Business API Only</option>
-              <option value="PUSH">Pet Push / In-App Only</option>
-            </select>
-          </div>
-          <div class="form-field full">
-            <label>Message Template *</label>
-            <textarea rows="3" [(ngModel)]="campaignForm.messageTemplate" name="cMsg" required placeholder="Write a personalized promotional message for pet parents..."></textarea>
-          </div>
-          <div class="form-actions full">
-            <button type="submit" class="btn-primary" [disabled]="isSaving || !isDailyFormValid">
-              {{ isSaving ? 'Sending...' : 'Send Consented Campaign' }}
-            </button>
-          </div>
-        </form>
-
-        <div class="table-wrap" *ngIf="segments.length > 0">
-          <table>
-            <thead>
-              <tr>
-                <th>Segment / Customer</th>
-                <th>Details</th>
-                <th>WhatsApp Consent</th>
-                <th>Push Active</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let s of segments">
-                <td>
-                  <strong>{{ s.customerName || s.petType || 'Segment' }}</strong>
-                  <br *ngIf="s.maskedEmail || s.maskedPhone" />
-                  <small *ngIf="s.maskedEmail || s.maskedPhone">{{ s.maskedEmail }} • {{ s.maskedPhone }}</small>
-                </td>
-                <td>
-                  <span *ngIf="s.petNames?.length">{{ s.petNames.join(', ') }} ({{ s.petTypes?.join(', ') }})</span>
-                  <span *ngIf="!s.petNames?.length">{{ s.customerCount ?? 0 }} customer(s) • {{ s.petCount ?? 0 }} pet(s)</span>
-                </td>
-                <td>{{ s.whatsappOptIn ? '✓ Opted In' : (consentSummary ? consentSummary.whatsappOptedIn + ' opted in' : 'No') }}</td>
-                <td>{{ s.pushOptIn ? ('✓ ' + s.activePushSubscriptions + ' device(s)') : (consentSummary ? consentSummary.pushOptedIn + ' opted in' : 'No') }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="table-wrap" *ngIf="campaigns.length > 0" style="margin-top: 1.25rem;">
-          <h3 style="margin: 0 0 0.65rem; font-size: 1rem; color: #1E293B;">Recent Campaigns ({{ campaigns.length }})</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th>Channel</th>
-                <th>Target Count</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let c of campaigns">
-                <td><strong>{{ c.title }}</strong><br /><small>{{ c.messageTemplate || c.message_template }}</small></td>
-                <td>{{ c.channel }}</td>
-                <td>{{ c.targetCount ?? c.target_count ?? 0 }}</td>
-                <td><span class="status-pill active">{{ c.status }}</span></td>
               </tr>
             </tbody>
           </table>
@@ -331,7 +200,7 @@ import { CouponsComponent } from '../coupons/coupons.component';
     .alert-success { background: #E7F5E9; color: #155C3B; border-left: 4px solid #248B58; }
     .alert-error { background: #FEE2E2; color: #991B1B; border-left: 4px solid #DC2626; }
     .tabs-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem;
-      button { border: 1px solid #CBD5E1; background: #FFFFFF; padding: 0.6rem 1rem; border-radius: 10px; font-weight: 700; cursor: pointer; color: #334155;
+      button { display: inline-flex; align-items: center; gap: 0.45rem; border: 1px solid #CBD5E1; background: #FFFFFF; padding: 0.6rem 1rem; border-radius: 10px; font-weight: 700; cursor: pointer; color: #334155;
         &.active { background: #155C3B; color: #FFFFFF; border-color: #155C3B; } } }
     .panel-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 1.25rem; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }
     .panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1rem;
@@ -362,52 +231,58 @@ import { CouponsComponent } from '../coupons/coupons.component';
   `]
 })
 export class MarketingHubComponent implements OnInit {
-  activeTab: 'welcome' | 'daily' | 'campaigns' | 'coupons' = 'welcome';
+  activeTab: 'welcome' | 'daily' | 'coupons' = 'welcome';
   isSaving = false;
   successMsg = '';
   errorMsg = '';
 
   welcomeConfig: any = {
-    isEnabled: false, offerMode: 'DIRECT_PERCENTAGE', discountPercentage: 10,
-    couponCode: 'WELCOME10', minPurchaseAmount: 499, maxDiscountAmount: 300,
-    title: 'Welcome to Nova PetzLife!', description: ''
+    isEnabled: false,
+    discountPercentage: 10,
+    couponCode: 'WELCOME10',
+    title: 'WELCOME TO OUR STORE!',
+    description: 'Enjoy 10% OFF on your first order.'
   };
   welcomeValidFromInput = '';
   welcomeValidUntilInput = '';
   welcomeStats: any = null;
 
-  dailyOffers: any[] = [];
-  editingDailyId: number | null = null;
-  dailyExpiresInput = '';
-  dailyForm: any = {
-    title: '', description: '', badgeText: 'Offer of the Day', couponCode: '',
-    discountType: 'PERCENTAGE', discountValue: 10, minPurchaseAmount: 0,
-    applicableCategorySlugs: '', isActive: true, replacePreviousActive: true
-  };
+  get isWelcomeFormValid(): boolean {
+    const pct = Number(this.welcomeConfig.discountPercentage || 0);
+    const code = String(this.welcomeConfig.couponCode || '').trim();
+    return pct >= 1 && pct <= 100 && code.length >= 2;
+  }
 
-  segments: any[] = [];
-  campaigns: any[] = [];
-  consentSummary: any = null;
-  segmentFilter = { petType: '', diet: '', whatsappOnly: false, pushOnly: false };
-  campaignForm = {
-    title: '', channel: 'BOTH',
-    messageTemplate: "Your pet's favourite food is available with a special discount today!"
+  dailyOffers: any[] = [];
+  eligibleCoupons: AdminCoupon[] = [];
+  dailyForm: {
+    badgeText: string;
+    title: string;
+    description: string;
+    couponId: number | null;
+    isActive: boolean;
+  } = {
+    badgeText: "TODAY'S SPECIAL",
+    title: '',
+    description: '',
+    couponId: null,
+    isActive: true
   };
 
   constructor(
     private growthService: AdminGrowthService,
+    private couponService: AdminCouponService,
     private route: ActivatedRoute
   ) { }
 
   ngOnInit(): void {
     const tabParam = this.route.snapshot.queryParamMap.get('tab') || this.route.snapshot.data['defaultTab'];
-    if (tabParam === 'welcome' || tabParam === 'daily' || tabParam === 'campaigns' || tabParam === 'coupons') {
+    if (tabParam === 'welcome' || tabParam === 'daily' || tabParam === 'coupons') {
       this.activeTab = tabParam;
     }
     this.loadWelcome();
     this.loadDailyOffers();
-    this.loadSegments();
-    this.loadCampaigns();
+    this.loadEligibleCoupons();
   }
 
   private flash(msg: string, isError = false): void {
@@ -445,54 +320,70 @@ export class MarketingHubComponent implements OnInit {
   }
 
   loadDailyOffers(): void {
-    this.growthService.getDailyOffers().subscribe({
+    this.growthService.getSimpleDailyOffers().subscribe({
       next: res => { this.dailyOffers = res?.data || []; }
     });
   }
 
+  loadEligibleCoupons(): void {
+    const nowMs = Date.now();
+    this.couponService.getCoupons(0, 200).subscribe({
+      next: res => {
+        const list: AdminCoupon[] = Array.isArray(res?.data) ? res.data : (res?.data?.content || []);
+        this.eligibleCoupons = list.filter(c => {
+          if (!c.isActive) return false;
+          if (c.startDate && new Date(c.startDate).getTime() > nowMs) return false;
+          if (c.endDate && new Date(c.endDate).getTime() < nowMs) return false;
+          if (c.usageLimit && (c.usageCount || 0) >= c.usageLimit) return false;
+          return true;
+        });
+      }
+    });
+  }
+
+  get selectedDailyCoupon(): AdminCoupon | null {
+    return this.eligibleCoupons.find(c => c.id === this.dailyForm.couponId) || null;
+  }
+
   get isDailyFormValid(): boolean {
+    const badgeOk = String(this.dailyForm.badgeText ?? '').trim().length > 0;
     const titleOk = String(this.dailyForm.title ?? '').trim().length > 0;
     const descOk = String(this.dailyForm.description ?? '').trim().length > 0;
-    const discountVal = Number(this.dailyForm.discountValue);
-    const discountOk = Number.isFinite(discountVal) && discountVal >= 1 &&
-      (this.dailyForm.discountType !== 'PERCENTAGE' || discountVal <= 100);
-    return titleOk && descOk && discountOk;
+    return badgeOk && titleOk && descOk && !!this.dailyForm.couponId;
   }
 
   saveDailyOffer(): void {
     if (!this.isDailyFormValid || this.isSaving) return;
     this.isSaving = true;
-    const payload = {
-      ...this.dailyForm,
-      expiresAt: this.dailyExpiresInput ? new Date(this.dailyExpiresInput).toISOString() : null
-    };
-    const req$ = this.editingDailyId
-      ? this.growthService.updateDailyOffer(this.editingDailyId, payload)
-      : this.growthService.createDailyOffer(payload);
-    req$.subscribe({
+    const coupon = this.selectedDailyCoupon;
+    this.growthService.saveSimplifiedDailyOffer({
+      badgeText: this.dailyForm.badgeText.trim(),
+      title: this.dailyForm.title.trim(),
+      description: this.dailyForm.description.trim(),
+      couponId: this.dailyForm.couponId,
+      couponCode: coupon?.code || null,
+      isActive: Boolean(this.dailyForm.isActive)
+    }).subscribe({
       next: () => {
         this.isSaving = false;
-        this.flash(this.editingDailyId ? 'Daily offer updated.' : 'Daily offer published.');
+        this.flash('Offer of the Day saved and linked to coupon.');
         this.resetDailyForm();
         this.loadDailyOffers();
       },
-      error: err => { this.isSaving = false; this.flash(err?.error?.message || 'Failed to save daily offer', true); }
+      error: err => {
+        this.isSaving = false;
+        this.flash(err?.error?.message || 'Failed to save daily offer', true);
+      }
     });
   }
 
-  editDailyOffer(o: any): void {
-    this.editingDailyId = o.id;
-    this.dailyForm = { ...o, replacePreviousActive: false };
-    this.dailyExpiresInput = o.expiresAt ? o.expiresAt.slice(0, 16) : '';
-  }
-
   resetDailyForm(): void {
-    this.editingDailyId = null;
-    this.dailyExpiresInput = '';
     this.dailyForm = {
-      title: '', description: '', badgeText: 'Offer of the Day', couponCode: '',
-      discountType: 'PERCENTAGE', discountValue: 10, minPurchaseAmount: 0,
-      applicableCategorySlugs: '', isActive: true, replacePreviousActive: true
+      badgeText: "TODAY'S SPECIAL",
+      title: '',
+      description: '',
+      couponId: null,
+      isActive: true
     };
   }
 
@@ -503,80 +394,5 @@ export class MarketingHubComponent implements OnInit {
   deleteDailyOffer(id: number): void {
     if (!confirm('Delete this daily offer?')) return;
     this.growthService.deleteDailyOffer(id).subscribe({ next: () => this.loadDailyOffers() });
-  }
-
-  get activeDailyOffer(): any {
-    return this.dailyOffers.find(o => o.isActive) || null;
-  }
-
-  prefillFromActiveDailyOffer(): void {
-    const offer = this.activeDailyOffer;
-    if (!offer) return;
-    const codePart = offer.couponCode ? ` Use code ${offer.couponCode}.` : '';
-    const cat = (offer.applicableCategorySlugs || '').split(',').map((s: string) => s.trim()).filter(Boolean)[0];
-    const path = cat ? `/shop?department=${encodeURIComponent(cat)}` : '/shop?view=all';
-    const link = `${window.location.origin.replace(':4201', ':4200')}${path}${offer.couponCode ? '&coupon=' + encodeURIComponent(offer.couponCode) : ''}`;
-    this.campaignForm.title = offer.title;
-    this.campaignForm.messageTemplate = `Special Offer of the Day: ${offer.title} — ${offer.description}.${codePart} View offer: ${link}`;
-  }
-
-  loadSegments(): void {
-    this.growthService.getSegments(
-      this.segmentFilter.petType || undefined,
-      this.segmentFilter.diet || undefined,
-      this.segmentFilter.whatsappOnly,
-      this.segmentFilter.pushOnly
-    ).subscribe({
-      next: res => {
-        const data = res?.data;
-        if (Array.isArray(data)) {
-          this.segments = data;
-          this.consentSummary = null;
-        } else if (data && typeof data === 'object') {
-          this.segments = Array.isArray(data.petSegments) ? data.petSegments : [];
-          this.consentSummary = data.consentSummary || null;
-        } else {
-          this.segments = [];
-          this.consentSummary = null;
-        }
-      }
-    });
-  }
-
-  loadCampaigns(): void {
-    this.growthService.getCampaigns().subscribe({
-      next: res => {
-        this.campaigns = Array.isArray(res?.data) ? res.data : [];
-      }
-    });
-  }
-
-  dispatchCampaign(): void {
-    if (!this.campaignForm.title.trim() || !this.campaignForm.messageTemplate.trim()) {
-      this.flash('Campaign title and message are required.', true);
-      return;
-    }
-    this.isSaving = true;
-    this.growthService.sendCampaign({
-      title: this.campaignForm.title.trim(),
-      channel: this.campaignForm.channel,
-      messageTemplate: this.campaignForm.messageTemplate.trim(),
-      targetPetType: this.segmentFilter.petType || null
-    }).subscribe({
-      next: res => {
-        this.isSaving = false;
-        const c = res?.data;
-        this.flash(`Campaign "${c?.title || this.campaignForm.title}" queued for ${c?.targetCount ?? 0} consented customers.`);
-        this.campaignForm.title = '';
-        this.loadCampaigns();
-      },
-      error: err => { this.isSaving = false; this.flash(err?.error?.message || 'Campaign failed', true); }
-    });
-  }
-
-  cleanupPush(): void {
-    this.growthService.cleanupExpiredPush().subscribe({
-      next: res => this.flash(`Cleaned up ${res?.data?.removedCount || 0} expired/inactive push subscriptions.`)
-    });
   }
 }

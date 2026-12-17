@@ -78,7 +78,7 @@ export async function PATCH(
       for (const it of items) {
         if (it.variant_id) {
           await conn.execute(
-            "UPDATE product_variants SET available_stock = available_stock + ?, reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE id = ?",
+            "UPDATE inventory SET available_stock = available_stock + ?, reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE variant_id = ? LIMIT 1",
             [it.quantity, it.quantity, it.variant_id]
           );
         } else {
@@ -95,7 +95,7 @@ export async function PATCH(
       for (const it of items) {
         if (it.variant_id) {
           await conn.execute(
-            "UPDATE product_variants SET current_stock = GREATEST(0, COALESCE(current_stock, available_stock) - ?), reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE id = ?",
+            "UPDATE inventory SET current_stock = GREATEST(0, COALESCE(current_stock, available_stock) - ?), reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE variant_id = ? LIMIT 1",
             [it.quantity, it.quantity, it.variant_id]
           );
         } else {

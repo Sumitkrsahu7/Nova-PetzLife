@@ -45,47 +45,19 @@ export class AdminGrowthService {
     return this.http.delete(`${this.base}/admin/daily-offers/${id}`);
   }
 
-  // --- Marketing Segmentation & Campaigns ---
-  getSegments(petType?: string, dietaryPreference?: string, whatsappOnly = false, pushOnly = false): Observable<any> {
-    let params = new HttpParams()
-      .set('whatsappOnly', String(whatsappOnly))
-      .set('pushOnly', String(pushOnly));
-    if (petType) params = params.set('petType', petType);
-    if (dietaryPreference) params = params.set('dietaryPreference', dietaryPreference);
-    return this.http.get(`${this.base}/admin/marketing/segments`, { params });
+  saveSimplifiedDailyOffer(payload: {
+    badgeText: string;
+    title: string;
+    description: string;
+    couponId: number | null;
+    couponCode?: string | null;
+    isActive: boolean;
+  }): Observable<any> {
+    return this.http.post(`${this.base}/admin/daily-offer`, payload);
   }
 
-  getCampaigns(): Observable<any> {
-    return this.http.get(`${this.base}/admin/marketing/campaigns`);
-  }
-
-  sendCampaign(payload: any): Observable<any> {
-    return this.http.post(`${this.base}/admin/marketing/campaigns/send`, payload);
-  }
-
-  cleanupExpiredPush(): Observable<any> {
-    return this.http.delete(`${this.base}/admin/marketing/push/cleanup`);
-  }
-
-  // --- Quantity Discounts ---
-  getQuantityDiscounts(): Observable<any> {
-    return this.http.get(`${this.base}/admin/quantity-discounts`);
-  }
-
-  createQuantityDiscount(payload: any): Observable<any> {
-    return this.http.post(`${this.base}/admin/quantity-discounts`, payload);
-  }
-
-  updateQuantityDiscount(id: number, payload: any): Observable<any> {
-    return this.http.put(`${this.base}/admin/quantity-discounts/${id}`, payload);
-  }
-
-  toggleQuantityDiscount(id: number): Observable<any> {
-    return this.http.patch(`${this.base}/admin/quantity-discounts/${id}/toggle`, {});
-  }
-
-  deleteQuantityDiscount(id: number): Observable<any> {
-    return this.http.delete(`${this.base}/admin/quantity-discounts/${id}`);
+  getSimpleDailyOffers(): Observable<any> {
+    return this.http.get(`${this.base}/admin/daily-offer`);
   }
 
   // --- Payment Pricing (COD vs UPI) ---

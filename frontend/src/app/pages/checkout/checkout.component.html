@@ -224,23 +224,23 @@
 
           <div class="payment-methods">
             <label class="payment-tile" [class.selected]="paymentMethod === 'COD'">
-              <input type="radio" name="paymentMethod" value="COD" [(ngModel)]="paymentMethod" (change)="refreshServerPricingPreview()">
+              <input type="radio" name="paymentMethod" value="COD" [(ngModel)]="paymentMethod" (change)="onPaymentMethodChange()">
               <div class="method-body">
                 <div class="method-title">
                   <span class="method-name-wrap">
                     <span class="method-icon">💵</span>
                     <strong>Cash on Delivery (COD) / UPI on Delivery</strong>
                   </span>
-                  <span *ngIf="codChargeEnabled && codFee > 0" class="method-badges">
-                    <span class="fee-pill fee-pill-warn">+₹{{ codFee | number:'1.2-2' }} fee</span>
+                  <span *ngIf="codChargeEnabled && availableCodFee > 0" class="method-badges">
+                    <span class="fee-pill fee-pill-warn">+₹{{ availableCodFee | number:'1.2-2' }} fee</span>
                   </span>
                 </div>
-                <p>Pay upon delivery at your doorstep. <span *ngIf="codChargeEnabled && codFee > 0">Includes {{ codLabel }} (₹{{ codFee | number:'1.2-2' }}).</span></p>
+                <p>Pay upon delivery at your doorstep. <span *ngIf="codChargeEnabled && availableCodFee > 0">Includes {{ codLabel }} (₹{{ availableCodFee | number:'1.2-2' }}).</span></p>
               </div>
             </label>
 
             <label class="payment-tile" [class.selected]="paymentMethod === 'RAZORPAY'">
-              <input type="radio" name="paymentMethod" value="RAZORPAY" [(ngModel)]="paymentMethod" (change)="refreshServerPricingPreview()">
+              <input type="radio" name="paymentMethod" value="RAZORPAY" [(ngModel)]="paymentMethod" (change)="onPaymentMethodChange()">
               <div class="method-body">
                 <div class="method-title">
                   <span class="method-name-wrap">
@@ -249,8 +249,8 @@
                   </span>
                   <span class="method-badges">
                     <span class="test-pill">Instant Confirmation</span>
-                    <span *ngIf="codChargeEnabled && codFee > 0" class="fee-pill fee-pill-save">
-                      Save ₹{{ codFee | number:'1.2-2' }} vs COD
+                    <span *ngIf="codChargeEnabled && availableCodFee > 0" class="fee-pill fee-pill-save">
+                      Save ₹{{ availableCodFee | number:'1.2-2' }} vs COD
                     </span>
                   </span>
                 </div>
@@ -283,46 +283,59 @@
 
         <div class="summary-divider"></div>
 
-        <!-- Coupon / Promotion Code Section -->
+        <!-- Swiggy-Style Coupon Application Section -->
         <div class="coupon-section">
-          <label class="coupon-label">Promo / Coupon Code</label>
+          <label class="coupon-label">APPLY COUPON</label>
           <div *ngIf="!appliedCouponCode" class="coupon-input-group">
             <input type="text"
                    [(ngModel)]="couponCodeInput"
-                   placeholder="e.g. WELCOME100"
+                   placeholder="Enter coupon code"
                    (keyup.enter)="applyCoupon()"
                    class="coupon-input">
             <button type="button"
                     (click)="applyCoupon()"
                     [disabled]="isApplyingCoupon || !couponCodeInput.trim()"
                     class="btn-apply-coupon">
-              {{ isApplyingCoupon ? '...' : 'Apply' }}
+              {{ isApplyingCoupon ? '...' : 'APPLY' }}
             </button>
           </div>
 
           <div *ngIf="appliedCouponCode" class="applied-coupon-pill">
             <div class="pill-info">
               <span class="pill-icon">🏷️</span>
-              <span class="pill-code">{{ appliedCouponCode }}</span>
-              <span class="pill-discount">-₹{{ discountAmount | number:'1.2-2' }}</span>
+              <div>
+                <span class="pill-code">{{ appliedCouponCode }}</span>
+                <span class="pill-discount"> -₹{{ discountAmount | number:'1.2-2' }}</span>
+                <div *ngIf="couponCategoryName || eligibleSubtotal > 0" style="font-size:0.74rem;color:#065F46;">
+                  {{ couponCategoryName ? (couponCategoryName + ' • ') : '' }}Eligible subtotal: ₹{{ eligibleSubtotal | number:'1.2-2' }}
+                </div>
+              </div>
             </div>
-            <button type="button" (click)="removeCoupon()" class="btn-remove-coupon" title="Remove coupon">✕</button>
+            <button type="button" (click)="removeCoupon()" class="btn-remove-coupon" title="Remove coupon">REMOVE</button>
           </div>
 
           <p *ngIf="couponSuccessMessage" class="coupon-msg-success">✓ {{ couponSuccessMessage }}</p>
           <p *ngIf="couponValidationMessage" class="coupon-msg-error">⚠️ {{ couponValidationMessage }}</p>
 
           <!-- Available Active Coupons -->
-          <div *ngIf="activeCoupons.length > 0 && !appliedCouponCode" class="available-coupons">
-            <span class="avail-title">Available Offers:</span>
-            <div class="coupon-chips">
-              <button *ngFor="let c of activeCoupons"
-                      type="button"
-                      (click)="applyCoupon(c.code)"
-                      class="coupon-chip"
-                      [title]="c.description">
-                <strong>{{ c.code }}</strong>: {{ c.discountType === 'PERCENTAGE' ? (c.discountValue + '% OFF') : ('₹' + c.discountValue + ' OFF') }}
-              </button>
+          <div *ngIf="activeCoupons.length > 0 && !appliedCouponCode" class="available-coupons" style="margin-top:0.75rem;">
+            <span class="avail-title" style="display:block;font-size:0.75rem;font-weight:700;letter-spacing:0.05em;color:#64748B;margin-bottom:0.45rem;">AVAILABLE COUPONS</span>
+            <div style="display:flex;flex-direction:column;gap:0.5rem;">
+              <div *ngFor="let c of activeCoupons" style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.6rem 0.75rem;border:1px dashed #CBD5E1;border-radius:10px;background:#F8FAFC;">
+                <div style="min-width:0;">
+                  <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                    <strong style="font-size:0.86rem;color:#155C3B;">{{ c.code }}</strong>
+                    <span *ngIf="c.categoryName" style="font-size:0.7rem;background:#E0F2FE;color:#0369A1;padding:0.1rem 0.45rem;border-radius:999px;font-weight:600;">{{ c.categoryName }}</span>
+                  </div>
+                  <div style="font-size:0.76rem;color:#475569;margin-top:0.15rem;">
+                    {{ c.description || (c.discountType === 'PERCENTAGE' ? ('Get ' + c.discountValue + '% OFF') : ('Flat ₹' + c.discountValue + ' OFF')) }}
+                  </div>
+                  <div style="font-size:0.72rem;color:#64748B;">Minimum order: ₹{{ c.minOrderValue || 0 }}</div>
+                </div>
+                <button type="button" (click)="applyCoupon(c.code)" style="flex-shrink:0;background:#FFFFFF;color:#155C3B;border:1px solid #155C3B;border-radius:8px;padding:0.35rem 0.75rem;font-size:0.76rem;font-weight:700;cursor:pointer;">
+                  APPLY
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -330,13 +343,13 @@
         <div class="summary-divider"></div>
 
         <div class="calc-row">
-          <span>Subtotal</span>
+          <span>Product Subtotal</span>
           <span>₹{{ cart?.subtotal || 0 | number:'1.2-2' }}</span>
         </div>
 
-        <div *ngIf="quantityDiscount > 0" class="calc-row discount-row">
-          <span>Bundle Discount ({{ appliedQuantityRules.join(', ') }})</span>
-          <span class="discount-val">-₹{{ quantityDiscount | number:'1.2-2' }}</span>
+        <div *ngIf="discountAmount > 0" class="calc-row discount-row">
+          <span>Coupon Discount ({{ appliedCouponCode }})</span>
+          <span class="discount-val">-₹{{ discountAmount | number:'1.2-2' }}</span>
         </div>
 
         <div *ngIf="welcomeDiscount > 0" class="calc-row discount-row">
@@ -344,19 +357,24 @@
           <span class="discount-val">-₹{{ welcomeDiscount | number:'1.2-2' }}</span>
         </div>
 
-        <div *ngIf="discountAmount > 0" class="calc-row discount-row">
-          <span>Promotional Discount ({{ appliedCouponCode }})</span>
-          <span class="discount-val">-₹{{ discountAmount | number:'1.2-2' }}</span>
+        <div *ngIf="discountAmount > 0 || welcomeDiscount > 0" class="calc-row">
+          <span>Discounted Product Value</span>
+          <span>₹{{ discountedProductValue | number:'1.2-2' }}</span>
+        </div>
+
+        <div *ngIf="taxAmount > 0" class="calc-row">
+          <span>GST {{ exclusiveTaxToAdd > 0 ? '(Added)' : '(Included)' }}</span>
+          <span>₹{{ taxAmount | number:'1.2-2' }}</span>
+        </div>
+
+        <div class="calc-row">
+          <span>Delivery Charges</span>
+          <span [class.free]="deliveryFee === 0">{{ deliveryFee === 0 ? 'FREE' : ('₹' + (deliveryFee | number:'1.2-2')) }}</span>
         </div>
 
         <div *ngIf="paymentMethod === 'COD' && codChargeEnabled && codFee > 0" class="calc-row">
           <span>{{ codLabel }}</span>
           <span>+₹{{ codFee | number:'1.2-2' }}</span>
-        </div>
-
-        <div class="calc-row">
-          <span>Delivery Charge (our)</span>
-          <span [class.free]="deliveryFee === 0">{{ deliveryFee === 0 ? 'FREE' : ('₹' + (deliveryFee | number:'1.2-2')) }}</span>
         </div>
 
         <div class="summary-divider"></div>
@@ -390,6 +408,68 @@
         <p class="guarantee-text">
           🔒 100% Guaranteed Pet-Safe Products & Verified Local Dispatch
         </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Sticky Bottom Place Order Bar -->
+  <div class="mobile-sticky-checkout-bar">
+    <div class="sticky-total">
+      <span>Final Payable</span>
+      <strong>₹{{ totalPayable | number:'1.2-2' }}</strong>
+    </div>
+    <button type="button"
+            (click)="placeOrder()"
+            [disabled]="isSubmitting || isVerifyingPayment || !isAddressValid"
+            class="btn-sticky-order"
+            [class.btn-disabled]="isSubmitting || isVerifyingPayment || !isAddressValid">
+      <span *ngIf="isVerifyingPayment">Verifying...</span>
+      <span *ngIf="!isVerifyingPayment && isSubmitting">Processing...</span>
+      <span *ngIf="!isVerifyingPayment && !isSubmitting && pendingOrderNumber && paymentMethod === 'RAZORPAY'">Retry Payment →</span>
+      <span *ngIf="!isVerifyingPayment && !isSubmitting && (!pendingOrderNumber || paymentMethod !== 'RAZORPAY')">Place Order →</span>
+    </button>
+  </div>
+
+  <!-- Simulated Razorpay Checkout Modal (used when real gateway keys are not configured) -->
+  <div *ngIf="showSimPaymentModal && simPaymentOrder"
+       class="sim-rzp-backdrop"
+       style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 1300;"
+       role="dialog"
+       aria-modal="true"
+       aria-labelledby="simRzpTitle">
+    <div class="sim-rzp-modal"
+         style="background: #fff; border-radius: 18px; max-width: 420px; width: 100%; padding: 1.5rem; box-shadow: 0 24px 60px rgba(15,23,42,0.28); border: 1.5px solid #C8EBD1;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.85rem;">
+        <div>
+          <span style="display: inline-block; background: #FEF3C7; color: #92400E; font-size: 0.72rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 999px; letter-spacing: 0.05em;">DEMO PAYMENT GATEWAY</span>
+          <h3 id="simRzpTitle" style="margin: 0.4rem 0 0; font-size: 1.2rem; font-weight: 800; color: #155C3B;">NOVA PETZLIFE Checkout</h3>
+        </div>
+        <button type="button" (click)="cancelSimulatedPayment()" [disabled]="isSimProcessing" aria-label="Close payment window"
+                style="width: 32px; height: 32px; border-radius: 50%; border: 1px solid #E2E8F0; background: #fff; font-size: 1.2rem; cursor: pointer;">&times;</button>
+      </div>
+      <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 0.9rem 1rem; margin-bottom: 1.1rem; font-size: 0.9rem;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 0.35rem;">
+          <span style="color: #64748B;">Order Reference</span>
+          <strong>{{ simPaymentOrder.orderNumber }}</strong>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 1.05rem;">
+          <span style="color: #64748B;">Amount Payable</span>
+          <strong style="color: #155C3B;">₹{{ simPaymentOrder.amount | number:'1.2-2' }}</strong>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 0.6rem;">
+        <button type="button" class="btn-sim-success" (click)="completeSimulatedPayment('SUCCESS')" [disabled]="isSimProcessing"
+                style="background: #155C3B; color: #fff; border: none; border-radius: 10px; padding: 0.8rem 1rem; font-weight: 700; font-size: 0.94rem; cursor: pointer;">
+          {{ isSimProcessing ? 'Processing...' : 'Simulate Payment Success' }}
+        </button>
+        <button type="button" class="btn-sim-failure" (click)="completeSimulatedPayment('FAILED')" [disabled]="isSimProcessing"
+                style="background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; border-radius: 10px; padding: 0.75rem 1rem; font-weight: 700; font-size: 0.9rem; cursor: pointer;">
+          Simulate Payment Failure
+        </button>
+        <button type="button" class="btn-sim-cancel" (click)="cancelSimulatedPayment()" [disabled]="isSimProcessing"
+                style="background: #fff; color: #475569; border: 1px solid #CBD5E1; border-radius: 10px; padding: 0.65rem 1rem; font-weight: 600; font-size: 0.86rem; cursor: pointer;">
+          Cancel &amp; Return to Checkout
+        </button>
       </div>
     </div>
   </div>

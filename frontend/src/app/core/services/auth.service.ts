@@ -1,6 +1,6 @@
 import { Injectable, OnDestroy } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject, Observable, tap, catchError, of } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, tap, catchError, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 export interface AuthResponse {
@@ -30,6 +30,8 @@ export class AuthService implements OnDestroy {
 
   private currentUserSubject = new BehaviorSubject<UserProfile | null>(this.getStoredUser());
   public currentUser$ = this.currentUserSubject.asObservable();
+  private loggedOutSubject = new Subject<void>();
+  public loggedOut$ = this.loggedOutSubject.asObservable();
   private authChannel: BroadcastChannel | null = null;
 
   constructor(private http: HttpClient) {
@@ -73,6 +75,7 @@ export class AuthService implements OnDestroy {
       sessionStorage.removeItem(this.USER_KEY);
     } catch (_) { }
     this.currentUserSubject.next(null);
+    this.loggedOutSubject.next();
   }
 
   private isRemembered(): boolean {
@@ -227,6 +230,7 @@ export class AuthService implements OnDestroy {
       sessionStorage.removeItem(this.USER_KEY);
     } catch (_) { }
     this.currentUserSubject.next(null);
+    this.loggedOutSubject.next();
 
     if (broadcast && this.authChannel) {
       try {

@@ -22,8 +22,8 @@ export interface ProductDetail {
   lifeStage: string;
   productType: string;
   images: { id: number; imageUrl: string; altText: string; isPrimary: boolean; viewType?: string }[];
-  variants: { id: number; variantName: string; price: number; discountedPrice?: number }[];
-  returnPolicy: { returnAllowed: boolean; returnWindowDays: number; refundAllowed: boolean; customConditions?: string };
+  variants: { id: number; variantName: string; price: number; discountedPrice?: number; availableStock?: number }[];
+  returnPolicy?: { returnAllowed: boolean; returnWindowDays: number; refundAllowed: boolean; customConditions?: string } | null;
   availableStock: number;
 }
 
@@ -42,7 +42,9 @@ export class ProductDetailComponent implements OnInit {
   selectedVariantId: number | null = null;
   quantity: number = 1;
   isLoading: boolean = true;
+  isAddingToCart: boolean = false;
   cartMessage: string = '';
+  cartError: boolean = false;
 
   // Reviews
   reviews: ReviewDto[] = [];
@@ -91,7 +93,8 @@ export class ProductDetailComponent implements OnInit {
             this.selectedImageUrl = 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=600&q=80';
           }
           if (this.product.variants && this.product.variants.length > 0) {
-            this.selectedVariantId = this.product.variants[0].id;
+            const firstInStock = this.product.variants.find(v => (v.availableStock ?? 1) > 0);
+            this.selectedVariantId = (firstInStock || this.product.variants[0]).id;
           }
         },
         error: (err) => {
@@ -164,6 +167,13 @@ export class ProductDetailComponent implements OnInit {
     return 'Angle ' + (idx + 1);
   }
 
+  selectVariant(variantId: number): void {
+    this.selectedVariantId = variantId;
+    this.quantity = 1;
+    this.cartMessage = '';
+    this.cartError = false;
+  }
+
   get currentDisplayPrice(): number {
     if (!this.product) return 0;
     if (this.selectedVariantId && this.product.variants) {
@@ -171,6 +181,19 @@ export class ProductDetailComponent implements OnInit {
       if (v) return v.discountedPrice || v.price;
     }
     return this.product.discountedPrice || this.product.basePrice || 0;
+  }
+
+  get currentOriginalPrice(): number | null {
+    if (!this.product) return null;
+    if (this.selectedVariantId && this.product.variants) {
+      const v = this.product.variants.find(x => x.id === this.selectedVariantId);
+      if (v) {
+        return v.discountedPrice && v.discountedPrice < v.price ? v.price : null;
+      }
+    }
+    return this.product.discountedPrice && this.product.discountedPrice < this.product.basePrice
+      ? this.product.basePrice
+      : null;
   }
 
   get activeVariant(): any {
@@ -214,15 +237,23 @@ export class ProductDetailComponent implements OnInit {
   }
 
   addToCart(): void {
-    if (!this.product) return;
+    if (!this.product || this.isAddingToCart) return;
+    if (this.product.variants && this.product.variants.length > 0 && !this.selectedVariantId) {
+      this.cartError = true;
+      this.cartMessage = 'Please select a product option or variant before adding to cart.';
+      setTimeout(() => { this.cartMessage = ''; this.cartError = false; }, 3500);
+      return;
+    }
     if (this.maxAvailableStock <= 0) {
+      this.cartError = true;
       this.cartMessage = 'Out of Stock';
-      setTimeout(() => { this.cartMessage = ''; }, 3000);
+      setTimeout(() => { this.cartMessage = ''; this.cartError = false; }, 3000);
       return;
     }
     if (this.remainingAddableStock <= 0) {
+      this.cartError = true;
       this.cartMessage = 'Maximum available stock reached.';
-      setTimeout(() => { this.cartMessage = ''; }, 3000);
+      setTimeout(() => { this.cartMessage = ''; this.cartError = false; }, 3000);
       return;
     }
     const qtyToAdd = Math.min(Math.max(1, this.quantity), this.remainingAddableStock);
@@ -230,6 +261,8 @@ export class ProductDetailComponent implements OnInit {
       ? this.product.variants.find(v => v.id === this.selectedVariantId)
       : null;
     const price = variant ? (variant.discountedPrice || variant.price) : (this.product.discountedPrice || this.product.basePrice);
+    this.isAddingToCart = true;
+    this.cartError = false;
     this.cartService.addItem(this.product.id, this.selectedVariantId || undefined, qtyToAdd, {
       productName: this.product.name,
       brandName: this.product.brandName || 'Nova Petzlife',
@@ -240,13 +273,16 @@ export class ProductDetailComponent implements OnInit {
       returnAllowed: this.product.returnPolicy?.returnAllowed ?? true,
       returnWindowDays: this.product.returnPolicy?.returnWindowDays || 7
     }).subscribe((res) => {
+      this.isAddingToCart = false;
       if (res && res.success === false) {
-        this.cartMessage = res.message || 'Maximum available stock reached.';
+        this.cartError = true;
+        this.cartMessage = res.message || 'Unable to add item to cart.';
+        setTimeout(() => { this.cartMessage = ''; this.cartError = false; }, 3500);
       } else {
-        this.cartMessage = `Added ${qtyToAdd} item(s) to cart!`;
+        this.cartError = false;
+        this.cartMessage = '';
         this.quantity = 1;
       }
-      setTimeout(() => { this.cartMessage = ''; }, 3500);
     });
   }
 

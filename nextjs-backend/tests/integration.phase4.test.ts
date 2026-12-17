@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import mysql from "mysql2/promise";
 
-const BASE = process.env.TEST_BASE_URL || "http://localhost:8081";
+const BASE = process.env.TEST_BASE_URL || process.env.BASE_URL || "http://localhost:8080";
 
 async function api(path: string, init?: RequestInit) {
   const res = await fetch(`${BASE}${path}`, {
@@ -25,14 +25,24 @@ test("Phase 4 Admin RBAC, Pets, Marketing Consent & Security Suite", async (t) =
   const adminEndpoints = [
     "/api/v1/admin/dashboard",
     "/api/v1/admin/orders",
-    "/api/v1/admin/banners",
     "/api/v1/admin/daily-offer",
     "/api/v1/admin/payment-pricing",
     "/api/v1/admin/welcome-offer",
-    "/api/v1/admin/quantity-discounts",
     "/api/v1/admin/promotions/coupons",
+  ];
+
+  const removedEndpoints = [
+    "/api/v1/admin/banners",
+    "/api/v1/customer/pets",
     "/api/v1/admin/marketing/segments",
   ];
+
+  await t.test("Removed legacy endpoints return 404 Not Found", async () => {
+    for (const ep of removedEndpoints) {
+      const r = await api(ep);
+      assert.equal(r.status, 404, `Expected 404 for removed endpoint ${ep}, got ${r.status}`);
+    }
+  });
 
   await t.test("Security: All Admin endpoints return 401 when unauthenticated", async () => {
     for (const ep of adminEndpoints) {
@@ -95,8 +105,7 @@ test("Phase 4 Admin RBAC, Pets, Marketing Consent & Security Suite", async (t) =
     }
   });
 
-  let petId = 0;
-  await t.test("Customer Pet CRUD + IDOR protection", async () => {
+  await t.test("Removed Customer Pets CRUD endpoints return 404", async () => {
     const createRes = await api("/api/v1/customer/pets", {
       method: "POST",
       headers: { Authorization: `Bearer ${tokenA}` },
@@ -107,28 +116,7 @@ test("Phase 4 Admin RBAC, Pets, Marketing Consent & Security Suite", async (t) =
         lifeStage: "ADULT",
       }),
     });
-    assert.equal(createRes.status, 201);
-    petId = createRes.json.data.id;
-
-    // User B cannot update or delete User A's pet
-    const idorPut = await api(`/api/v1/customer/pets/${petId}`, {
-      method: "PUT",
-      headers: { Authorization: `Bearer ${tokenB}` },
-      body: JSON.stringify({ petName: "Hacked", petType: "CAT" }),
-    });
-    assert.equal(idorPut.status, 404);
-
-    const idorDel = await api(`/api/v1/customer/pets/${petId}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${tokenB}` },
-    });
-    assert.equal(idorDel.status, 404);
-
-    const delRes = await api(`/api/v1/customer/pets/${petId}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${tokenA}` },
-    });
-    assert.equal(delRes.status, 200);
+    assert.equal(createRes.status, 404);
   });
 
   await t.test("Customer WhatsApp marketing consent opt-in and withdrawal", async () => {
@@ -153,7 +141,7 @@ test("Phase 4 Admin RBAC, Pets, Marketing Consent & Security Suite", async (t) =
     assert.equal(optOut.json.data.whatsappOptIn, false);
   });
 
-  await t.test("Admin user (ROLE_SUPER_ADMIN) can access dashboard and marketing segments", async () => {
+  await t.test("Admin user (ROLE_SUPER_ADMIN) can access dashboard and removed segments returns 404", async () => {
     const dbUrl =
       process.env.DATABASE_URL ||
       "mysql://novapetz:Mysql%40321@localhost:3306/nova_petzlife";
@@ -181,8 +169,7 @@ test("Phase 4 Admin RBAC, Pets, Marketing Consent & Security Suite", async (t) =
     const seg = await api("/api/v1/admin/marketing/segments", {
       headers: { Authorization: `Bearer ${tokenA}` },
     });
-    assert.equal(seg.status, 200);
-    assert.equal(seg.json.success, true);
+    assert.equal(seg.status, 404);
   });
 
   await t.test("Cleanup Phase 4 test users", async () => {

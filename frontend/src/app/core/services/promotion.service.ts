@@ -11,6 +11,8 @@ export interface Coupon {
   discountValue: number;
   minOrderValue: number;
   maxDiscountAmount?: number;
+  categoryId?: number | null;
+  categoryName?: string | null;
   validFrom: string;
   validUntil: string;
   isActive: boolean;

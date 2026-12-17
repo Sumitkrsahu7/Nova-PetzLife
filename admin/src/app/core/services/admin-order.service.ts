@@ -40,7 +40,9 @@ export interface AdminOrderDetail {
   paymentStatus: string;
   paymentMethod: string;
   totalAmount: number;
+  discountAmount?: number;
   deliveryCharge: number;
+  codFee?: number;
   finalPayableAmount: number;
   deliveryAddressJson: string;
   shopDistanceKm: number;

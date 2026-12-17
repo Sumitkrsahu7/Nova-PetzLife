@@ -44,6 +44,50 @@ export function verifyRazorpayWebhookSignature(
   return timingSafeHexCompare(expected, signatureHeader);
 }
 
+export function isRazorpayConfigured(): boolean {
+  return Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+}
+
+export function isRazorpaySimulationEnabled(): boolean {
+  if (isRazorpayConfigured()) {
+    return false;
+  }
+  if (process.env.RAZORPAY_SIMULATION_MODE === "true") {
+    return true;
+  }
+  if (process.env.RAZORPAY_SIMULATION_MODE === "false") {
+    return false;
+  }
+  return process.env.NODE_ENV !== "production";
+}
+
+function getSimulationSecret(): string {
+  const base = process.env.RAZORPAY_SIMULATION_SECRET || process.env.JWT_SECRET || "nova_local_sim_key";
+  return `${base}|rzp_sim_v1`;
+}
+
+export function createSimulatedOrderToken(
+  orderNumber: string,
+  gatewayOrderId: string,
+  customerId: number
+): string {
+  return crypto
+    .createHmac("sha256", getSimulationSecret())
+    .update(`${orderNumber}|${gatewayOrderId}|${customerId}`)
+    .digest("hex");
+}
+
+export function verifySimulatedOrderToken(
+  orderNumber: string,
+  gatewayOrderId: string,
+  customerId: number,
+  token: string
+): boolean {
+  if (!token || !orderNumber || !gatewayOrderId || !customerId) return false;
+  const expected = createSimulatedOrderToken(orderNumber, gatewayOrderId, customerId);
+  return timingSafeHexCompare(expected, token);
+}
+
 export async function createRazorpayGatewayOrder(params: {
   amountInRupees: number;
   receipt: string;

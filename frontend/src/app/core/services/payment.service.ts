@@ -13,6 +13,8 @@ export interface PaymentOrderResponse {
   customerName: string;
   customerEmail: string;
   customerPhone: string;
+  simulated?: boolean;
+  simAuthToken?: string;
 }
 
 export interface VerifyPaymentRequest {
@@ -20,6 +22,10 @@ export interface VerifyPaymentRequest {
   razorpayOrderId: string;
   razorpayPaymentId: string;
   razorpaySignature: string;
+  simulated?: boolean;
+  outcome?: 'SUCCESS' | 'FAILED';
+  simAuthToken?: string;
+  failureReason?: string;
 }
 
 export interface PaymentStatusResponse {

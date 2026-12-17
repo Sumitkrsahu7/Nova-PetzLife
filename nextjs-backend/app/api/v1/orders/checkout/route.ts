@@ -85,6 +85,12 @@ export async function POST(request: NextRequest) {
     if (msg.startsWith("DELIVERY_SLOT_UNAVAILABLE:")) {
       return badRequest(msg.slice("DELIVERY_SLOT_UNAVAILABLE:".length));
     }
+    if (msg.startsWith("COUPON_INVALID:")) {
+      return badRequest(msg.slice("COUPON_INVALID:".length));
+    }
+    if (msg.startsWith("WELCOME_ALREADY_REDEEMED:")) {
+      return badRequest(msg.slice("WELCOME_ALREADY_REDEEMED:".length));
+    }
     console.error("Checkout error:", err);
     return serverError("Checkout failed");
   }

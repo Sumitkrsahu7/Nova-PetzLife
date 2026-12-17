@@ -48,12 +48,43 @@ export interface CouponInput {
   discountValue: number;
   minOrderValue: number | null;
   maxDiscountAmount: number | null;
+  categoryId?: number | null;
+  categoryName?: string | null;
+  firstOrderOnly?: boolean;
   usageLimit: number | null;
   usageCount: number;
   perCustomerUsageLimit: number | null;
   startDate: Date | string | null;
   endDate: Date | string | null;
   isActive: boolean;
+}
+
+export interface CouponCartItemInput {
+  cartItemId?: number;
+  productId: number;
+  productName?: string;
+  categoryId: number | null;
+  categorySlug?: string | null;
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface CouponLineAllocation {
+  productId: number;
+  cartItemId?: number;
+  eligible: boolean;
+  lineTotal: number;
+  discountAmount: number;
+  discountedLineTotal: number;
+}
+
+export interface CouponCartEvaluation {
+  valid: boolean;
+  discountAmount: number;
+  eligibleSubtotal: number;
+  eligibleProductIds: number[];
+  lineAllocations: CouponLineAllocation[];
+  message: string;
 }
 
 function round2(n: number): number {
@@ -282,6 +313,244 @@ export function calculateCouponDiscount(
   return {
     valid: true,
     discountAmount: discount,
+    message: "Coupon applied successfully",
+  };
+}
+
+function allocatePaiseProportionally(
+  items: Array<{ idx: number; paise: number }>,
+  targetPaise: number
+): Map<number, number> {
+  const result = new Map<number, number>();
+  if (items.length === 0 || targetPaise <= 0) return result;
+  const totalPaise = items.reduce((s, it) => s + it.paise, 0);
+  if (totalPaise <= 0) return result;
+
+  const clampedTarget = Math.min(targetPaise, totalPaise);
+  const parts = items.map((it) => {
+    const exact = (it.paise * clampedTarget) / totalPaise;
+    const base = Math.min(it.paise, Math.floor(exact));
+    return { idx: it.idx, max: it.paise, base, rem: exact - base };
+  });
+
+  let allocated = parts.reduce((s, p) => s + p.base, 0);
+  let remaining = clampedTarget - allocated;
+  parts.sort((a, b) => b.rem - a.rem || a.idx - b.idx);
+
+  for (let i = 0; i < parts.length && remaining > 0; i++) {
+    if (parts[i].base < parts[i].max) {
+      parts[i].base += 1;
+      remaining -= 1;
+    }
+  }
+
+  for (const p of parts) {
+    result.set(p.idx, p.base);
+  }
+  return result;
+}
+
+export function evaluateCouponForCart(
+  coupon: CouponInput,
+  items: CouponCartItemInput[],
+  options: {
+    customerUsageCount?: number;
+    customerCompletedOrdersCount?: number;
+    nowMs?: number;
+  } = {}
+): CouponCartEvaluation {
+  const {
+    customerUsageCount = 0,
+    customerCompletedOrdersCount = 0,
+    nowMs = Date.now(),
+  } = options;
+
+  const emptyAllocations: CouponLineAllocation[] = items.map((it) => ({
+    productId: it.productId,
+    cartItemId: it.cartItemId,
+    eligible: false,
+    lineTotal: round2(it.lineTotal),
+    discountAmount: 0,
+    discountedLineTotal: round2(it.lineTotal),
+  }));
+
+  if (items.length === 0) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      eligibleProductIds: [],
+      lineAllocations: emptyAllocations,
+      message: "Your cart is empty",
+    };
+  }
+  if (!coupon.isActive) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      eligibleProductIds: [],
+      lineAllocations: emptyAllocations,
+      message: "This coupon is currently inactive",
+    };
+  }
+  if (coupon.startDate && new Date(coupon.startDate).getTime() > nowMs) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      eligibleProductIds: [],
+      lineAllocations: emptyAllocations,
+      message: "This coupon is not active yet",
+    };
+  }
+  if (coupon.endDate && new Date(coupon.endDate).getTime() < nowMs) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      eligibleProductIds: [],
+      lineAllocations: emptyAllocations,
+      message: "This coupon has expired",
+    };
+  }
+  if (coupon.usageLimit !== null && coupon.usageCount >= coupon.usageLimit) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      eligibleProductIds: [],
+      lineAllocations: emptyAllocations,
+      message: "This coupon has reached its usage limit",
+    };
+  }
+  if (
+    coupon.perCustomerUsageLimit !== null &&
+    customerUsageCount >= coupon.perCustomerUsageLimit
+  ) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      eligibleProductIds: [],
+      lineAllocations: emptyAllocations,
+      message: "You have already used this coupon",
+    };
+  }
+  if (coupon.firstOrderOnly && customerCompletedOrdersCount > 0) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      eligibleProductIds: [],
+      lineAllocations: emptyAllocations,
+      message: "This coupon is valid only on your first order",
+    };
+  }
+
+  const hasCatRestriction =
+    coupon.categoryId !== null && coupon.categoryId !== undefined;
+  const eligibleFlags = items.map((it) =>
+    hasCatRestriction ? it.categoryId === coupon.categoryId : true
+  );
+  const eligibleIndices = items
+    .map((_, idx) => idx)
+    .filter((idx) => eligibleFlags[idx]);
+
+  if (eligibleIndices.length === 0) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      eligibleProductIds: [],
+      lineAllocations: emptyAllocations,
+      message: coupon.categoryName
+        ? `This coupon is valid only on ${coupon.categoryName} products`
+        : "No eligible products in your cart for this coupon",
+    };
+  }
+
+  const eligibleSubtotalPaise = eligibleIndices.reduce(
+    (s, idx) => s + Math.max(0, Math.round(items[idx].lineTotal * 100)),
+    0
+  );
+  const eligibleSubtotal = round2(eligibleSubtotalPaise / 100);
+
+  if (coupon.minOrderValue !== null && eligibleSubtotal < coupon.minOrderValue) {
+    const shortfall = round2(coupon.minOrderValue - eligibleSubtotal);
+    return {
+      valid: false,
+      discountAmount: 0,
+      eligibleSubtotal,
+      eligibleProductIds: eligibleIndices.map((idx) => items[idx].productId),
+      lineAllocations: emptyAllocations,
+      message: `Add eligible products worth ₹${coupon.minOrderValue} or more to unlock this offer (₹${shortfall} more needed)`,
+    };
+  }
+
+  const isPct = coupon.discountType.toUpperCase() === "PERCENTAGE";
+  const maxCapPaise =
+    coupon.maxDiscountAmount !== null && coupon.maxDiscountAmount > 0
+      ? Math.round(coupon.maxDiscountAmount * 100)
+      : null;
+
+  let allocMap: Map<number, number>;
+  if (isPct) {
+    const rawPerLine = eligibleIndices.map((idx) => {
+      const linePaise = Math.max(0, Math.round(items[idx].lineTotal * 100));
+      const discPaise = Math.min(
+        linePaise,
+        Math.round((linePaise * coupon.discountValue) / 100)
+      );
+      return { idx, linePaise, discPaise };
+    });
+    const rawTotal = rawPerLine.reduce((s, x) => s + x.discPaise, 0);
+    if (maxCapPaise !== null && rawTotal > maxCapPaise) {
+      allocMap = allocatePaiseProportionally(
+        rawPerLine.map((x) => ({ idx: x.idx, paise: x.linePaise })),
+        maxCapPaise
+      );
+    } else {
+      allocMap = new Map(rawPerLine.map((x) => [x.idx, x.discPaise]));
+    }
+  } else {
+    let targetPaise = Math.min(
+      eligibleSubtotalPaise,
+      Math.max(0, Math.round(coupon.discountValue * 100))
+    );
+    if (maxCapPaise !== null) {
+      targetPaise = Math.min(targetPaise, maxCapPaise);
+    }
+    allocMap = allocatePaiseProportionally(
+      eligibleIndices.map((idx) => ({
+        idx,
+        paise: Math.max(0, Math.round(items[idx].lineTotal * 100)),
+      })),
+      targetPaise
+    );
+  }
+
+  let totalDiscPaise = 0;
+  const lineAllocations: CouponLineAllocation[] = items.map((it, idx) => {
+    const linePaise = Math.max(0, Math.round(it.lineTotal * 100));
+    const discPaise = allocMap.get(idx) || 0;
+    totalDiscPaise += discPaise;
+    return {
+      productId: it.productId,
+      cartItemId: it.cartItemId,
+      eligible: eligibleFlags[idx],
+      lineTotal: round2(linePaise / 100),
+      discountAmount: round2(discPaise / 100),
+      discountedLineTotal: round2(Math.max(0, linePaise - discPaise) / 100),
+    };
+  });
+
+  return {
+    valid: true,
+    discountAmount: round2(totalDiscPaise / 100),
+    eligibleSubtotal,
+    eligibleProductIds: eligibleIndices.map((idx) => items[idx].productId),
+    lineAllocations,
     message: "Coupon applied successfully",
   };
 }

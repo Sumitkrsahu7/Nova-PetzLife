@@ -26,15 +26,42 @@ function parseJdbcMysqlUrl(jdbcUrl: string): {
   }
 }
 
+function isLoopbackHost(hostname: string | undefined): boolean {
+  if (!hostname) return false;
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return h === "localhost" || h === "127.0.0.1" || h === "::1";
+}
+
 function createPool(): Pool {
   const poolLimit = Number(process.env.DB_POOL_LIMIT || 25);
+  const rejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false";
 
   if (process.env.DATABASE_URL) {
+    let dbUri = process.env.DATABASE_URL;
+    let useSsl = process.env.DB_SSL?.toLowerCase() === "true";
+    try {
+      const parsed = new URL(dbUri);
+      const sslParam = (parsed.searchParams.get("ssl") || parsed.searchParams.get("sslMode") || "").toLowerCase();
+      if (sslParam === "true" || sslParam === "required" || sslParam === "verify_identity" || sslParam === "verify_ca") {
+        useSsl = true;
+      }
+      if (!parsed.searchParams.has("allowPublicKeyRetrieval")) {
+        if (isLoopbackHost(parsed.hostname) || process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === "true") {
+          parsed.searchParams.set("allowPublicKeyRetrieval", "true");
+          dbUri = parsed.toString();
+        }
+      }
+    } catch {
+      // Keep original dbUri if URL parsing fails
+    }
     return mysql.createPool({
-      uri: process.env.DATABASE_URL,
+      uri: dbUri,
+      ...(useSsl ? { ssl: { rejectUnauthorized } } : {}),
       waitForConnections: true,
       connectionLimit: poolLimit,
       queueLimit: 0,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10000,
       namedPlaceholders: false,
     });
   }
@@ -65,10 +92,12 @@ function createPool(): Pool {
     user,
     password,
     database,
-    ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+    ...(useSsl ? { ssl: { rejectUnauthorized } } : {}),
     waitForConnections: true,
     connectionLimit: poolLimit,
     queueLimit: 0,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
   });
 }
 

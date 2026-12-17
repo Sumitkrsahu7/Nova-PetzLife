@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
-const BASE = process.env.TEST_BASE_URL || "http://localhost:8081";
+const BASE = process.env.TEST_BASE_URL || process.env.BASE_URL || "http://localhost:8080";
 
 async function api(path: string, init?: RequestInit) {
   const res = await fetch(`${BASE}${path}`, {

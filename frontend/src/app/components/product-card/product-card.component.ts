@@ -1,6 +1,7 @@
-import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ProductCardData, ProductVariant } from '../../models/product.model';
 import { CartItem, CartService } from '../../core/services/cart.service';
 
@@ -11,12 +12,24 @@ import { CartItem, CartService } from '../../core/services/cart.service';
   templateUrl: './product-card.component.html',
   styleUrls: ['./product-card.component.scss']
 })
-export class ProductCardComponent {
+export class ProductCardComponent implements OnInit, OnDestroy {
   @Input({ required: true }) product!: ProductCardData;
   @Output() addToCart = new EventEmitter<{ product: ProductCardData; variant?: ProductVariant }>();
   @Output() toggleWishlist = new EventEmitter<ProductCardData>();
 
   private cartService = inject(CartService);
+  private cdr = inject(ChangeDetectorRef);
+  private cartSub?: Subscription;
+
+  ngOnInit(): void {
+    this.cartSub = this.cartService.cart$.subscribe(() => {
+      this.cdr.markForCheck();
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.cartSub?.unsubscribe();
+  }
 
   selectedVariant?: ProductVariant;
   isWishlisted: boolean = false;
@@ -52,7 +65,7 @@ export class ProductCardComponent {
 
   get cartItem(): CartItem | null {
     const items = this.cartService.getCurrentCart()?.items || [];
-    const targetVariantId = this.selectedVariant?.id ?? null;
+    const targetVariantId = this.activeVariant?.id ?? null;
     return items.find(
       (i: CartItem) => i.productId === this.product.id && (i.variantId ?? null) === targetVariantId
     ) || null;
@@ -95,15 +108,15 @@ export class ProductCardComponent {
   }
 
   get currentPrice(): number {
-    if (this.selectedVariant) {
-      return this.selectedVariant.discountedPrice || this.selectedVariant.price;
+    if (this.activeVariant) {
+      return this.activeVariant.discountedPrice || this.activeVariant.price;
     }
     return this.product.discountedPrice || this.product.price;
   }
 
   get originalPrice(): number | undefined {
-    if (this.selectedVariant && this.selectedVariant.discountedPrice) {
-      return this.selectedVariant.price;
+    if (this.activeVariant) {
+      return this.activeVariant.discountedPrice ? this.activeVariant.price : undefined;
     }
     return this.product.discountedPrice ? this.product.price : undefined;
   }
@@ -129,7 +142,7 @@ export class ProductCardComponent {
     this.stockLimitMessage = '';
     this.addToCart.emit({
       product: this.product,
-      variant: this.selectedVariant
+      variant: this.activeVariant
     });
 
     this.addedFeedback = true;

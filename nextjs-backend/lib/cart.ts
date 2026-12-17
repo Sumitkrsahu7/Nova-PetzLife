@@ -134,7 +134,8 @@ export async function getCartDto(cart: CartRow) {
     `SELECT ci.id, ci.cart_id, ci.product_id, ci.variant_id, ci.quantity, ci.unit_price,
             p.name AS product_name, p.slug AS product_slug, p.sku AS product_sku,
             b.name AS brand_name,
-            c.slug AS category_slug, p.base_price, p.discounted_price,
+            p.category_id AS category_id, c.name AS category_name, c.slug AS category_slug,
+            p.base_price, p.discounted_price,
             pv.variant_name, pv.price AS variant_price, pv.discounted_price AS variant_discounted_price,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.display_order ASC, pi.id ASC LIMIT 1) AS primary_image_url,
             COALESCE(
@@ -175,6 +176,8 @@ export async function getCartDto(cart: CartRow) {
       productSlug: r.product_slug,
       brandName: (r.brand_name as string) || "Novapetz",
       sku: r.product_sku,
+      categoryId: r.category_id !== null && r.category_id !== undefined ? Number(r.category_id) : null,
+      categoryName: (r.category_name as string) || null,
       categorySlug: r.category_slug,
       variantName: r.variant_name,
       imageUrl: r.primary_image_url,
@@ -208,154 +211,273 @@ export async function addCartItem(
   variantId: number | null,
   quantity: number
 ) {
-  // Always compute unit price and stock from DB (never trust client price)
-  const product = await queryOne<
-    RowDataPacket & {
-      id: number;
-      base_price: string | number;
-      discounted_price: string | number | null;
-      is_active: number;
-      is_archived: number | null;
-    }
-  >(
-    "SELECT id, base_price, discounted_price, is_active, is_archived FROM products WHERE id = ? LIMIT 1",
-    [productId]
-  );
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
 
-  if (!product || !product.is_active || product.is_archived) {
-    throw new Error("PRODUCT_NOT_FOUND");
-  }
-
-  let unitPrice = Number(product.discounted_price ?? product.base_price);
-  let availableStock = 0;
-
-  if (variantId !== null) {
-    const variant = await queryOne<
-      RowDataPacket & {
+    // Always compute unit price and stock from DB inside a transaction (never trust client price)
+    const [prodRows] = await conn.query<
+      (RowDataPacket & {
         id: number;
-        product_id: number;
-        price: string | number;
+        base_price: string | number;
         discounted_price: string | number | null;
         is_active: number;
-      }
+        is_archived: number | null;
+      })[]
     >(
-      "SELECT id, product_id, price, discounted_price, is_active FROM product_variants WHERE id = ? AND product_id = ? LIMIT 1",
-      [variantId, productId]
-    );
-    if (!variant || !variant.is_active) {
-      throw new Error("VARIANT_NOT_FOUND");
-    }
-    unitPrice = Number(variant.discounted_price ?? variant.price);
-    const inv = await queryOne<RowDataPacket & { available_stock: number }>(
-      "SELECT COALESCE(available_stock, 0) AS available_stock FROM inventory WHERE variant_id = ? LIMIT 1",
-      [variantId]
-    );
-    availableStock = Number(inv?.available_stock || 0);
-  } else {
-    const inv = await queryOne<RowDataPacket & { available_stock: number }>(
-      "SELECT COALESCE(SUM(available_stock), 0) AS available_stock FROM inventory WHERE product_id = ?",
+      "SELECT id, base_price, discounted_price, is_active, is_archived FROM products WHERE id = ? LIMIT 1",
       [productId]
     );
-    availableStock = Number(inv?.available_stock || 0);
-  }
+    const product = prodRows[0];
 
-  const existing = await queryOne<RowDataPacket & { id: number; quantity: number }>(
-    variantId !== null
-      ? "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id = ? LIMIT 1"
-      : "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id IS NULL LIMIT 1",
-    variantId !== null ? [cart.id, productId, variantId] : [cart.id, productId]
-  );
+    if (!product || !product.is_active || product.is_archived) {
+      throw new Error("PRODUCT_NOT_FOUND");
+    }
 
-  const newQty = (existing ? Number(existing.quantity) : 0) + quantity;
-  if (availableStock > 0 && newQty > availableStock) {
-    throw new Error(`INSUFFICIENT_STOCK:${availableStock}`);
-  }
-  if (availableStock <= 0) {
-    throw new Error("OUT_OF_STOCK");
-  }
+    let unitPrice = Number(product.discounted_price ?? product.base_price);
+    let availableStock = 0;
 
-  if (existing) {
-    await execute(
-      "UPDATE cart_items SET quantity = ?, unit_price = ?, updated_at = NOW() WHERE id = ?",
-      [newQty, unitPrice, existing.id]
+    if (variantId !== null) {
+      const [varRows] = await conn.query<
+        (RowDataPacket & {
+          id: number;
+          product_id: number;
+          price: string | number;
+          discounted_price: string | number | null;
+          is_active: number;
+        })[]
+      >(
+        "SELECT id, product_id, price, discounted_price, is_active FROM product_variants WHERE id = ? AND product_id = ? LIMIT 1",
+        [variantId, productId]
+      );
+      const variant = varRows[0];
+      if (!variant || !variant.is_active) {
+        throw new Error("VARIANT_NOT_FOUND");
+      }
+      unitPrice = Number(variant.discounted_price ?? variant.price);
+      const [invRows] = await conn.query<(RowDataPacket & { available_stock: number })[]>(
+        "SELECT COALESCE(available_stock, 0) AS available_stock FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE",
+        [variantId]
+      );
+      availableStock = Number(invRows[0]?.available_stock || 0);
+    } else {
+      const [invRows] = await conn.query<(RowDataPacket & { available_stock: number })[]>(
+        "SELECT COALESCE(SUM(available_stock), 0) AS available_stock FROM inventory WHERE product_id = ? FOR UPDATE",
+        [productId]
+      );
+      availableStock = Number(invRows[0]?.available_stock || 0);
+    }
+
+    if (availableStock <= 0) {
+      throw new Error("OUT_OF_STOCK");
+    }
+
+    // Lock existing cart line row(s) to prevent duplicate lines or lost increments on rapid concurrent clicks
+    const [existingRows] = await conn.query<(RowDataPacket & { id: number; quantity: number })[]>(
+      variantId !== null
+        ? "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id = ? ORDER BY id ASC FOR UPDATE"
+        : "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id IS NULL ORDER BY id ASC FOR UPDATE",
+      variantId !== null ? [cart.id, productId, variantId] : [cart.id, productId]
     );
-  } else {
-    await execute(
-      `INSERT INTO cart_items (cart_id, product_id, variant_id, quantity, unit_price, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
-      [cart.id, productId, variantId, quantity, unitPrice]
-    );
+
+    const existing = existingRows[0];
+    const currentQty = existingRows.reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+    const newQty = currentQty + quantity;
+    if (newQty > availableStock) {
+      throw new Error(`INSUFFICIENT_STOCK:${availableStock}`);
+    }
+
+    if (existing) {
+      await conn.execute(
+        "UPDATE cart_items SET quantity = ?, unit_price = ?, updated_at = NOW() WHERE id = ?",
+        [newQty, unitPrice, existing.id]
+      );
+      if (existingRows.length > 1) {
+        const extraIds = existingRows.slice(1).map((r) => r.id);
+        await conn.execute(
+          `DELETE FROM cart_items WHERE id IN (${extraIds.map(() => "?").join(",")})`,
+          extraIds
+        );
+      }
+    } else {
+      await conn.execute(
+        `INSERT INTO cart_items (cart_id, product_id, variant_id, quantity, unit_price, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
+        [cart.id, productId, variantId, quantity, unitPrice]
+      );
+    }
+
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
   }
 
   return getCartDto(cart);
 }
 
+export interface MergeFallbackItem {
+  productId: number;
+  variantId?: number | null;
+  quantity: number;
+}
+
 export async function mergeGuestCartIntoCustomer(
   customerId: number,
-  guestSessionToken: string
+  guestSessionToken: string,
+  fallbackItems: MergeFallbackItem[] = []
 ) {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
     const [guestRows] = await conn.query<CartRow[]>(
-      "SELECT * FROM carts WHERE session_token = ? AND customer_id IS NULL AND is_active = 1 LIMIT 1",
+      "SELECT * FROM carts WHERE session_token = ? AND customer_id IS NULL AND is_active = 1 ORDER BY id DESC LIMIT 1 FOR UPDATE",
       [guestSessionToken]
     );
-    const customerCart = await getOrCreateActiveCart(customerId, null);
 
+    const [custCartRows] = await conn.query<CartRow[]>(
+      "SELECT * FROM carts WHERE customer_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1 FOR UPDATE",
+      [customerId]
+    );
+    let customerCart: CartRow;
+    if (custCartRows.length > 0) {
+      customerCart = custCartRows[0];
+    } else {
+      const token = crypto.randomUUID();
+      const [insRes] = await conn.execute<ResultSetHeader>(
+        "INSERT INTO carts (customer_id, session_token, is_active, created_at, updated_at) VALUES (?, ?, 1, NOW(), NOW())",
+        [customerId, token]
+      );
+      customerCart = {
+        id: insRes.insertId,
+        customer_id: customerId,
+        session_token: token,
+        is_active: 1,
+      } as CartRow;
+    }
+
+    const itemsToMerge: Array<{
+      product_id: number;
+      variant_id: number | null;
+      quantity: number;
+    }> = [];
+
+    let guestCartId: number | null = null;
     if (guestRows.length > 0 && Number(guestRows[0].id) !== Number(customerCart.id)) {
-      const guestCartId = Number(guestRows[0].id);
+      guestCartId = Number(guestRows[0].id);
       const [guestItems] = await conn.query<
         (RowDataPacket & {
           id: number;
           product_id: number;
           variant_id: number | null;
           quantity: number;
-          unit_price: string | number;
         })[]
-      >("SELECT id, product_id, variant_id, quantity, unit_price FROM cart_items WHERE cart_id = ?", [guestCartId]);
-
+      >("SELECT id, product_id, variant_id, quantity FROM cart_items WHERE cart_id = ?", [guestCartId]);
       for (const gi of guestItems) {
-        const [invRows] = gi.variant_id !== null
-          ? await conn.query<(RowDataPacket & { available_stock: number })[]>(
-              "SELECT COALESCE(available_stock, 0) AS available_stock FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE",
-              [gi.variant_id]
-            )
-          : await conn.query<(RowDataPacket & { available_stock: number })[]>(
-              "SELECT COALESCE(SUM(available_stock), 0) AS available_stock FROM inventory WHERE product_id = ? FOR UPDATE",
-              [gi.product_id]
-            );
-        const availableStock = Math.max(0, Number(invRows[0]?.available_stock || 0));
-        if (availableStock <= 0) {
-          continue;
-        }
+        itemsToMerge.push({
+          product_id: Number(gi.product_id),
+          variant_id: gi.variant_id !== null ? Number(gi.variant_id) : null,
+          quantity: Number(gi.quantity),
+        });
+      }
+    }
 
-        const [existing] = await conn.query<(RowDataPacket & { id: number; quantity: number })[]>(
-          gi.variant_id !== null
-            ? "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id = ? FOR UPDATE"
-            : "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id IS NULL FOR UPDATE",
-          gi.variant_id !== null
-            ? [customerCart.id, gi.product_id, gi.variant_id]
-            : [customerCart.id, gi.product_id]
-        );
-        if (existing.length > 0) {
-          const clampedQty = Math.min(Number(existing[0].quantity) + Number(gi.quantity), availableStock);
-          await conn.execute(
-            "UPDATE cart_items SET quantity = ?, updated_at = NOW() WHERE id = ?",
-            [clampedQty, existing[0].id]
-          );
-        } else {
-          const clampedQty = Math.min(Number(gi.quantity), availableStock);
-          if (clampedQty > 0) {
-            await conn.execute(
-              `INSERT INTO cart_items (cart_id, product_id, variant_id, quantity, unit_price, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
-              [customerCart.id, gi.product_id, gi.variant_id, clampedQty, gi.unit_price]
-            );
-          }
+    // Fallback: if DB guest cart had no items (e.g. offline/interrupted add before login), merge validated fallback items
+    if (itemsToMerge.length === 0 && Array.isArray(fallbackItems) && fallbackItems.length > 0) {
+      for (const fi of fallbackItems) {
+        if (fi && Number(fi.productId) > 0 && Number(fi.quantity) > 0) {
+          itemsToMerge.push({
+            product_id: Number(fi.productId),
+            variant_id: fi.variantId ? Number(fi.variantId) : null,
+            quantity: Number(fi.quantity),
+          });
         }
       }
+    }
 
+    for (const gi of itemsToMerge) {
+      // Always re-validate product, price, and stock from DB (never trust client price/stock)
+      const [prodRows] = await conn.query<
+        (RowDataPacket & {
+          id: number;
+          base_price: string | number;
+          discounted_price: string | number | null;
+          is_active: number;
+          is_archived: number | null;
+        })[]
+      >(
+        "SELECT id, base_price, discounted_price, is_active, is_archived FROM products WHERE id = ? LIMIT 1",
+        [gi.product_id]
+      );
+      if (prodRows.length === 0 || !prodRows[0].is_active || prodRows[0].is_archived) {
+        continue;
+      }
+
+      let dbUnitPrice = Number(prodRows[0].discounted_price ?? prodRows[0].base_price);
+      let availableStock = 0;
+
+      if (gi.variant_id !== null) {
+        const [varRows] = await conn.query<
+          (RowDataPacket & {
+            id: number;
+            price: string | number;
+            discounted_price: string | number | null;
+            is_active: number;
+          })[]
+        >(
+          "SELECT id, price, discounted_price, is_active FROM product_variants WHERE id = ? AND product_id = ? LIMIT 1",
+          [gi.variant_id, gi.product_id]
+        );
+        if (varRows.length === 0 || !varRows[0].is_active) {
+          continue;
+        }
+        dbUnitPrice = Number(varRows[0].discounted_price ?? varRows[0].price);
+        const [invRows] = await conn.query<(RowDataPacket & { available_stock: number })[]>(
+          "SELECT COALESCE(available_stock, 0) AS available_stock FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE",
+          [gi.variant_id]
+        );
+        availableStock = Math.max(0, Number(invRows[0]?.available_stock || 0));
+      } else {
+        const [invRows] = await conn.query<(RowDataPacket & { available_stock: number })[]>(
+          "SELECT COALESCE(SUM(available_stock), 0) AS available_stock FROM inventory WHERE product_id = ? FOR UPDATE",
+          [gi.product_id]
+        );
+        availableStock = Math.max(0, Number(invRows[0]?.available_stock || 0));
+      }
+
+      if (availableStock <= 0) {
+        continue;
+      }
+
+      const [existing] = await conn.query<(RowDataPacket & { id: number; quantity: number })[]>(
+        gi.variant_id !== null
+          ? "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id = ? FOR UPDATE"
+          : "SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? AND variant_id IS NULL FOR UPDATE",
+        gi.variant_id !== null
+          ? [customerCart.id, gi.product_id, gi.variant_id]
+          : [customerCart.id, gi.product_id]
+      );
+      if (existing.length > 0) {
+        const clampedQty = Math.min(Number(existing[0].quantity) + Number(gi.quantity), availableStock);
+        await conn.execute(
+          "UPDATE cart_items SET quantity = ?, unit_price = ?, updated_at = NOW() WHERE id = ?",
+          [clampedQty, dbUnitPrice, existing[0].id]
+        );
+      } else {
+        const clampedQty = Math.min(Number(gi.quantity), availableStock);
+        if (clampedQty > 0) {
+          await conn.execute(
+            `INSERT INTO cart_items (cart_id, product_id, variant_id, quantity, unit_price, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
+            [customerCart.id, gi.product_id, gi.variant_id, clampedQty, dbUnitPrice]
+          );
+        }
+      }
+    }
+
+    if (guestCartId !== null) {
       await conn.execute("DELETE FROM cart_items WHERE cart_id = ?", [guestCartId]);
       await conn.execute("UPDATE carts SET is_active = 0, updated_at = NOW() WHERE id = ?", [guestCartId]);
     }

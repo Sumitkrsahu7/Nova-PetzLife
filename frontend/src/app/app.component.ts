@@ -1,16 +1,18 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, NavigationEnd, RouterOutlet } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { HeaderComponent } from './components/header/header.component';
 import { FooterComponent } from './components/footer/footer.component';
-import { OfferDogWidgetComponent } from './components/offer-dog-widget/offer-dog-widget.component';
+import { OfferLoginPopupComponent } from './components/offer-login-popup/offer-login-popup.component';
 import { IdleSessionService } from './core/services/idle-session.service';
+import { CartService } from './core/services/cart.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, HeaderComponent, FooterComponent, OfferDogWidgetComponent],
+  imports: [CommonModule, RouterOutlet, HeaderComponent, FooterComponent, OfferLoginPopupComponent],
   template: `
     <div class="app-layout">
       <app-header
@@ -21,7 +23,13 @@ import { IdleSessionService } from './core/services/idle-session.service';
       <main class="app-main">
         <router-outlet></router-outlet>
       </main>
-      <app-offer-dog-widget *ngIf="!isAuthOnlyRoute"></app-offer-dog-widget>
+
+      <!-- Minimal Add-to-Cart Action Pill -->
+      <div *ngIf="addedToast && !isAuthOnlyRoute" class="cart-added-toast" role="status" aria-live="polite">
+        <button type="button" class="btn-go-cart" (click)="goToCart()">Go to Cart →</button>
+      </div>
+
+      <app-offer-login-popup *ngIf="!isAuthOnlyRoute"></app-offer-login-popup>
       <app-footer *ngIf="!isAuthOnlyRoute"></app-footer>
     </div>
   `,
@@ -40,17 +48,60 @@ import { IdleSessionService } from './core/services/idle-session.service';
       max-width: 100%;
       overflow-x: hidden;
     }
+    .cart-added-toast {
+      position: fixed;
+      right: 20px;
+      bottom: 84px;
+      z-index: 1150;
+      display: inline-flex;
+      align-items: center;
+      animation: slideToastUp 0.2s ease-out;
+    }
+    .btn-go-cart {
+      background: #155C3B;
+      color: #FFFFFF;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      padding: 0.62rem 1.2rem;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 10px 26px rgba(21, 92, 59, 0.32);
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+    .btn-go-cart:hover {
+      background: #10492E;
+      transform: translateY(-1px);
+    }
+    @media (max-width: 768px) {
+      .cart-added-toast {
+        right: 12px;
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+      }
+    }
+    @keyframes slideToastUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
   `]
 })
 export class AppComponent implements OnInit, OnDestroy {
   title = 'NOVA PETZLIFE';
   cartItemCount = 0;
   isAuthOnlyRoute = false;
+  addedToast: { productName: string; quantity: number; totalItems: number } | null = null;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private subs = new Subscription();
   private viewportResizeHandler?: () => void;
   private focusInHandler?: (e: FocusEvent) => void;
   private focusOutHandler?: (e: FocusEvent) => void;
 
-  constructor(private router: Router, private idleSession: IdleSessionService) {
+  constructor(
+    private router: Router,
+    private idleSession: IdleSessionService,
+    private cartService: CartService
+  ) {
     this.idleSession.start();
     this.updateAuthRouteFlag(this.router.url);
     this.router.events
@@ -64,6 +115,23 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.subs.add(
+      this.cartService.cart$.subscribe(c => {
+        this.cartItemCount = c?.totalItems || 0;
+      })
+    );
+    this.subs.add(
+      this.cartService.itemAdded$.subscribe(info => {
+        if (this.router.url.startsWith('/cart') || this.router.url.startsWith('/checkout')) {
+          return;
+        }
+        this.addedToast = info;
+        if (this.toastTimer) clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => {
+          this.addedToast = null;
+        }, 2000);
+      })
+    );
     if (typeof window !== 'undefined') {
       // 1. Instant keyboard detection on input focus/blur (synchronous, iOS Safari + Android compatible)
       this.focusInHandler = (e: FocusEvent) => {
@@ -109,7 +177,22 @@ export class AppComponent implements OnInit, OnDestroy {
     }
   }
 
+  goToCart(): void {
+    this.dismissAddedToast();
+    this.router.navigate(['/cart']);
+  }
+
+  dismissAddedToast(): void {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    this.addedToast = null;
+  }
+
   ngOnDestroy(): void {
+    this.subs.unsubscribe();
+    if (this.toastTimer) clearTimeout(this.toastTimer);
     if (typeof window !== 'undefined') {
       if (this.focusInHandler) window.removeEventListener('focusin', this.focusInHandler);
       if (this.focusOutHandler) window.removeEventListener('focusout', this.focusOutHandler);
