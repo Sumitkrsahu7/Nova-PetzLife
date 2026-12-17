@@ -16,16 +16,28 @@
       </div>
       <div class="toolbar-controls">
         <div class="sort-control">
+          <label for="statusSelect">Status:</label>
+          <select id="statusSelect" [(ngModel)]="statusFilter" (ngModelChange)="currentPage = 0" class="sort-select">
+            <option value="ALL">All Status</option>
+            <option value="ACTIVE">Active Only</option>
+            <option value="INACTIVE">Inactive Only</option>
+          </select>
+        </div>
+        <div class="sort-control">
           <label for="sortSelect">Sort By:</label>
-          <select id="sortSelect" [(ngModel)]="sortBy" class="sort-select">
+          <select id="sortSelect" [(ngModel)]="sortBy" (ngModelChange)="currentPage = 0" class="sort-select">
             <option value="stock-asc">Stock: Low to High (Critical First)</option>
             <option value="stock-desc">Stock: High to Low</option>
             <option value="name-asc">Product Name: A to Z</option>
             <option value="name-desc">Product Name: Z to A</option>
+            <option value="brand-asc">Brand: A to Z</option>
+            <option value="brand-desc">Brand: Z to A</option>
+            <option value="price-asc">Price: Low to High</option>
+            <option value="price-desc">Price: High to Low</option>
           </select>
         </div>
         <label class="checkbox-filter">
-          <input type="checkbox" [(ngModel)]="showLowStockOnly" />
+          <input type="checkbox" [(ngModel)]="showLowStockOnly" (ngModelChange)="currentPage = 0" />
           <span>Low Stock Only</span>
         </label>
       </div>
@@ -37,6 +49,9 @@
         <tr>
           <th>Product / SKU</th>
           <th>Brand</th>
+          <th>Category</th>
+          <th>Price (INR)</th>
+          <th>Status</th>
           <th>Available Units</th>
           <th>Reserved Units</th>
           <th>Min Alert Threshold</th>
@@ -48,9 +63,21 @@
         <tr *ngFor="let item of paginatedInventory">
           <td>
             <strong>{{ item.productName }}</strong>
-            <div class="sku-tag">{{ item.sku }}</div>
+            <div class="sku-tag">{{ item.sku }} · {{ item.petType }}</div>
           </td>
           <td>{{ item.brandName }}</td>
+          <td>{{ item.categoryName }}</td>
+          <td>
+            <span>₹{{ item.basePrice }}</span>
+            <span *ngIf="item.discountedPrice && item.discountedPrice < item.basePrice" style="color: #16a34a; font-weight: 600; font-size: 0.8rem; margin-left: 0.25rem;">
+              (₹{{ item.discountedPrice }})
+            </span>
+          </td>
+          <td>
+            <span class="stock-pill" [class.healthy]="item.isActive" [class.low]="!item.isActive">
+              {{ item.isActive ? 'Active' : 'Inactive' }}
+            </span>
+          </td>
           <td>
             <span class="stock-num" [class.critical]="item.availableStock <= item.minThreshold">
               {{ item.availableStock }} units

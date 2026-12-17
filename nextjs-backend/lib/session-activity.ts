@@ -2,10 +2,10 @@ import type { NextResponse } from "next/server";
 import { execute, queryOne } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
-export const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes (Admin only)
-export const CUSTOMER_DEFAULT_SESSION_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-export const REMEMBER_ME_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-export const NORMAL_SESSION_EXPIRY_MS = 12 * 60 * 60 * 1000; // 12 hours (Admin default)
+export const INACTIVITY_TIMEOUT_MS = 6 * 60 * 60 * 1000; // 6 hours
+export const CUSTOMER_DEFAULT_SESSION_EXPIRY_MS = 6 * 60 * 60 * 1000; // 6 hours
+export const REMEMBER_ME_EXPIRY_MS = 6 * 60 * 60 * 1000; // 6 hours
+export const NORMAL_SESSION_EXPIRY_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 export type AuthPortal = "CUSTOMER" | "ADMIN";
 
@@ -84,13 +84,16 @@ export function setRefreshCookie(
   response: NextResponse,
   portal: AuthPortal,
   refreshToken: string,
-  rememberMe: boolean
+  rememberMe: boolean,
+  maxAgeSecondsOverride?: number
 ): void {
   const isProd = process.env.NODE_ENV === "production";
   const maxAgeSeconds =
-    portal === "CUSTOMER" || rememberMe
-      ? Math.floor(getSessionLifetimeMs(portal, rememberMe) / 1000)
-      : undefined;
+    maxAgeSecondsOverride !== undefined
+      ? Math.max(1, maxAgeSecondsOverride)
+      : portal === "CUSTOMER" || rememberMe
+        ? Math.floor(getSessionLifetimeMs(portal, rememberMe) / 1000)
+        : undefined;
 
   response.cookies.set(getRefreshCookieName(portal), refreshToken, {
     httpOnly: true,
@@ -177,22 +180,19 @@ export async function touchSessionOnRefresh(
         ok: false,
         rememberMe,
         portal,
-        reason: "Session expired due to 30 minutes of inactivity",
+        reason: "Session expired after 6 hours",
       };
     }
   }
 
-  const slidingExpiresAt = new Date(
-    Date.now() + getSessionLifetimeMs(portal, rememberMe)
-  );
-
+  // Preserve the original absolute session expiry (6 hours from initial login)
   await execute("DELETE FROM session_activity WHERE token_hash = ?", [oldTokenHash]);
   await recordSessionLogin({
     tokenHash: newTokenHash,
     userId,
     portal,
     rememberMe,
-    expiresAt: slidingExpiresAt,
+    expiresAt: newExpiresAt,
   });
 
   return { ok: true, rememberMe, portal };

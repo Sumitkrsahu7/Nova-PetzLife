@@ -413,14 +413,24 @@
 
     <!-- Products Pricing Quick Update Table -->
     <div class="table-card section-card">
-      <div class="section-title-row">
+      <div class="section-title-row" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1rem;">
         <div>
           <h3>Product Pricing & Margin Manager</h3>
           <p class="section-sub">Review base prices, discounts, and customer savings across all active catalog items</p>
         </div>
+        <div class="search-box" style="display: flex; gap: 0.5rem; align-items: center; min-width: 280px; flex: 0 1 420px;">
+          <input
+            type="text"
+            [(ngModel)]="pricingSearchInput"
+            (keyup.enter)="applyPricingSearch()"
+            placeholder="Search by product name first, then SKU/unit..."
+          />
+          <button type="button" (click)="applyPricingSearch()" class="btn btn-outline">Search</button>
+          <button *ngIf="pricingSearchQuery" type="button" (click)="clearPricingSearch()" class="btn btn-outline">Clear</button>
+        </div>
       </div>
 
-      <table class="data-table">
+      <table *ngIf="filteredPricingProducts.length > 0" class="data-table">
         <thead>
           <tr>
             <th>SKU</th>
@@ -456,6 +466,10 @@
           </tr>
         </tbody>
       </table>
+
+      <div *ngIf="filteredPricingProducts.length === 0" class="empty-state">
+        <p>No products found matching "{{ pricingSearchQuery }}".</p>
+      </div>
 
       <app-pagination
         [currentPage]="pricingPage"

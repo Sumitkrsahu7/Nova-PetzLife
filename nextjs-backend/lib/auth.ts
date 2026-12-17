@@ -62,10 +62,15 @@ export function hashRefreshToken(token: string): string {
 
 export async function signAccessToken(
   email: string,
-  roles: string[]
+  roles: string[],
+  maxLifetimeMs?: number
 ): Promise<string> {
   const secret = getJwtSecret();
-  const expirationSeconds = Math.floor(getAccessExpirationMs() / 1000);
+  const effectiveMs =
+    maxLifetimeMs !== undefined
+      ? Math.max(1000, Math.min(getAccessExpirationMs(), maxLifetimeMs))
+      : getAccessExpirationMs();
+  const expirationSeconds = Math.floor(effectiveMs / 1000);
 
   return new SignJWT({ roles })
     .setProtectedHeader({ alg: "HS256" })

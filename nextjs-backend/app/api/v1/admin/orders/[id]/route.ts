@@ -12,24 +12,34 @@ export async function GET(
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const { id } = await context.params;
-  if (!/^\d+$/.test(id)) return badRequest("Invalid order ID");
+  const trimmed = decodeURIComponent(id).trim();
+  const isNumericId = /^\d+$/.test(trimmed);
+  if (!isNumericId && !/^[A-Za-z0-9_-]{4,50}$/.test(trimmed)) {
+    return badRequest("Invalid order ID or order number");
+  }
 
   try {
     const o = await queryOne<RowDataPacket>(
-      `SELECT o.*, u.first_name, u.last_name, u.email, u.phone
+      `SELECT o.*,
+              COALESCE(c.first_name, u.first_name) AS cust_first_name,
+              COALESCE(c.last_name, u.last_name) AS cust_last_name,
+              u.email,
+              COALESCE(c.phone, u.phone) AS cust_phone
        FROM orders o
        LEFT JOIN customers c ON c.id = o.customer_id
        LEFT JOIN users u ON u.id = c.user_id
-       WHERE o.id = ? LIMIT 1`,
-      [Number(id)]
+       WHERE ${isNumericId ? "o.id = ?" : "o.order_number = ?"} LIMIT 1`,
+      [isNumericId ? Number(trimmed) : trimmed]
     );
     if (!o) return notFound("Order not found");
 
     const [items, history] = await Promise.all([
       query<RowDataPacket[]>(
-        `SELECT oi.*, p.name AS joined_product_name, pv.variant_name
+        `SELECT oi.*, p.name AS joined_product_name, p.sku AS joined_sku,
+                COALESCE(b.name, 'Novapetz') AS brand_name, pv.variant_name
          FROM order_items oi
          LEFT JOIN products p ON p.id = oi.product_id
+         LEFT JOIN brands b ON b.id = p.brand_id
          LEFT JOIN product_variants pv ON pv.id = oi.variant_id
          WHERE oi.order_id = ?`,
         [o.id]
@@ -40,6 +50,22 @@ export async function GET(
       ),
     ]);
 
+    let parsedAddress = "";
+    try {
+      if (o.delivery_address_json) {
+        const a = JSON.parse(String(o.delivery_address_json));
+        parsedAddress = [
+          a.addressLine1,
+          a.addressLine2,
+          a.city,
+          a.state,
+          a.postalCode,
+        ]
+          .filter(Boolean)
+          .join(", ");
+      }
+    } catch {}
+
     return ok(
       {
         id: Number(o.id),
@@ -49,19 +75,18 @@ export async function GET(
         paymentStatus: o.payment_status,
         customerName:
           o.recipient_name ||
-          `${o.first_name || ""} ${o.last_name || ""}`.trim() ||
+          `${o.cust_first_name || ""} ${o.cust_last_name || ""}`.trim() ||
           "Customer",
         customerEmail: o.email,
-        customerPhone: o.recipient_phone || o.phone,
-        deliveryAddress: [
-          o.address_line1,
-          o.address_line2,
-          o.city,
-          o.state,
-          o.postal_code,
-        ]
-          .filter(Boolean)
-          .join(", "),
+        customerPhone: o.recipient_phone || o.cust_phone || "",
+        deliveryAddressJson: o.delivery_address_json || null,
+        deliveryAddress:
+          parsedAddress ||
+          [o.address_line1, o.address_line2, o.city, o.state, o.postal_code]
+            .filter(Boolean)
+            .join(", "),
+        deliverySlot: o.delivery_slot || null,
+        totalAmount: Number(o.total_amount || 0),
         subtotalAmount: Number(o.subtotal_amount || 0),
         discountAmount: Number(o.discount_amount || 0),
         deliveryCharge: Number(o.delivery_charge || 0),
@@ -69,15 +94,25 @@ export async function GET(
         finalPayableAmount: Number(o.final_payable_amount || 0),
         shopDistanceKm: o.shop_distance_km !== null ? Number(o.shop_distance_km) : null,
         createdAt: o.created_at,
-        items: items.map((it) => ({
-          id: Number(it.id),
-          productId: Number(it.product_id),
-          productName: it.product_name || it.joined_product_name || "Item",
-          variantLabel: it.variant_name || null,
-          quantity: Number(it.quantity),
-          unitPrice: Number(it.unit_price),
-          lineTotal: Number(it.total_price ?? Number(it.unit_price) * Number(it.quantity)),
-        })),
+        items: items.map((it) => {
+          const calcTotal = Number(
+            it.total_price ?? Number(it.unit_price) * Number(it.quantity)
+          );
+          return {
+            id: Number(it.id),
+            productId: Number(it.product_id),
+            productName: it.product_name || it.joined_product_name || "Item",
+            brandName: it.brand_name || "Novapetz",
+            sku: it.sku || it.joined_sku || "",
+            variantLabel: it.variant_name || null,
+            quantity: Number(it.quantity),
+            unitPrice: Number(it.unit_price),
+            totalPrice: calcTotal,
+            lineTotal: calcTotal,
+            returnPolicySnapshot: it.return_policy_snapshot || "",
+            refundPolicySnapshot: it.refund_policy_snapshot || "",
+          };
+        }),
         statusHistory: history.map((h) => ({
           status: h.status,
           note: h.notes,

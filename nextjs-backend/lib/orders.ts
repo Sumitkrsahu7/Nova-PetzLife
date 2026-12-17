@@ -10,6 +10,7 @@ import {
 } from "./delivery";
 import {
   calculateCodFee,
+  calculateCouponDiscount,
   evaluateCouponForCart,
   PaymentPricingInput,
 } from "./pricing";
@@ -361,8 +362,55 @@ export async function checkoutOrder(
         );
 
         if (cRows.length === 0) {
-          throw new Error("COUPON_INVALID:Invalid coupon code");
-        }
+          const [dRows] = await conn.query<
+            (RowDataPacket & {
+              id: number;
+              coupon_code: string;
+              discount_type: string;
+              discount_value: string | number;
+              min_purchase_amount: string | number | null;
+              expires_at: Date | null;
+              is_active: number;
+            })[]
+          >(
+            `SELECT id, coupon_code, discount_type, discount_value, min_purchase_amount, expires_at, is_active
+             FROM daily_offers
+             WHERE UPPER(coupon_code) = ? AND is_active = 1 AND (expires_at IS NULL OR expires_at > NOW())
+             ORDER BY updated_at DESC, id DESC
+             LIMIT 1`,
+            [couponCode]
+          );
+          if (dRows.length === 0) {
+            throw new Error("COUPON_INVALID:Invalid coupon code");
+          }
+          const d = dRows[0];
+          const dEval = calculateCouponDiscount(
+            {
+              id: Number(d.id),
+              code: d.coupon_code,
+              discountType: d.discount_type,
+              discountValue: Number(d.discount_value),
+              minOrderValue:
+                d.min_purchase_amount !== null
+                  ? Number(d.min_purchase_amount)
+                  : null,
+              maxDiscountAmount: null,
+              usageLimit: null,
+              usageCount: 0,
+              perCustomerUsageLimit: null,
+              startDate: null,
+              endDate: d.expires_at,
+              isActive: Boolean(d.is_active),
+            },
+            remaining,
+            0
+          );
+          if (!dEval.valid) {
+            throw new Error(`COUPON_INVALID:${dEval.message}`);
+          }
+          couponDiscount = dEval.discountAmount;
+          remaining = round2(Math.max(0, remaining - couponDiscount));
+        } else {
 
         const c = cRows[0];
         const [uRows] = await conn.query<(RowDataPacket & { cnt: number })[]>(
@@ -426,6 +474,7 @@ export async function checkoutOrder(
           itemCouponDiscounts[idx] = alloc.discountAmount;
         });
         remaining = round2(Math.max(0, remaining - couponDiscount));
+        }
       }
     }
 

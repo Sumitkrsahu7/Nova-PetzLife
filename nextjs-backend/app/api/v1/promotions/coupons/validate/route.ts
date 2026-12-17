@@ -4,7 +4,7 @@ import { badRequest, fail, ok, serverError } from "@/lib/api-response";
 import { getCartDto, getOrCreateActiveCart, resolveCartContext } from "@/lib/cart";
 import { queryOne } from "@/lib/db";
 import { round2 } from "@/lib/gst";
-import { evaluateCouponForCart } from "@/lib/pricing";
+import { calculateCouponDiscount, evaluateCouponForCart } from "@/lib/pricing";
 import { checkRateLimitDistributed } from "@/lib/rate-limit";
 import { evaluateWelcomeCouponCode } from "@/lib/welcome-offer";
 import type { RowDataPacket } from "mysql2/promise";
@@ -83,6 +83,62 @@ export async function POST(request: NextRequest) {
     );
 
     if (!coupon) {
+      const dailyOffer = await queryOne<
+        RowDataPacket & {
+          id: number;
+          title: string;
+          coupon_code: string;
+          discount_type: string;
+          discount_value: string | number;
+          min_purchase_amount: string | number | null;
+          expires_at: Date | null;
+          is_active: number;
+        }
+      >(
+        `SELECT id, title, coupon_code, discount_type, discount_value, min_purchase_amount, expires_at, is_active
+         FROM daily_offers
+         WHERE UPPER(coupon_code) = ? AND is_active = 1 AND (expires_at IS NULL OR expires_at > NOW())
+         ORDER BY updated_at DESC, id DESC
+         LIMIT 1`,
+        [code]
+      );
+
+      if (dailyOffer) {
+        const dResult = calculateCouponDiscount(
+          {
+            id: Number(dailyOffer.id),
+            code: dailyOffer.coupon_code,
+            discountType: dailyOffer.discount_type,
+            discountValue: Number(dailyOffer.discount_value),
+            minOrderValue:
+              dailyOffer.min_purchase_amount !== null
+                ? Number(dailyOffer.min_purchase_amount)
+                : null,
+            maxDiscountAmount: null,
+            usageLimit: null,
+            usageCount: 0,
+            perCustomerUsageLimit: null,
+            startDate: null,
+            endDate: dailyOffer.expires_at,
+            isActive: Boolean(dailyOffer.is_active),
+          },
+          actualSubtotal,
+          0
+        );
+        const finalAmount = Math.max(
+          0,
+          Math.round((actualSubtotal - dResult.discountAmount) * 100) / 100
+        );
+        return ok(
+          {
+            ...dResult,
+            eligibleSubtotal: dResult.valid ? actualSubtotal : 0,
+            finalAmount,
+          },
+          "Coupon validation result"
+        );
+      }
+
       return ok(
         {
           valid: false,
