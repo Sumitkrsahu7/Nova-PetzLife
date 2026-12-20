@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { fail, ok, parseSafeInt, serverError } from "@/lib/api-response";
 import { requireAdminPermission } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
+import { expandOrderStatusFilter } from "@/lib/order-status";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function GET(request: NextRequest) {
@@ -17,9 +18,16 @@ export async function GET(request: NextRequest) {
     const page = parseSafeInt(sp.get("page"), 0, 0, 10000);
     const size = parseSafeInt(sp.get("size"), 20, 1, 100);
     const status = sp.get("status")?.trim();
+    const expandedStatuses = expandOrderStatusFilter(status);
+    if (expandedStatuses !== null && expandedStatuses.length === 0) {
+      return ok({ content: [], page, size, totalElements: 0 }, "Admin orders fetched");
+    }
 
-    const whereSql = status ? "WHERE o.order_status = ?" : "";
-    const params = status ? [status] : [];
+    const whereSql =
+      expandedStatuses && expandedStatuses.length > 0
+        ? `WHERE o.order_status IN (${expandedStatuses.map(() => "?").join(", ")})`
+        : "";
+    const params = expandedStatuses ? [...expandedStatuses] : [];
 
     const countRow = await queryOne<RowDataPacket & { total: number }>(
       `SELECT COUNT(*) AS total FROM orders o ${whereSql}`,

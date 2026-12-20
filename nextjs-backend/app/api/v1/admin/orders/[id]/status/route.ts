@@ -3,22 +3,13 @@ import { z } from "zod";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
 import { requireAdminPermission } from "@/lib/auth";
 import { pool } from "@/lib/db";
+import { ALLOWED_ORDER_STATUS_INPUTS, normalizeOrderStatus } from "@/lib/order-status";
 import type { RowDataPacket } from "mysql2/promise";
-
-const statusEnum = z.enum([
-  "PENDING_PAYMENT",
-  "CONFIRMED",
-  "PACKED",
-  "DISPATCHED",
-  "OUT_FOR_DELIVERY",
-  "DELIVERED",
-  "CANCELLED",
-]);
 
 const statusSchema = z
   .object({
-    status: statusEnum.optional(),
-    newStatus: statusEnum.optional(),
+    status: z.enum(ALLOWED_ORDER_STATUS_INPUTS).optional(),
+    newStatus: z.enum(ALLOWED_ORDER_STATUS_INPUTS).optional(),
     reason: z.string().max(255).optional().nullable(),
     deliveryOtp: z.string().max(20).optional().nullable(),
   })
@@ -58,7 +49,8 @@ export async function PATCH(
     }
 
     const prevStatus = String(rows[0].order_status);
-    const nextStatus = (parsed.data.status || parsed.data.newStatus)!;
+    const requestedStatus = (parsed.data.status || parsed.data.newStatus) as string;
+    const nextStatus = normalizeOrderStatus(requestedStatus);
 
     const terminalStatuses = new Set(["CANCELLED", "DELIVERED", "REFUNDED"]);
     if (prevStatus !== nextStatus && terminalStatuses.has(prevStatus)) {
@@ -121,7 +113,7 @@ export async function PATCH(
 
     await conn.commit();
     return ok(
-      { id: Number(id), previousStatus: prevStatus, newStatus: parsed.data.status },
+      { id: Number(id), previousStatus: prevStatus, newStatus: nextStatus },
       "Order status updated"
     );
   } catch (err) {

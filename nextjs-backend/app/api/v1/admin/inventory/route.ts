@@ -17,8 +17,8 @@ export async function GET(request: NextRequest) {
       `SELECT i.id, i.product_id, i.available_stock, i.reserved_stock, i.min_stock_threshold,
               p.name AS product_name, p.sku, p.pet_type, p.base_price, p.discounted_price,
               p.is_active, COALESCE(p.is_archived, 0) AS is_archived,
-              COALESCE(b.name, 'Novapetz') AS brand_name,
-              COALESCE(c.name, 'Uncategorized') AS category_name
+              b.name AS brand_name,
+              c.name AS category_name
        FROM inventory i
        JOIN products p ON p.id = i.product_id
        LEFT JOIN brands b ON b.id = p.brand_id
@@ -31,14 +31,22 @@ export async function GET(request: NextRequest) {
       rows.map((r) => {
         const avail = Number(r.available_stock || 0);
         const minT = Number(r.min_stock_threshold || 5);
+        const brandName =
+          typeof r.brand_name === "string" && r.brand_name.trim()
+            ? r.brand_name.trim()
+            : "Unassigned";
+        const categoryName =
+          typeof r.category_name === "string" && r.category_name.trim()
+            ? r.category_name.trim()
+            : "Unassigned";
         return {
           id: Number(r.id),
           productId: Number(r.product_id),
           productName: r.product_name,
           sku: r.sku,
-          brandName: r.brand_name,
-          categoryName: r.category_name,
-          petType: r.pet_type || 'ALL',
+          brandName,
+          categoryName,
+          petType: r.pet_type || "ALL",
           basePrice: Number(r.base_price || 0),
           discountedPrice:
             r.discounted_price !== null && r.discounted_price !== undefined

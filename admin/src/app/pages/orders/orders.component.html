@@ -3,7 +3,7 @@
   <div class="page-header">
     <div>
       <h1>Orders & Local Fulfillment</h1>
-      <p class="subtitle">Live order fulfillment & dispatch (Strict 20 km delivery radius)</p>
+      <p class="subtitle">Live order fulfillment &amp; local delivery (Strict 20 km delivery radius)</p>
     </div>
     <button (click)="fetchOrders()" class="btn-refresh">🔄 Refresh Orders</button>
   </div>
@@ -20,7 +20,7 @@
                 (click)="setTab(tab, $event)"
                 [class.active]="activeTab === tab"
                 class="tab-btn">
-          {{ tab }}
+          {{ getStatusLabel(tab) }}
         </button>
       </div>
       <button type="button" class="tab-scroll-btn" (click)="scrollTabs(1)" aria-label="Scroll status tabs right">›</button>
@@ -69,8 +69,8 @@
             </span>
           </td>
           <td>
-            <span class="status-badge" [class]="order.orderStatus.toLowerCase()">
-              {{ order.orderStatus }}
+            <span class="status-badge" [class]="getStatusBadgeClass(order.orderStatus)">
+              {{ getStatusLabel(order.orderStatus) }}
             </span>
           </td>
           <td>
@@ -86,7 +86,7 @@
               <button (click)="viewOrder(order)" class="btn-action view">View</button>
               <button (click)="printInvoice(order.orderNumber)" class="btn-action invoice">Invoice</button>
               <button *ngIf="canEditOrders && order.orderStatus === 'CONFIRMED'" (click)="updateStatus(order.id, 'PACKED')" class="btn-action process">Pack</button>
-              <button *ngIf="canEditOrders && order.orderStatus === 'PACKED'" (click)="updateStatus(order.id, 'OUT_FOR_DELIVERY')" class="btn-action dispatch">Dispatch</button>
+              <button *ngIf="canEditOrders && order.orderStatus === 'PACKED'" (click)="updateStatus(order.id, 'OUT_FOR_DELIVERY')" class="btn-action dispatch">Out for Delivery</button>
               <button *ngIf="canEditOrders && (order.orderStatus === 'DISPATCHED' || order.orderStatus === 'OUT_FOR_DELIVERY')" (click)="updateStatus(order.id, 'DELIVERED')" class="btn-action deliver">Deliver</button>
             </div>
           </td>
@@ -108,7 +108,7 @@
       <div class="modal-header">
         <div>
           <h2>Order {{ selectedOrder.orderNumber }}</h2>
-          <span class="status-badge" [class]="selectedOrder.orderStatus.toLowerCase()">{{ selectedOrder.orderStatus }}</span>
+          <span class="status-badge" [class]="getStatusBadgeClass(selectedOrder.orderStatus)">{{ getStatusLabel(selectedOrder.orderStatus) }}</span>
         </div>
         <button (click)="closeDetail()" class="btn-close">✕</button>
       </div>
@@ -187,7 +187,7 @@
         <div class="modal-actions">
           <button (click)="printInvoice(selectedOrder.orderNumber)" class="btn-invoice-print">🖨️ Print Official GST Invoice</button>
           <button *ngIf="selectedOrder.orderStatus === 'CONFIRMED'" (click)="updateStatus(selectedOrder.id, 'PACKED')" class="btn-process">Mark Packed</button>
-          <button *ngIf="selectedOrder.orderStatus === 'PACKED'" (click)="updateStatus(selectedOrder.id, 'DISPATCHED')" class="btn-dispatch">Hand to Rider (Dispatch)</button>
+          <button *ngIf="selectedOrder.orderStatus === 'PACKED'" (click)="updateStatus(selectedOrder.id, 'OUT_FOR_DELIVERY')" class="btn-dispatch">Mark Out for Delivery</button>
           <button *ngIf="selectedOrder.orderStatus === 'DISPATCHED' || selectedOrder.orderStatus === 'OUT_FOR_DELIVERY'" (click)="confirmDeliveryWithOtp(selectedOrder.id)" class="btn-deliver">Verify OTP & Deliver</button>
           <button *ngIf="selectedOrder.orderStatus !== 'CANCELLED' && selectedOrder.orderStatus !== 'DELIVERED'" (click)="updateStatus(selectedOrder.id, 'CANCELLED')" class="btn-cancel">Cancel Order (Release Stock)</button>
         </div>
