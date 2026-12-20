@@ -162,6 +162,55 @@
         </div>
       </div>
 
+      <!-- My Support Tickets (Logged-in Customers) -->
+      <div class="my-tickets-card" id="my-tickets" *ngIf="isLoggedIn">
+        <div class="my-tickets-header">
+          <div>
+            <h3>My Support Tickets</h3>
+            <p class="track-sub">View all queries and replies linked to your account</p>
+          </div>
+          <button type="button" class="btn-refresh-tickets" (click)="fetchMyTickets()" [disabled]="isLoadingMyTickets">
+            {{ isLoadingMyTickets ? 'Loading...' : 'Refresh' }}
+          </button>
+        </div>
+
+        <div *ngIf="isLoadingMyTickets" class="tickets-state">Loading your support tickets...</div>
+        <div *ngIf="!isLoadingMyTickets && myTicketsError" class="tickets-state error">{{ myTicketsError }}</div>
+        <div *ngIf="!isLoadingMyTickets && !myTicketsError && myTickets.length === 0" class="tickets-state empty">
+          You have not raised any support tickets yet. Submit an inquiry on this page if you need help.
+        </div>
+
+        <div *ngIf="!isLoadingMyTickets && !myTicketsError && myTickets.length > 0" class="my-tickets-list">
+          <div *ngFor="let t of myTickets" class="my-ticket-row">
+            <div class="my-ticket-main">
+              <div class="my-ticket-top">
+                <span class="tkt-num">#{{ t.ticketNumber }}</span>
+                <span class="status-pill"
+                      [class.open]="t.status === 'OPEN'"
+                      [class.progress]="t.status === 'IN_PROGRESS'"
+                      [class.waiting]="t.status === 'WAITING_FOR_CUSTOMER'"
+                      [class.resolved]="t.status === 'RESOLVED'">
+                  {{ getTicketStatusLabel(t.status) }}
+                </span>
+              </div>
+              <h4 class="my-ticket-subject">{{ t.subject }}</h4>
+              <p *ngIf="t.latestMessage" class="my-ticket-preview">
+                <strong>{{ isStaffMessage(t.latestSenderType) ? 'Store Desk:' : 'You:' }}</strong>
+                {{ t.latestMessage }}
+              </p>
+              <div class="my-ticket-meta">
+                <span>Created: {{ t.createdAt | date:'mediumDate' }}</span>
+                <span>Updated: {{ t.updatedAt | date:'short' }}</span>
+                <span *ngIf="t.orderNumber">Order: #{{ t.orderNumber }}</span>
+              </div>
+            </div>
+            <button type="button" class="btn-view-ticket" (click)="openMyTicket(t)">
+              View Ticket
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Ticket Tracking Card -->
       <div class="track-ticket-card">
         <h3>Track an Existing Support Ticket</h3>
@@ -199,8 +248,8 @@
               <span class="tkt-num">#{{ trackedTicket.ticketNumber }}</span>
               <h4 class="tkt-sub">{{ trackedTicket.subject }}</h4>
             </div>
-            <span class="status-pill" [class.open]="trackedTicket.status === 'OPEN'" [class.progress]="trackedTicket.status === 'IN_PROGRESS'" [class.resolved]="trackedTicket.status === 'RESOLVED'">
-              {{ trackedTicket.status }}
+            <span class="status-pill" [class.open]="trackedTicket.status === 'OPEN'" [class.progress]="trackedTicket.status === 'IN_PROGRESS'" [class.waiting]="trackedTicket.status === 'WAITING_FOR_CUSTOMER'" [class.resolved]="trackedTicket.status === 'RESOLVED'">
+              {{ getTicketStatusLabel(trackedTicket.status) }}
             </span>
           </div>
 
@@ -220,9 +269,9 @@
 
           <!-- Message Thread -->
           <div class="message-thread">
-            <div *ngFor="let m of trackedTicket.messages" class="thread-bubble" [class.staff]="m.senderType === 'STAFF'" [class.customer]="m.senderType === 'CUSTOMER'">
+            <div *ngFor="let m of trackedTicket.messages" class="thread-bubble" [class.staff]="isStaffMessage(m.senderType)" [class.customer]="!isStaffMessage(m.senderType)">
               <div class="bubble-header">
-                <strong>{{ m.senderType === 'STAFF' ? 'Store Desk (Staff)' : m.senderId }}</strong>
+                <strong>{{ isStaffMessage(m.senderType) ? 'Store Desk (Staff)' : m.senderId }}</strong>
                 <span class="bubble-time">{{ m.createdAt | date:'short' }}</span>
               </div>
               <p class="bubble-text">{{ m.message }}</p>

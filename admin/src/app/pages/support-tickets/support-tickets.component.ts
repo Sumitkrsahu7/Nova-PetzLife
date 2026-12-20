@@ -17,6 +17,7 @@ export class SupportTicketsComponent implements OnInit {
   tickets: AdminSupportTicket[] = [];
   selectedTicket: AdminSupportTicket | null = null;
   activeStatusTab = 'ALL';
+  searchQuery = '';
   isLoading = false;
   isSendingReply = false;
   replyText = '';
@@ -24,6 +25,25 @@ export class SupportTicketsComponent implements OnInit {
   errorMessage = '';
 
   statusTabs = ['ALL', 'OPEN', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER', 'RESOLVED', 'CLOSED'];
+
+  private readonly statusLabelMap: Record<string, string> = {
+    ALL: 'All',
+    OPEN: 'Open',
+    IN_PROGRESS: 'In Progress',
+    WAITING_FOR_CUSTOMER: 'Waiting for Customer',
+    RESOLVED: 'Resolved',
+    CLOSED: 'Closed'
+  };
+
+  getStatusLabel(status: string): string {
+    const key = String(status || '').toUpperCase();
+    return this.statusLabelMap[key] || status;
+  }
+
+  isStaffSender(senderType: string | undefined): boolean {
+    const t = String(senderType || '').toUpperCase();
+    return t === 'STAFF' || t === 'ADMIN';
+  }
 
   // Pagination state
   currentPage = 0;
@@ -38,7 +58,8 @@ export class SupportTicketsComponent implements OnInit {
 
   fetchTickets(): void {
     this.isLoading = true;
-    this.supportService.getTickets(this.activeStatusTab, this.currentPage, this.pageSize).subscribe({
+    this.errorMessage = '';
+    this.supportService.getTickets(this.activeStatusTab, this.currentPage, this.pageSize, this.searchQuery).subscribe({
       next: res => {
         this.isLoading = false;
         if (res?.success && res.data?.content) {
@@ -53,8 +74,14 @@ export class SupportTicketsComponent implements OnInit {
         this.isLoading = false;
         this.tickets = [];
         this.totalElements = 0;
+        this.errorMessage = 'Failed to load support tickets. Please try again.';
       }
     });
+  }
+
+  onSearch(): void {
+    this.currentPage = 0;
+    this.fetchTickets();
   }
 
   onPageChange(page: number): void {

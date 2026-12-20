@@ -67,12 +67,10 @@ export async function POST(request: NextRequest) {
           "UPDATE payments SET gateway_payment_id = ?, status = 'CAPTURED', completed_at = NOW(), updated_at = NOW() WHERE id = ?",
           [gwPaymentId || null, paymentRow.id]
         );
-        await conn.execute(
-          "UPDATE orders SET payment_status = 'PAID', order_status = 'CONFIRMED', paid_at = NOW(), updated_at = NOW() WHERE id = ? AND payment_status != 'PAID'",
-          [paymentRow.order_id]
-        );
         const [ordRows] = await conn.query<
           (RowDataPacket & {
+            order_status: string;
+            payment_status: string;
             customer_id: number;
             welcome_discount_amount: string | number | null;
             user_id: number;
@@ -80,40 +78,79 @@ export async function POST(request: NextRequest) {
             phone: string | null;
           })[]
         >(
-          `SELECT o.customer_id, o.welcome_discount_amount, c.user_id, u.email, u.phone
+          `SELECT o.order_status, o.payment_status, o.customer_id, o.welcome_discount_amount, c.user_id, u.email, u.phone
            FROM orders o
            JOIN customers c ON c.id = o.customer_id
            JOIN users u ON u.id = c.user_id
-           WHERE o.id = ? LIMIT 1`,
+           WHERE o.id = ? LIMIT 1 FOR UPDATE`,
           [paymentRow.order_id]
         );
-        if (
-          ordRows.length > 0 &&
-          Number(ordRows[0].welcome_discount_amount || 0) > 0
-        ) {
-          const wCfg = await getLatestWelcomeConfig(conn);
-          try {
-            await recordWelcomeRedemptionTx(conn, {
-              customerId: Number(ordRows[0].customer_id),
-              userId: Number(ordRows[0].user_id),
-              email: String(ordRows[0].email),
-              phone: ordRows[0].phone || null,
-              orderId: Number(paymentRow.order_id),
-              couponCode: wCfg?.couponCode || "WELCOME",
-              discountApplied: Number(ordRows[0].welcome_discount_amount),
-            });
-          } catch (wErr) {
-            if (
-              !(
-                wErr instanceof Error &&
-                wErr.message.startsWith("WELCOME_ALREADY_REDEEMED:")
-              )
-            ) {
-              throw wErr;
+
+        if (ordRows.length > 0) {
+          const ord = ordRows[0];
+          const ordStatus = String(ord.order_status || "").toUpperCase();
+          const ordPayStatus = String(ord.payment_status || "").toUpperCase();
+
+          if (ordStatus === "CANCELLED") {
+            // CRITICAL: Do NOT silently reactivate a cancelled order on a late webhook!
+            // Record the captured payment accurately so Admin sees "Paid – Refund Required".
+            if (ordPayStatus !== "PAID") {
+              await conn.execute(
+                "UPDATE orders SET payment_status = 'PAID', paid_at = NOW(), updated_at = NOW() WHERE id = ?",
+                [paymentRow.order_id]
+              );
             }
+            await conn.execute(
+              `INSERT INTO order_status_history (order_id, previous_status, new_status, changed_by, reason, created_at)
+               VALUES (?, 'CANCELLED', 'CANCELLED', 'razorpay_webhook', ?, NOW())`,
+              [
+                paymentRow.order_id,
+                `Late Razorpay payment captured (${gwPaymentId || gwOrderId}) after cancellation; order remains CANCELLED — refund required.`,
+              ]
+            );
+          } else {
+            if (ordPayStatus !== "PAID") {
+              // Only advance order_status from PENDING_PAYMENT -> CONFIRMED; never downgrade PACKED/OUT_FOR_DELIVERY/DELIVERED.
+              const nextOrderStatus =
+                ordStatus === "PENDING_PAYMENT" ? "CONFIRMED" : ordStatus;
+              await conn.execute(
+                "UPDATE orders SET payment_status = 'PAID', order_status = ?, paid_at = NOW(), updated_at = NOW() WHERE id = ?",
+                [nextOrderStatus, paymentRow.order_id]
+              );
+              if (ordStatus !== nextOrderStatus) {
+                await conn.execute(
+                  `INSERT INTO order_status_history (order_id, previous_status, new_status, changed_by, reason, created_at)
+                   VALUES (?, ?, ?, 'razorpay_webhook', 'Payment captured via Razorpay webhook', NOW())`,
+                  [paymentRow.order_id, ordStatus, nextOrderStatus]
+                );
+              }
+            }
+            if (Number(ord.welcome_discount_amount || 0) > 0) {
+              const wCfg = await getLatestWelcomeConfig(conn);
+              try {
+                await recordWelcomeRedemptionTx(conn, {
+                  customerId: Number(ord.customer_id),
+                  userId: Number(ord.user_id),
+                  email: String(ord.email),
+                  phone: ord.phone || null,
+                  orderId: Number(paymentRow.order_id),
+                  couponCode: wCfg?.couponCode || "WELCOME",
+                  discountApplied: Number(ord.welcome_discount_amount),
+                });
+              } catch (wErr) {
+                if (
+                  !(
+                    wErr instanceof Error &&
+                    wErr.message.startsWith("WELCOME_ALREADY_REDEEMED:")
+                  )
+                ) {
+                  throw wErr;
+                }
+              }
+            }
+            await ensureInvoiceForOrder(conn, Number(paymentRow.order_id), "Customer");
           }
         }
-        await ensureInvoiceForOrder(conn, Number(paymentRow.order_id), "Customer");
       } else if (eventName === "payment.failed" && currentPayStatus !== "CAPTURED" && currentPayStatus !== "FAILED") {
         await conn.execute(
           "UPDATE payments SET gateway_payment_id = ?, status = 'FAILED', failure_reason = ?, updated_at = NOW() WHERE id = ?",

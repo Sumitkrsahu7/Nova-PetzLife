@@ -74,8 +74,10 @@
             </span>
           </td>
           <td>
-            <span class="payment-badge" [class.cod]="order.paymentMethod === 'COD'" [class.online]="order.paymentMethod === 'RAZORPAY'">
-              {{ order.paymentMethod }} ({{ order.paymentStatus }})
+            <span class="payment-badge"
+                  [ngClass]="'tone-' + getPaymentDisplay(order).tone"
+                  [attr.title]="getPaymentDisplay(order).explanation || getPaymentDisplay(order).label">
+              {{ getPaymentDisplay(order).label }}
             </span>
           </td>
           <td>
@@ -129,7 +131,18 @@
           </div>
           <div class="meta-item">
             <span class="lbl">Payment:</span>
-            <strong>{{ selectedOrder.paymentMethod }} ({{ selectedOrder.paymentStatus }})</strong>
+            <div>
+              <strong>{{ getPaymentDisplay(selectedOrder).label }}</strong>
+              <span *ngIf="selectedOrder.paymentMethod" style="color: #64748b; font-size: 0.82rem; margin-left: 0.35rem;">
+                ({{ selectedOrder.paymentMethod }})
+              </span>
+              <div *ngIf="getPaymentDisplay(selectedOrder).explanation" style="color: #64748b; font-size: 0.8rem; margin-top: 0.15rem;">
+                {{ getPaymentDisplay(selectedOrder).explanation }}
+              </div>
+              <div *ngIf="selectedOrder.gatewayPaymentId" style="color: #475569; font-size: 0.78rem; margin-top: 0.15rem;">
+                Txn ID: <code>{{ selectedOrder.gatewayPaymentId }}</code>
+              </div>
+            </div>
           </div>
         </div>
 

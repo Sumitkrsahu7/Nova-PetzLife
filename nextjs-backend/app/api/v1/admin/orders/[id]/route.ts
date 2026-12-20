@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
 import { requireAdmin } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
+import { getOrderStatusLabel, resolvePaymentDisplay } from "@/lib/order-payment-display";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function GET(
@@ -33,7 +34,7 @@ export async function GET(
     );
     if (!o) return notFound("Order not found");
 
-    const [items, history] = await Promise.all([
+    const [items, history, latestPayment] = await Promise.all([
       query<RowDataPacket[]>(
         `SELECT oi.*, p.name AS joined_product_name, p.sku AS joined_sku,
                 COALESCE(b.name, 'Novapetz') AS brand_name, pv.variant_name
@@ -48,7 +49,22 @@ export async function GET(
         `SELECT * FROM order_status_history WHERE order_id = ? ORDER BY created_at DESC, id DESC`,
         [o.id]
       ),
+      queryOne<RowDataPacket>(
+        `SELECT status, gateway_order_id, gateway_payment_id, failure_reason, method, completed_at
+         FROM payments
+         WHERE order_id = ?
+         ORDER BY id DESC
+         LIMIT 1`,
+        [o.id]
+      ),
     ]);
+
+    const payDisplay = resolvePaymentDisplay({
+      orderStatus: o.order_status,
+      paymentMethod: o.payment_method,
+      paymentStatus: o.payment_status,
+      gatewayPaymentStatus: latestPayment?.status || null,
+    });
 
     let parsedAddress = "";
     try {
@@ -71,8 +87,18 @@ export async function GET(
         id: Number(o.id),
         orderNumber: o.order_number,
         orderStatus: o.order_status,
+        orderStatusLabel: getOrderStatusLabel(o.order_status),
         paymentMethod: o.payment_method,
         paymentStatus: o.payment_status,
+        gatewayPaymentStatus: latestPayment?.status || null,
+        gatewayOrderId: latestPayment?.gateway_order_id || null,
+        gatewayPaymentId: latestPayment?.gateway_payment_id || null,
+        paymentFailureReason: latestPayment?.failure_reason || null,
+        paymentDisplayLabel: payDisplay.label,
+        paymentDisplayShortLabel: payDisplay.shortLabel,
+        paymentBadgeTone: payDisplay.tone,
+        paymentExplanation: payDisplay.explanation || null,
+        isRefundRequired: payDisplay.isRefundRequired,
         customerName:
           o.recipient_name ||
           `${o.cust_first_name || ""} ${o.cust_last_name || ""}`.trim() ||
