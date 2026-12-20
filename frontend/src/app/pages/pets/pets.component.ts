@@ -27,13 +27,9 @@ export class PetsComponent implements OnInit {
   modalErrorMessage = '';
   successMessage = '';
 
-  // Marketing Consent & Pet Push Notification State
-  whatsappOptIn = false;
-  whatsappPhone = '';
-  pushOptIn = false;
-  pushPermissionState: string = 'default';
-  showPushPromptForPet: string | null = null;
-  marketingStatusMsg = '';
+  // Custom Delete Confirmation Modal State
+  petPendingDelete: PetProfile | null = null;
+  isDeleting = false;
 
   // Form Model
   petForm: CreatePetPayload = {
@@ -141,16 +137,11 @@ export class PetsComponent implements OnInit {
       : this.petService.createPet(this.petForm);
 
     action.subscribe({
-      next: res => {
-        const wasNew = !this.editingPetId;
-        const savedName = this.petForm.petName.trim();
+      next: () => {
         this.isSaving = false;
         this.showForm = false;
         this.modalErrorMessage = '';
         this.successMessage = this.editingPetId ? 'Pet profile updated successfully!' : 'New pet profile registered!';
-        if (wasNew && typeof window !== 'undefined' && 'Notification' in window && Notification.permission !== 'granted' && !this.pushOptIn) {
-          this.showPushPromptForPet = savedName;
-        }
         this.loadPets();
       },
       error: err => {
@@ -160,12 +151,25 @@ export class PetsComponent implements OnInit {
     });
   }
 
-  deletePet(pet: PetProfile): void {
-    if (!confirm(`Are you sure you want to remove ${pet.petName}'s profile?`)) {
-      return;
-    }
+  requestDeletePet(pet: PetProfile): void {
+    this.petPendingDelete = pet;
+    this.errorMessage = '';
+  }
+
+  cancelDeletePet(): void {
+    if (this.isDeleting) return;
+    this.petPendingDelete = null;
+  }
+
+  confirmDeletePet(): void {
+    const pet = this.petPendingDelete;
+    if (!pet) return;
+
+    this.isDeleting = true;
     this.petService.deletePet(pet.id).subscribe({
       next: () => {
+        this.isDeleting = false;
+        this.petPendingDelete = null;
         this.successMessage = `${pet.petName}'s profile removed.`;
         if (this.selectedPet?.id === pet.id) {
           this.selectedPet = null;
@@ -174,6 +178,8 @@ export class PetsComponent implements OnInit {
         this.loadPets();
       },
       error: err => {
+        this.isDeleting = false;
+        this.petPendingDelete = null;
         this.errorMessage = err.error?.message || 'Failed to delete pet profile.';
       }
     });
@@ -209,13 +215,45 @@ export class PetsComponent implements OnInit {
       returnWindowDays: 7
     }).subscribe({
       next: () => {
-        this.successMessage = `Added ${product.name} to cart!`;
-        setTimeout(() => this.successMessage = '', 3500);
+        // Minimal "Go to Cart ->" pill is triggered globally by CartService
       },
       error: () => {
         this.errorMessage = 'Failed to add item to cart.';
       }
     });
+  }
+
+  getPetAge(dob?: string): string {
+    if (!dob) return '';
+    const birthDate = new Date(dob);
+    if (Number.isNaN(birthDate.getTime())) return '';
+
+    const today = new Date();
+    let years = today.getFullYear() - birthDate.getFullYear();
+    let months = today.getMonth() - birthDate.getMonth();
+    if (today.getDate() < birthDate.getDate()) {
+      months -= 1;
+    }
+    if (months < 0) {
+      years -= 1;
+      months += 12;
+    }
+    if (years < 0) return '';
+    if (years === 0 && months === 0) return 'Under 1 mo';
+    if (years === 0) return `${months} ${months === 1 ? 'mo' : 'mos'}`;
+    if (months === 0) return `${years} ${years === 1 ? 'yr' : 'yrs'}`;
+    return `${years} ${years === 1 ? 'yr' : 'yrs'} ${months} ${months === 1 ? 'mo' : 'mos'}`;
+  }
+
+  getSpeciesClass(type: string): string {
+    switch ((type || '').toLowerCase()) {
+      case 'dog': return 'dog';
+      case 'cat': return 'cat';
+      case 'bird': return 'bird';
+      case 'fish': return 'fish';
+      case 'small animal': return 'small';
+      default: return 'dog';
+    }
   }
 
   getSpeciesIcon(type: string): string {

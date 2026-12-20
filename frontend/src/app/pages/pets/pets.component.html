@@ -1,47 +1,283 @@
-<div class="pets-container">
-  <div class="pets-header">
-    <div class="header-content">
-      <app-back-button></app-back-button>
-      <h1>My Pets & Personalized Nutrition 🐾</h1>
-      <p class="subtitle">
-        Tailored nutrition, life-stage food recommendations, and dietary care for your companions in Trivandrum.
-      </p>
+<div class="pets-page">
+  <div class="pets-container">
+    <!-- Welcoming Editorial Hero Header -->
+    <header class="pets-hero">
+      <div class="hero-copy">
+        <app-back-button></app-back-button>
+        <span class="hero-eyebrow">Companion Care Profile</span>
+        <h1>My Pets</h1>
+        <p class="subtitle">
+          Keep profiles for every dog, cat, bird, fish, or small companion in one place—complete with life stage, sensitivities, and personalized nutrition notes.
+        </p>
+        <div class="hero-meta" *ngIf="!isLoading">
+          <span class="meta-pill">
+            <strong>{{ pets.length }}</strong> {{ pets.length === 1 ? 'Companion Registered' : 'Companions Registered' }}
+          </span>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button type="button" (click)="openNewPetForm()" class="btn-add-pet">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>Register New Pet</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Inline Feedback Alerts -->
+    <div *ngIf="successMessage" class="alert alert-success" role="status">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+      <span>{{ successMessage }}</span>
+      <button type="button" class="alert-dismiss" (click)="successMessage = ''" aria-label="Dismiss message">×</button>
     </div>
-    <button (click)="openNewPetForm()" class="btn-add-pet">
-      <span>+ Register New Pet</span>
-    </button>
+
+    <div *ngIf="errorMessage" class="alert alert-error" role="alert">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="8" x2="12" y2="12"></line>
+        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+      </svg>
+      <span>{{ errorMessage }}</span>
+      <button type="button" class="alert-dismiss" (click)="errorMessage = ''" aria-label="Dismiss error">×</button>
+    </div>
+
+    <!-- Loading State -->
+    <div *ngIf="isLoading" class="loading-state" aria-live="polite">
+      <div class="skeleton-grid">
+        <div class="skeleton-card" *ngFor="let i of [1, 2, 3]">
+          <div class="sk-row">
+            <div class="sk-pill"></div>
+            <div class="sk-dots"></div>
+          </div>
+          <div class="sk-avatar"></div>
+          <div class="sk-line lg"></div>
+          <div class="sk-line sm"></div>
+          <div class="sk-chips">
+            <div class="sk-chip"></div>
+            <div class="sk-chip"></div>
+          </div>
+        </div>
+      </div>
+      <p class="loading-caption">Loading your companion profiles...</p>
+    </div>
+
+    <!-- Empty State -->
+    <section *ngIf="!isLoading && pets.length === 0" class="empty-state">
+      <div class="empty-icon-wrap" aria-hidden="true">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="4" r="2"></circle>
+          <circle cx="18" cy="8" r="2"></circle>
+          <circle cx="20" cy="16" r="2"></circle>
+          <path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"></path>
+        </svg>
+      </div>
+      <h2>No Pets Registered Yet</h2>
+      <p>
+        Add your dog, cat, bird, fish, or small companion to keep care notes handy and receive tailored suggestions from our store nutrition desk!
+      </p>
+      <button type="button" (click)="openNewPetForm()" class="btn-add-pet-large">
+        Register Your First Pet
+      </button>
+    </section>
+
+    <!-- Main Layout: Pet Profile Cards & Care / Recommendation Panel -->
+    <div *ngIf="!isLoading && pets.length > 0" class="pets-layout" [class.has-recs]="selectedPet && (isLoadingRecommendations || (recommendations && recommendations.recommendedProducts && recommendations.recommendedProducts.length > 0) || selectedPet.adminFeedback)">
+      <section class="pets-cards-column">
+        <div class="section-heading">
+          <h2>Registered Companions</h2>
+          <span class="count-chip">{{ pets.length }}</span>
+        </div>
+
+        <div class="pets-grid">
+          <article *ngFor="let pet of pets"
+                   class="pet-card"
+                   [class.active]="selectedPet?.id === pet.id"
+                   (click)="selectPetForRecommendations(pet)">
+            <div class="pet-card-accent" [ngClass]="'species-' + getSpeciesClass(pet.petType)"></div>
+
+            <div class="pet-card-top">
+              <span class="species-badge" [ngClass]="'species-' + getSpeciesClass(pet.petType)">
+                <span aria-hidden="true">{{ getSpeciesIcon(pet.petType) }}</span>
+                {{ pet.petType }}
+              </span>
+              <div class="pet-card-actions" (click)="$event.stopPropagation()">
+                <button type="button" (click)="editPet(pet)" class="btn-icon" title="Edit Profile" aria-label="Edit pet profile">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 20h9"></path>
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                  </svg>
+                </button>
+                <button type="button" (click)="requestDeletePet(pet)" class="btn-icon delete" title="Delete Profile" aria-label="Delete pet profile">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                    <path d="M10 11v6"></path>
+                    <path d="M14 11v6"></path>
+                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="pet-avatar-area">
+              <div class="avatar-circle" [ngClass]="'species-' + getSpeciesClass(pet.petType)" aria-hidden="true">
+                {{ getSpeciesIcon(pet.petType) }}
+              </div>
+              <h3 class="pet-name">{{ pet.petName }}</h3>
+              <span class="pet-breed">{{ pet.breed || 'Companion Breed' }}</span>
+            </div>
+
+            <div class="pet-meta-chips">
+              <span *ngIf="pet.lifeStage" class="meta-chip life-stage">{{ pet.lifeStage }}</span>
+              <span *ngIf="getPetAge(pet.dateOfBirth) as ageLabel" class="meta-chip age-chip">{{ ageLabel }}</span>
+              <span *ngIf="pet.weightKg" class="meta-chip">{{ pet.weightKg }} kg</span>
+              <span *ngIf="pet.gender" class="meta-chip">{{ pet.gender }}</span>
+            </div>
+
+            <div *ngIf="pet.dietaryPreferences" class="pet-preference">
+              <span class="pref-label">Favorites</span>
+              <span class="pref-value">{{ pet.dietaryPreferences }}</span>
+            </div>
+
+            <div *ngIf="pet.foodSensitivities" class="pet-sensitivity">
+              <span class="sens-label">Sensitivity:</span> {{ pet.foodSensitivities }}
+            </div>
+
+            <div *ngIf="pet.adminFeedback" class="pet-admin-feedback">
+              <div class="feedback-badge">Suggestion from Nova PetzLife</div>
+              <p class="feedback-text">{{ pet.adminFeedback }}</p>
+              <span *ngIf="pet.adminFeedbackUpdatedAt" class="feedback-date">
+                Updated {{ pet.adminFeedbackUpdatedAt | date:'mediumDate' }}
+              </span>
+            </div>
+
+            <button type="button" class="btn-view-recs" [class.selected]="selectedPet?.id === pet.id">
+              {{ selectedPet?.id === pet.id ? 'Selected Companion' : 'View Care Details' }}
+            </button>
+          </article>
+        </div>
+      </section>
+
+      <!-- Selected Companion Side Panel -->
+      <aside class="recommendations-column" *ngIf="selectedPet">
+        <div class="rec-panel">
+          <div class="rec-panel-header">
+            <span class="tag-badge">Companion Summary</span>
+            <h2>{{ selectedPet.petName }}</h2>
+            <p class="panel-sub">
+              {{ selectedPet.petType }}<span *ngIf="selectedPet.breed"> · {{ selectedPet.breed }}</span><span *ngIf="selectedPet.lifeStage"> · {{ selectedPet.lifeStage }}</span>
+            </p>
+            <p *ngIf="recommendations?.rationale" class="rec-rationale">
+              {{ recommendations?.rationale }}
+            </p>
+          </div>
+
+          <div *ngIf="selectedPet.adminFeedback" class="panel-admin-feedback">
+            <div class="feedback-badge-row">
+              <span class="feedback-tag">Suggestion from Nova PetzLife</span>
+              <span *ngIf="selectedPet.adminFeedbackUpdatedAt" class="feedback-timestamp">
+                Updated {{ selectedPet.adminFeedbackUpdatedAt | date:'mediumDate' }}
+              </span>
+            </div>
+            <p class="feedback-body">{{ selectedPet.adminFeedback }}</p>
+          </div>
+
+          <div class="companion-facts">
+            <div class="fact-tile">
+              <span class="fact-label">Age</span>
+              <strong class="fact-value">{{ getPetAge(selectedPet.dateOfBirth) || 'Not set' }}</strong>
+            </div>
+            <div class="fact-tile">
+              <span class="fact-label">Weight</span>
+              <strong class="fact-value">{{ selectedPet.weightKg ? selectedPet.weightKg + ' kg' : 'Not set' }}</strong>
+            </div>
+            <div class="fact-tile">
+              <span class="fact-label">Gender</span>
+              <strong class="fact-value">{{ selectedPet.gender || 'Not set' }}</strong>
+            </div>
+            <div class="fact-tile">
+              <span class="fact-label">Life Stage</span>
+              <strong class="fact-value">{{ selectedPet.lifeStage || 'Not set' }}</strong>
+            </div>
+          </div>
+
+          <div *ngIf="isLoadingRecommendations" class="rec-loading">
+            <div class="spinner-small"></div>
+            <p>Checking nutrition matches for {{ selectedPet.petName }}...</p>
+          </div>
+
+          <ng-container *ngIf="!isLoadingRecommendations && recommendations as rec">
+            <div *ngIf="rec.recommendedProducts && rec.recommendedProducts.length > 0" class="rec-products-list">
+              <h3 class="rec-list-heading">Recommended Formulas</h3>
+              <div *ngFor="let product of rec.recommendedProducts" class="rec-product-card">
+                <div class="rec-img">
+                  <img [src]="product.featuredImageUrl || 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=200&auto=format&fit=crop&q=80'" [alt]="product.name">
+                </div>
+                <div class="rec-info">
+                  <span class="rec-brand" *ngIf="product.brandName">{{ product.brandName }}</span>
+                  <h4 class="rec-name">{{ product.name }}</h4>
+                  <div class="rec-tags">
+                    <span *ngIf="product.petType" class="tag">{{ product.petType }}</span>
+                    <span *ngIf="product.lifeStage" class="tag">{{ product.lifeStage }}</span>
+                  </div>
+                  <div class="rec-pricing">
+                    <strong class="rec-price">₹{{ (product.salePrice || product.regularPrice) | number:'1.2-2' }}</strong>
+                    <span *ngIf="product.salePrice && product.salePrice < product.regularPrice" class="rec-regular">₹{{ product.regularPrice | number:'1.2-2' }}</span>
+                    <span class="stock-badge" [class.in-stock]="product.isInStock">{{ product.isInStock ? 'In Stock' : 'Out of Stock' }}</span>
+                  </div>
+                </div>
+                <div class="rec-actions">
+                  <button type="button" (click)="addToCart(product)" [disabled]="!product.isInStock" class="btn-add-cart">
+                    Add to Cart
+                  </button>
+                </div>
+              </div>
+            </div>
+          </ng-container>
+
+          <div *ngIf="!isLoadingRecommendations && (!recommendations || !recommendations.recommendedProducts || recommendations.recommendedProducts.length === 0)" class="no-recs">
+            <p>Explore our full catalog filtered for {{ selectedPet.petType.toLowerCase() }} nutrition, treats, and everyday essentials.</p>
+            <a routerLink="/shop" class="btn-browse-all">Explore the Shop</a>
+          </div>
+        </div>
+      </aside>
+    </div>
   </div>
 
-  <div *ngIf="successMessage" class="alert alert-success">
-    ✓ {{ successMessage }}
-  </div>
-  <div *ngIf="errorMessage" class="alert alert-error">
-    ⚠️ {{ errorMessage }}
-  </div>
-
-  <!-- Pet Registration / Edit Modal Form -->
-  <div *ngIf="showForm" class="modal-overlay">
-    <div class="modal-box">
+  <!-- Add / Edit Pet Modal -->
+  <div *ngIf="showForm" class="modal-overlay" (click)="cancelForm()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="pet-modal-title" (click)="$event.stopPropagation()">
       <div class="modal-header">
-        <h2>{{ editingPetId ? 'Edit Pet Profile' : 'Register a New Pet' }}</h2>
-        <button (click)="cancelForm()" class="btn-close">✕</button>
+        <div>
+          <span class="modal-eyebrow">{{ editingPetId ? 'Update Profile' : 'New Companion' }}</span>
+          <h2 id="pet-modal-title">{{ editingPetId ? 'Edit Pet Profile' : 'Register a New Pet' }}</h2>
+        </div>
+        <button type="button" (click)="cancelForm()" class="btn-close" aria-label="Close modal">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
       </div>
 
-      <!-- In-Modal Error Display (Visible directly within overlay) -->
       <div *ngIf="modalErrorMessage" class="alert alert-error modal-alert" role="alert">
-        ⚠️ {{ modalErrorMessage }}
+        <span>{{ modalErrorMessage }}</span>
       </div>
 
       <form (ngSubmit)="savePet()" class="pet-modal-form">
         <div class="form-row">
           <div class="field-group">
-            <label>Pet Name *</label>
-            <input type="text" [(ngModel)]="petForm.petName" name="petName" placeholder="Enter your pet's name" required>
+            <label for="petName">Pet Name <span class="req">*</span></label>
+            <input id="petName" type="text" [(ngModel)]="petForm.petName" name="petName" placeholder="e.g. Bruno, Milo, Luna" required>
           </div>
 
           <div class="field-group">
-            <label>Pet Species *</label>
-            <select [(ngModel)]="petForm.petType" name="petType" required>
+            <label for="petType">Pet Species <span class="req">*</span></label>
+            <select id="petType" [(ngModel)]="petForm.petType" name="petType" required>
               <option *ngFor="let t of petTypes" [value]="t">{{ t }}</option>
             </select>
           </div>
@@ -49,13 +285,13 @@
 
         <div class="form-row">
           <div class="field-group">
-            <label>Breed</label>
-            <input type="text" [(ngModel)]="petForm.breed" name="breed" placeholder="Enter breed (e.g. Golden Retriever, Persian)">
+            <label for="breed">Breed</label>
+            <input id="breed" type="text" [(ngModel)]="petForm.breed" name="breed" placeholder="e.g. Golden Retriever, Persian">
           </div>
 
           <div class="field-group">
-            <label>Gender</label>
-            <select [(ngModel)]="petForm.gender" name="gender">
+            <label for="gender">Gender</label>
+            <select id="gender" [(ngModel)]="petForm.gender" name="gender">
               <option *ngFor="let g of genders" [value]="g">{{ g }}</option>
             </select>
           </div>
@@ -63,29 +299,34 @@
 
         <div class="form-row">
           <div class="field-group">
-            <label>Life Stage</label>
-            <select [(ngModel)]="petForm.lifeStage" name="lifeStage">
-              <option *ngFor="let s of lifeStages" [value]="s">{{ s }}</option>
-            </select>
+            <label for="dateOfBirth">Date of Birth</label>
+            <input id="dateOfBirth" type="date" [(ngModel)]="petForm.dateOfBirth" name="dateOfBirth">
           </div>
 
           <div class="field-group">
-            <label>Weight (in kg)</label>
-            <input type="number" step="0.1" [(ngModel)]="petForm.weightKg" name="weightKg" placeholder="Enter weight in kg">
+            <label for="lifeStage">Life Stage</label>
+            <select id="lifeStage" [(ngModel)]="petForm.lifeStage" name="lifeStage">
+              <option *ngFor="let s of lifeStages" [value]="s">{{ s }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field-group">
+            <label for="weightKg">Weight (kg)</label>
+            <input id="weightKg" type="number" step="0.1" min="0" [(ngModel)]="petForm.weightKg" name="weightKg" placeholder="e.g. 12.5">
+          </div>
+
+          <div class="field-group">
+            <label for="dietaryPreferences">Dietary Preferences</label>
+            <input id="dietaryPreferences" type="text" [(ngModel)]="petForm.dietaryPreferences" name="dietaryPreferences" placeholder="e.g. Chicken, grain-free, salmon">
           </div>
         </div>
 
         <div class="form-row">
           <div class="field-group full-width">
-            <label>Dietary Preferences / Favorite Flavors</label>
-            <input type="text" [(ngModel)]="petForm.dietaryPreferences" name="dietaryPreferences" placeholder="Enter favorite flavors or dietary preferences">
-          </div>
-        </div>
-
-        <div class="form-row">
-          <div class="field-group full-width">
-            <label>Food Sensitivities / Allergies (if any)</label>
-            <input type="text" [(ngModel)]="petForm.foodSensitivities" name="foodSensitivities" placeholder="Enter any food allergies or sensitivities (optional)">
+            <label for="foodSensitivities">Food Sensitivities / Allergies</label>
+            <input id="foodSensitivities" type="text" [(ngModel)]="petForm.foodSensitivities" name="foodSensitivities" placeholder="Optional — e.g. Dairy, wheat, beef">
           </div>
         </div>
 
@@ -99,136 +340,28 @@
     </div>
   </div>
 
-  <!-- Loading State -->
-  <div *ngIf="isLoading" class="loading-state">
-    <div class="spinner"></div>
-    <p>Loading your furry family members...</p>
-  </div>
-
-  <!-- Empty State -->
-  <div *ngIf="!isLoading && pets.length === 0" class="empty-state">
-    <div class="empty-illustration">🐕🐈</div>
-    <h2>No Pets Registered Yet</h2>
-    <p>Add your dog, cat, bird, fish or small companion to get personalized diet and care suggestions straight from our our shop experts!</p>
-    <button (click)="openNewPetForm()" class="btn-add-pet-large">Register Your First Pet 🐾</button>
-  </div>
-
-  <!-- Main Grid: Pet Cards & Recommendations -->
-  <div *ngIf="!isLoading && pets.length > 0" class="pets-layout">
-    <!-- Pets List Column -->
-    <div class="pets-cards-column">
-      <h2>Registered Companions ({{ pets.length }})</h2>
-
-      <div class="pets-grid">
-        <div *ngFor="let pet of pets"
-             class="pet-card"
-             [class.active]="selectedPet?.id === pet.id"
-             (click)="selectPetForRecommendations(pet)">
-          <div class="pet-card-top">
-            <span class="species-badge">{{ getSpeciesIcon(pet.petType) }} {{ pet.petType }}</span>
-            <div class="pet-card-actions" (click)="$event.stopPropagation()">
-              <button (click)="editPet(pet)" class="btn-icon" title="Edit Profile">✏️</button>
-              <button (click)="deletePet(pet)" class="btn-icon delete" title="Delete Profile">🗑️</button>
-            </div>
-          </div>
-
-          <div class="pet-avatar-area">
-            <div class="avatar-circle">
-              {{ getSpeciesIcon(pet.petType) }}
-            </div>
-            <h3 class="pet-name">{{ pet.petName }}</h3>
-            <span class="pet-breed">{{ pet.breed || 'Known Breed' }}</span>
-          </div>
-
-          <div class="pet-meta-chips">
-            <span *ngIf="pet.lifeStage" class="meta-chip life-stage">Stage: {{ pet.lifeStage }}</span>
-            <span *ngIf="pet.weightKg" class="meta-chip">{{ pet.weightKg }} kg</span>
-            <span *ngIf="pet.gender" class="meta-chip">{{ pet.gender }}</span>
-          </div>
-
-          <div *ngIf="pet.foodSensitivities" class="pet-sensitivity">
-            <span>⚠️ Sensitivity:</span> {{ pet.foodSensitivities }}
-          </div>
-
-          <!-- Admin Suggestion / Feedback Display on Pet Card -->
-          <div *ngIf="pet.adminFeedback" class="pet-admin-feedback">
-            <div class="feedback-badge">💡 Suggestion from NOVA PETZLIFE</div>
-            <p class="feedback-text">{{ pet.adminFeedback }}</p>
-            <span *ngIf="pet.adminFeedbackUpdatedAt" class="feedback-date">
-              Updated {{ pet.adminFeedbackUpdatedAt | date:'mediumDate' }}
-            </span>
-          </div>
-
-          <button class="btn-view-recs" [class.selected]="selectedPet?.id === pet.id">
-            {{ selectedPet?.id === pet.id ? 'Viewing Recommendations ✓' : 'View Nutrition Match ➔' }}
-          </button>
-        </div>
+  <!-- Custom Delete Confirmation Modal -->
+  <div *ngIf="petPendingDelete as target" class="modal-overlay" (click)="cancelDeletePet()">
+    <div class="modal-box modal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="delete-modal-title" (click)="$event.stopPropagation()">
+      <div class="confirm-icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+          <path d="M10 11v6"></path>
+          <path d="M14 11v6"></path>
+          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+        </svg>
       </div>
-    </div>
-
-    <!-- Recommendations Column -->
-    <div class="recommendations-column">
-      <div class="rec-panel" *ngIf="selectedPet">
-        <div class="rec-panel-header">
-          <div class="rec-title-group">
-            <span class="tag-badge">AI Nutrition Match</span>
-            <h2>Personalized for {{ selectedPet.petName }}</h2>
-            <p *ngIf="recommendations?.rationale" class="rec-rationale">
-              💡 {{ recommendations?.rationale }}
-            </p>
-          </div>
-        </div>
-
-        <!-- Admin Suggestion in Selected Pet Panel (Shown only if present) -->
-        <div *ngIf="selectedPet.adminFeedback" class="panel-admin-feedback">
-          <div class="feedback-badge-row">
-            <span class="feedback-tag">💡 Suggestion from NOVA PETZLIFE</span>
-            <span *ngIf="selectedPet.adminFeedbackUpdatedAt" class="feedback-timestamp">
-              Updated {{ selectedPet.adminFeedbackUpdatedAt | date:'mediumDate' }}
-            </span>
-          </div>
-          <p class="feedback-body">{{ selectedPet.adminFeedback }}</p>
-        </div>
-
-        <div *ngIf="isLoadingRecommendations" class="rec-loading">
-          <div class="spinner-small"></div>
-          <p>Finding optimal food matches for {{ selectedPet.petName }}...</p>
-        </div>
-
-        <div *ngIf="!isLoadingRecommendations && recommendations && (!recommendations.recommendedProducts || recommendations.recommendedProducts.length === 0)" class="no-recs">
-          <p>No specific formula match found for this pet's life stage yet. Check our complete catalog or contact our shop at our!</p>
-          <a routerLink="/" class="btn-browse-all">Browse All Products</a>
-        </div>
-
-        <ng-container *ngIf="recommendations as rec">
-          <div *ngIf="!isLoadingRecommendations && rec.recommendedProducts && rec.recommendedProducts.length > 0" class="rec-products-list">
-            <div *ngFor="let product of rec.recommendedProducts" class="rec-product-card">
-            <div class="rec-img">
-              <img [src]="product.featuredImageUrl || 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=200&auto=format&fit=crop&q=80'" [alt]="product.name">
-            </div>
-            <div class="rec-info">
-              <span class="rec-brand" *ngIf="product.brandName">{{ product.brandName }}</span>
-              <h4 class="rec-name">{{ product.name }}</h4>
-              <div class="rec-tags">
-                <span *ngIf="product.petType" class="tag">{{ product.petType }}</span>
-                <span *ngIf="product.lifeStage" class="tag">{{ product.lifeStage }}</span>
-              </div>
-              <div class="rec-pricing">
-                <strong class="rec-price">₹{{ (product.salePrice || product.regularPrice) | number:'1.2-2' }}</strong>
-                <span *ngIf="product.salePrice && product.salePrice < product.regularPrice" class="rec-regular">₹{{ product.regularPrice | number:'1.2-2' }}</span>
-                <span class="stock-badge" [class.in-stock]="product.isInStock">{{ product.isInStock ? 'In Stock' : 'Out of Stock' }}</span>
-              </div>
-            </div>
-            <div class="rec-actions">
-              <button (click)="addToCart(product)" [disabled]="!product.isInStock" class="btn-add-cart">
-                <span>+ Add to Cart</span>
-              </button>
-            </div>
-          </div>
-        </div>
-        </ng-container>
+      <h2 id="delete-modal-title">Remove {{ target.petName }}?</h2>
+      <p class="confirm-copy">
+        This will permanently remove <strong>{{ target.petName }}</strong>'s companion profile from your account. You can always register them again later.
+      </p>
+      <div class="modal-actions centered">
+        <button type="button" (click)="cancelDeletePet()" class="btn-cancel" [disabled]="isDeleting">Keep Profile</button>
+        <button type="button" (click)="confirmDeletePet()" class="btn-danger" [disabled]="isDeleting">
+          {{ isDeleting ? 'Removing...' : 'Remove Pet' }}
+        </button>
       </div>
     </div>
   </div>
 </div>
-
