@@ -196,6 +196,9 @@
       <a routerLink="/account" [queryParams]="{tab: 'orders'}" routerLinkActive="active" (click)="closeMobileMenu()" class="nav-item">
         📦 Order History
       </a>
+      <a *ngIf="authService.currentUser$ | async" routerLink="/my-pets" routerLinkActive="active" (click)="closeMobileMenu()" class="nav-item">
+        🐾 My Pets
+      </a>
 
       <!-- Combined Help & FAQs Dropdown (Pure Click-to-Toggle) -->
       <div

@@ -23,6 +23,8 @@ export const routes: Routes = [
   { path: 'reset-password', loadComponent: () => import('./pages/reset-password/reset-password.component').then(m => m.ResetPasswordComponent) },
   { path: 'account', loadComponent: () => import('./pages/account/account.component').then(m => m.AccountComponent), canActivate: [authGuard] },
   { path: 'profile', loadComponent: () => import('./pages/account/account.component').then(m => m.AccountComponent), canActivate: [authGuard] },
+  { path: 'my-pets', loadComponent: () => import('./pages/pets/pets.component').then(m => m.PetsComponent), canActivate: [authGuard] },
+  { path: 'pets', redirectTo: 'my-pets', pathMatch: 'full' },
   { path: 'orders', redirectTo: 'account?tab=orders', pathMatch: 'full' },
   { path: 'order-history', redirectTo: 'account?tab=orders', pathMatch: 'full' },
   { path: 'support', loadComponent: () => import('./pages/support/support.component').then(m => m.SupportComponent) },

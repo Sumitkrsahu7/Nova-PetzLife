@@ -33,7 +33,6 @@ test("Phase 4 Admin RBAC, Pets, Marketing Consent & Security Suite", async (t) =
 
   const removedEndpoints = [
     "/api/v1/admin/banners",
-    "/api/v1/customer/pets",
     "/api/v1/admin/marketing/segments",
   ];
 
@@ -105,7 +104,10 @@ test("Phase 4 Admin RBAC, Pets, Marketing Consent & Security Suite", async (t) =
     }
   });
 
-  await t.test("Removed Customer Pets CRUD endpoints return 404", async () => {
+  await t.test("Restored Customer Pets CRUD endpoints work for authenticated owner", async () => {
+    const unauthRes = await api("/api/v1/customer/pets");
+    assert.equal(unauthRes.status, 401);
+
     const createRes = await api("/api/v1/customer/pets", {
       method: "POST",
       headers: { Authorization: `Bearer ${tokenA}` },
@@ -113,10 +115,39 @@ test("Phase 4 Admin RBAC, Pets, Marketing Consent & Security Suite", async (t) =
         petName: "Bruno",
         petType: "DOG",
         breed: "Labrador",
+        gender: "Male",
         lifeStage: "ADULT",
       }),
     });
-    assert.equal(createRes.status, 404);
+    assert.equal(createRes.status, 201);
+    const petId = createRes.json?.data?.id;
+    assert.ok(petId, "Created pet must return an id");
+
+    const listRes = await api("/api/v1/customer/pets", {
+      headers: { Authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(listRes.status, 200);
+    assert.ok(listRes.json?.data?.some((p: { id: number }) => p.id === petId));
+
+    const updateRes = await api(`/api/v1/customer/pets/${petId}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${tokenA}` },
+      body: JSON.stringify({
+        petName: "Bruno Updated",
+        petType: "DOG",
+        breed: "Labrador Retriever",
+        gender: "Male",
+        lifeStage: "ADULT",
+      }),
+    });
+    assert.equal(updateRes.status, 200);
+    assert.equal(updateRes.json?.data?.petName, "Bruno Updated");
+
+    const deleteRes = await api(`/api/v1/customer/pets/${petId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(deleteRes.status, 200);
   });
 
   await t.test("Customer WhatsApp marketing consent opt-in and withdrawal", async () => {
