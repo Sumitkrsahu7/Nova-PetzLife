@@ -7,18 +7,15 @@ import { environment } from '../../../environments/environment';
 import { AdminAuthService } from '../../core/services/admin-auth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { PaginationComponent } from '../../components/pagination/pagination.component';
+import {
+  InventoryFilterableRecord,
+  InventorySortOption,
+  extractUniqueFilterOptions,
+  filterAndSortInventory,
+  normalizeFilterLabel
+} from './inventory-filter.util';
 
-export interface InventoryRecord {
-  id: number;
-  productId: number;
-  productName: string;
-  sku: string;
-  brandName: string;
-  availableStock: number;
-  reservedStock: number;
-  minThreshold: number;
-  isLowStock: boolean;
-}
+export interface InventoryRecord extends InventoryFilterableRecord {}
 
 @Component({
   selector: 'app-inventory',
@@ -30,39 +27,59 @@ export interface InventoryRecord {
 export class InventoryComponent implements OnInit {
   inventoryList: InventoryRecord[] = [];
   isLoading = false;
+  loadError = '';
   showLowStockOnly = false;
+  selectedBrand = 'ALL';
+  selectedCategory = 'ALL';
   searchQuery = '';
-  sortBy: 'stock-asc' | 'stock-desc' | 'name-asc' | 'name-desc' = 'stock-asc';
+  sortBy: InventorySortOption = 'stock-asc';
 
   // Pagination state
   currentPage = 0;
   pageSize = 10;
 
+  get availableBrands(): string[] {
+    return extractUniqueFilterOptions(this.inventoryList.map(i => i.brandName));
+  }
+
+  get availableCategories(): string[] {
+    return extractUniqueFilterOptions(this.inventoryList.map(i => i.categoryName));
+  }
+
+  get hasActiveFilters(): boolean {
+    return (
+      this.selectedBrand !== 'ALL' ||
+      this.selectedCategory !== 'ALL' ||
+      this.searchQuery.trim().length > 0 ||
+      this.showLowStockOnly
+    );
+  }
+
   get displayedInventory(): InventoryRecord[] {
-    let list = [...this.inventoryList];
-    if (this.showLowStockOnly) {
-      list = list.filter(i => i.isLowStock);
-    }
-    if (this.searchQuery.trim()) {
-      const q = this.searchQuery.toLowerCase().trim();
-      list = list.filter(i =>
-        (i.productName && i.productName.toLowerCase().includes(q)) ||
-        (i.sku && i.sku.toLowerCase().includes(q)) ||
-        (i.brandName && i.brandName.toLowerCase().includes(q))
-      );
-    }
-    switch (this.sortBy) {
-      case 'stock-asc':
-        return list.sort((a, b) => a.availableStock - b.availableStock);
-      case 'stock-desc':
-        return list.sort((a, b) => b.availableStock - a.availableStock);
-      case 'name-asc':
-        return list.sort((a, b) => (a.productName || '').localeCompare(b.productName || ''));
-      case 'name-desc':
-        return list.sort((a, b) => (b.productName || '').localeCompare(a.productName || ''));
-      default:
-        return list;
-    }
+    return filterAndSortInventory(this.inventoryList, {
+      selectedBrand: this.selectedBrand,
+      selectedCategory: this.selectedCategory,
+      searchQuery: this.searchQuery,
+      showLowStockOnly: this.showLowStockOnly,
+      sortBy: this.sortBy
+    });
+  }
+
+  onFilterChange(): void {
+    this.currentPage = 0;
+  }
+
+  clearSearch(): void {
+    this.searchQuery = '';
+    this.currentPage = 0;
+  }
+
+  clearFilters(): void {
+    this.selectedBrand = 'ALL';
+    this.selectedCategory = 'ALL';
+    this.searchQuery = '';
+    this.showLowStockOnly = false;
+    this.currentPage = 0;
   }
 
   get paginatedInventory(): InventoryRecord[] {
@@ -113,6 +130,7 @@ export class InventoryComponent implements OnInit {
 
   fetchInventory(): void {
     this.isLoading = true;
+    this.loadError = '';
     this.http.get<any>(`${environment.apiUrl}/admin/inventory`).subscribe({
       next: res => {
         this.isLoading = false;
@@ -120,13 +138,17 @@ export class InventoryComponent implements OnInit {
           this.inventoryList = res.data.map((item: any) => ({
             id: item.id,
             productId: item.productId,
-            productName: item.productName,
+            productName: item.productName || '',
             sku: item.sku || 'SKU-000',
-            brandName: item.brandName || 'Petzlife',
-            availableStock: item.availableStock,
-            reservedStock: item.reservedStock || 0,
-            minThreshold: item.minThreshold || 5,
-            isLowStock: item.isLowStock !== undefined ? item.isLowStock : item.availableStock <= (item.minThreshold || 5)
+            brandName: normalizeFilterLabel(item.brandName),
+            categoryName: normalizeFilterLabel(item.categoryName),
+            availableStock: Number(item.availableStock ?? 0),
+            reservedStock: Number(item.reservedStock ?? 0),
+            minThreshold: Number(item.minThreshold ?? 5),
+            isLowStock:
+              item.isLowStock !== undefined
+                ? Boolean(item.isLowStock)
+                : Number(item.availableStock ?? 0) <= Number(item.minThreshold ?? 5)
           }));
           this.checkAdjustActionParam();
         } else {
@@ -134,6 +156,7 @@ export class InventoryComponent implements OnInit {
         }
       },
       error: () => {
+        this.loadError = 'Unable to load full inventory list. Showing available low-stock records.';
         this.fallbackFetchLowStock();
       }
     });
@@ -147,13 +170,14 @@ export class InventoryComponent implements OnInit {
           this.inventoryList = res.data.map((item: any) => ({
             id: item.inventoryId || item.id,
             productId: item.productId,
-            productName: item.productName,
+            productName: item.productName || '',
             sku: item.sku || 'SKU-000',
-            brandName: item.brandName || 'Petzlife',
-            availableStock: item.availableStock,
-            reservedStock: item.reservedStock || 0,
-            minThreshold: item.minThreshold || 5,
-            isLowStock: item.availableStock <= (item.minThreshold || 5)
+            brandName: normalizeFilterLabel(item.brandName),
+            categoryName: normalizeFilterLabel(item.categoryName),
+            availableStock: Number(item.availableStock ?? 0),
+            reservedStock: Number(item.reservedStock ?? 0),
+            minThreshold: Number(item.minThreshold ?? 5),
+            isLowStock: Number(item.availableStock ?? 0) <= Number(item.minThreshold ?? 5)
           }));
           this.checkAdjustActionParam();
         } else {

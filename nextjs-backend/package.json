@@ -8,7 +8,7 @@
     "start": "next start -p 8080",
     "migrate": "node scripts/run-migrations.mjs",
     "lint": "eslint",
-    "test:unit": "node --import tsx --test tests/pricing.test.ts tests/delivery.test.ts tests/razorpay.test.ts tests/rbac.test.ts tests/search.test.ts",
+    "test:unit": "node --import tsx --test tests/pricing.test.ts tests/delivery.test.ts tests/razorpay.test.ts tests/rbac.test.ts tests/search.test.ts tests/order-status.test.ts tests/inventory-filter.test.ts",
     "test:integration": "node --import tsx --test tests/integration.phase2.test.ts",
     "test:integration:p3": "node --import tsx --test tests/integration.phase3.test.ts",
     "test:integration:p4": "node --import tsx --test tests/integration.phase4.test.ts",

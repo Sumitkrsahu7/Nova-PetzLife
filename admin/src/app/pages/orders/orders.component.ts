@@ -33,7 +33,33 @@ export class OrdersComponent implements OnInit {
 
   @ViewChild('statusTabsContainer') statusTabsContainer?: ElementRef<HTMLElement>;
 
-  statusTabs = ['ALL', 'PENDING_PAYMENT', 'CONFIRMED', 'PACKED', 'DISPATCHED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
+  statusTabs = ['ALL', 'PENDING_PAYMENT', 'CONFIRMED', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
+
+  private readonly statusLabels: Record<string, string> = {
+    ALL: 'All',
+    PENDING_PAYMENT: 'Pending Payment',
+    CONFIRMED: 'Confirmed',
+    PACKED: 'Packed',
+    DISPATCHED: 'Out for Delivery',
+    OUT_FOR_DELIVERY: 'Out for Delivery',
+    DELIVERED: 'Delivered',
+    CANCELLED: 'Cancelled'
+  };
+
+  getStatusLabel(status: string): string {
+    const key = String(status || '').toUpperCase();
+    return this.statusLabels[key] || status;
+  }
+
+  getDisplayStatus(status: string): string {
+    const key = String(status || '').toUpperCase();
+    if (key === 'DISPATCHED') return 'OUT_FOR_DELIVERY';
+    return key;
+  }
+
+  getStatusBadgeClass(status: string): string {
+    return this.getDisplayStatus(status).toLowerCase();
+  }
 
   // Pagination state
   currentPage = 0;

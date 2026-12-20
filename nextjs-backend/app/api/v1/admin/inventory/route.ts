@@ -15,10 +15,13 @@ export async function GET(request: NextRequest) {
   try {
     const rows = await query<RowDataPacket[]>(
       `SELECT i.id, i.product_id, i.available_stock, i.reserved_stock, i.min_stock_threshold,
-              p.name AS product_name, p.sku, COALESCE(b.name, 'Novapetz') AS brand_name
+              p.name AS product_name, p.sku,
+              b.name AS brand_name,
+              c.name AS category_name
        FROM inventory i
        JOIN products p ON p.id = i.product_id
        LEFT JOIN brands b ON b.id = p.brand_id
+       LEFT JOIN categories c ON c.id = p.category_id
        WHERE COALESCE(p.is_archived, 0) = 0
        ORDER BY i.available_stock ASC, p.id ASC`
     );
@@ -27,12 +30,21 @@ export async function GET(request: NextRequest) {
       rows.map((r) => {
         const avail = Number(r.available_stock || 0);
         const minT = Number(r.min_stock_threshold || 5);
+        const brandName =
+          typeof r.brand_name === "string" && r.brand_name.trim()
+            ? r.brand_name.trim()
+            : "Unassigned";
+        const categoryName =
+          typeof r.category_name === "string" && r.category_name.trim()
+            ? r.category_name.trim()
+            : "Unassigned";
         return {
           id: Number(r.id),
           productId: Number(r.product_id),
           productName: r.product_name,
           sku: r.sku,
-          brandName: r.brand_name,
+          brandName,
+          categoryName,
           availableStock: avail,
           reservedStock: Number(r.reserved_stock || 0),
           minThreshold: minT,

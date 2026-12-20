@@ -3,6 +3,7 @@ import { fail, ok, serverError } from "@/lib/api-response";
 import { requireAdminPermission } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import { computeVerifiedGrossSales } from "@/lib/sales-report";
+import { aggregateOrdersByStatus } from "@/lib/order-status";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function GET(request: NextRequest) {
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
            WHERE p.is_active = 1 AND COALESCE(p.is_archived, 0) = 0
              AND i.available_stock <= i.min_stock_threshold`
         ),
-        query<RowDataPacket[]>(
+        query<(RowDataPacket & { order_status: string | null; cnt: number })[]>(
           "SELECT order_status, COUNT(*) AS cnt FROM orders GROUP BY order_status"
         ),
         query<RowDataPacket[]>(
@@ -43,10 +44,7 @@ export async function GET(request: NextRequest) {
     const totalOrders = Number(orderStats?.total_orders || 0);
     const paidOrders = Number(orderStats?.paid_orders || 0);
     const totalRevenue = salesSummary.grossSales;
-    const ordersByStatus: Record<string, number> = {};
-    for (const r of statusRows) {
-      if (r.order_status) ordersByStatus[String(r.order_status)] = Number(r.cnt || 0);
-    }
+    const ordersByStatus = aggregateOrdersByStatus(statusRows);
     const paymentMethodBreakdown: Record<string, number> = {};
     for (const r of methodRows) {
       if (r.payment_method) paymentMethodBreakdown[String(r.payment_method)] = Number(r.cnt || 0);

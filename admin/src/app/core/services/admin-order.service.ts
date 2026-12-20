@@ -79,7 +79,7 @@ export class AdminOrderService {
   public updateOrderStatus(orderId: number, newStatus: string, reason?: string, deliveryOtp?: string): Observable<{ success: boolean; data: AdminOrderDetail }> {
     return this.http.patch<{ success: boolean; data: AdminOrderDetail }>(
       `${this.apiUrl}/orders/${orderId}/status`,
-      { newStatus, reason, deliveryOtp },
+      { status: newStatus, newStatus, reason, deliveryOtp },
       { headers: this.getAuthHeaders() }
     );
   }

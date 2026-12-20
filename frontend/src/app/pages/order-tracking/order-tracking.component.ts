@@ -25,7 +25,7 @@ export class OrderTrackingComponent implements OnInit {
   stages = [
     { key: 'CONFIRMED', label: 'Order Confirmed', icon: '📝' },
     { key: 'PACKED', label: 'Packed at Store', icon: '📦' },
-    { key: 'DISPATCHED', label: 'Out for Delivery', icon: '🛵' },
+    { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', icon: '🛵' },
     { key: 'DELIVERED', label: 'Delivered', icon: '🎉' }
   ];
 
@@ -295,9 +295,11 @@ export class OrderTrackingComponent implements OnInit {
   }
 
   getStageIndex(status: string): number {
-    switch (status) {
+    switch (String(status || '').toUpperCase()) {
       case 'CONFIRMED': return 0;
+      case 'PACKED':
       case 'PROCESSING': return 1;
+      case 'DISPATCHED':
       case 'OUT_FOR_DELIVERY': return 2;
       case 'DELIVERED': return 3;
       default: return 0;
@@ -311,6 +313,11 @@ export class OrderTrackingComponent implements OnInit {
 
   isCurrentStage(stageKey: string): boolean {
     if (!this.tracking) return false;
-    return this.tracking.orderStatus === stageKey;
+    const current = String(this.tracking.orderStatus || '').toUpperCase();
+    const target = String(stageKey || '').toUpperCase();
+    if (target === 'OUT_FOR_DELIVERY') {
+      return current === 'OUT_FOR_DELIVERY' || current === 'DISPATCHED';
+    }
+    return current === target;
   }
 }
