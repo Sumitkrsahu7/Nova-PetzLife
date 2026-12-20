@@ -53,12 +53,7 @@
       <div class="toolbar-filters-row">
         <div class="filter-field">
           <label for="statusSelect">Status</label>
-          <select
-            id="statusSelect"
-            [(ngModel)]="statusFilter"
-            (ngModelChange)="onFilterChange()"
-            class="filter-select"
-          >
+          <select id="statusSelect" [(ngModel)]="statusFilter" (ngModelChange)="onFilterChange()" class="filter-select">
             <option value="ALL">All Status</option>
             <option value="ACTIVE">Active Only</option>
             <option value="INACTIVE">Inactive Only</option>
