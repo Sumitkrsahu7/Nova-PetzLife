@@ -4,28 +4,37 @@
    ========================================================================== */
 
 :root {
-  --color-primary: #248B58;
-  --color-dark-green: #155C3B;
-  --color-light-green: #E7F5E9;
-  --color-mint: #C8EBD1;
-  --color-warm-cream: #FFFDF5;
-  --color-soft-yellow: #FFE8A3;
-  --color-coral: #FF9478;
-  --color-dark-text: #26352D;
+  /* Premium Modern Pet-Lifestyle Design System (Forest Botanical + Warm Ivory + Terracotta Coral) */
+  --color-primary: #174C3C;          /* Deep forest green — authoritative, organic brand primary */
+  --color-primary-hover: #103A2D;    /* Rich evergreen hover */
+  --color-dark-green: #0E3328;       /* Deepest botanical ink for headings & high-contrast accents */
+  --color-teal: #1F6F63;             /* Supporting botanical teal */
+  --color-light-green: #EBF3EF;      /* Soft sage tint for subtle highlights & pills */
+  --color-mint: #CFE3D8;             /* Muted botanical border/accent tint */
+  --color-warm-cream: #FAF6F0;       /* Warm cream editorial canvas */
+  --color-surface: #FFFDFA;          /* Soft ivory elevated card surface */
+  --color-surface-alt: #F3EEE6;      /* Secondary warm sand neutral */
+  --color-soft-yellow: #F7E8C4;      /* Soft honey badge tint */
+  --color-coral: #D96B43;            /* Tasteful terracotta-coral for high-priority CTAs */
+  --color-coral-hover: #C15832;      /* Deepened terracotta hover */
+  --color-coral-soft: #FDF0EA;       /* Soft blush tint */
+  --color-dark-text: #1C2521;        /* Primary charcoal-forest ink */
+  --color-secondary-text: #4F5E57;   /* Secondary body text */
   --color-white: #FFFFFF;
-  --color-border: #DDE7DF;
-  --color-muted: #64748B;
-  --color-danger: #EF4444;
-  --color-success: #10B981;
+  --color-border: #E6E0D6;           /* Warm hairline border */
+  --color-muted: #6C7B73;            /* Muted caption text */
+  --color-danger: #C83E37;
+  --color-success: #1D7A56;
 
   --font-family-base: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  --shadow-sm: 0 2px 6px rgba(28, 37, 33, 0.05);
+  --shadow-md: 0 8px 20px -4px rgba(23, 76, 60, 0.09), 0 3px 8px -2px rgba(28, 37, 33, 0.04);
+  --shadow-lg: 0 18px 36px -8px rgba(23, 76, 60, 0.14), 0 6px 14px -4px rgba(28, 37, 33, 0.06);
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
   --radius-full: 9999px;
 
   /* Centralized Typography Scale Tokens (Approximately -10% scale for customer storefront) */
