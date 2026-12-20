@@ -49,11 +49,14 @@ export class AdminSupportService {
     return new HttpHeaders();
   }
 
-  public getTickets(status: string = 'ALL', page: number = 0, size: number = 20): Observable<{ success: boolean; data: PageResponse<AdminSupportTicket> }> {
+  public getTickets(status: string = 'ALL', page: number = 0, size: number = 20, search: string = ''): Observable<{ success: boolean; data: PageResponse<AdminSupportTicket> }> {
     let params = new HttpParams()
       .set('status', status)
       .set('page', page.toString())
       .set('size', size.toString());
+    if (search && search.trim()) {
+      params = params.set('search', search.trim());
+    }
 
     return this.http.get<{ success: boolean; data: PageResponse<AdminSupportTicket> }>(this.apiUrl, {
       headers: this.getAuthHeaders(),

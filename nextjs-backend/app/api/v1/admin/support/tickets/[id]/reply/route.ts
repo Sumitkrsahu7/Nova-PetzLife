@@ -2,11 +2,13 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
 import { requireAdmin } from "@/lib/auth";
-import { execute, queryOne } from "@/lib/db";
-import type { RowDataPacket } from "mysql2/promise";
+import { execute } from "@/lib/db";
+import { loadAdminTicketDetail } from "@/lib/support-tickets";
 
 const replySchema = z.object({
   message: z.string().min(1).max(3000),
+  senderType: z.string().max(20).optional(),
+  senderId: z.string().max(100).optional(),
 });
 
 export async function POST(
@@ -17,29 +19,29 @@ export async function POST(
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const { id } = await context.params;
-  if (!/^\d+$/.test(id)) return badRequest("Invalid ticket ID");
+  if (!id || !id.trim()) return badRequest("Invalid ticket ID or number");
 
   const body = await request.json().catch(() => null);
   const parsed = replySchema.safeParse(body);
   if (!parsed.success) return badRequest("Reply message is required");
 
   try {
-    const t = await queryOne<RowDataPacket>(
-      "SELECT id FROM support_tickets WHERE id = ? LIMIT 1",
-      [Number(id)]
-    );
-    if (!t) return notFound("Support ticket not found");
+    const existing = await loadAdminTicketDetail(id);
+    if (!existing) return notFound("Support ticket not found");
 
+    const senderLabel = (parsed.data.senderId || auth.user.email || "Store Desk").slice(0, 100);
     await execute(
       `INSERT INTO support_messages (ticket_id, sender_type, sender_id, message, created_at)
-       VALUES (?, 'ADMIN', ?, ?, NOW())`,
-      [t.id, auth.user.email, parsed.data.message.trim()]
+       VALUES (?, 'STAFF', ?, ?, NOW())`,
+      [existing.id, senderLabel, parsed.data.message.trim()]
     );
     await execute(
       "UPDATE support_tickets SET status = IF(status = 'OPEN', 'IN_PROGRESS', status), updated_at = NOW() WHERE id = ?",
-      [t.id]
+      [existing.id]
     );
-    return ok({ ticketId: Number(t.id), repliedBy: auth.user.email }, "Reply sent");
+
+    const updated = await loadAdminTicketDetail(String(existing.id));
+    return ok(updated, "Reply sent");
   } catch (err) {
     console.error("Admin support reply POST error:", err);
     return serverError("Failed to send reply");

@@ -15,15 +15,24 @@
     ⚠️ {{ errorMessage }}
   </div>
 
-  <!-- Status Tabs -->
+  <!-- Status Tabs & Search -->
   <div class="filter-bar">
     <div class="status-tabs">
       <button *ngFor="let tab of statusTabs"
               (click)="setTab(tab)"
               [class.active]="activeStatusTab === tab"
               class="tab-btn">
-        {{ tab }}
+        {{ getStatusLabel(tab) }}
       </button>
+    </div>
+    <div class="search-box" style="display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap;">
+      <input type="text"
+             [(ngModel)]="searchQuery"
+             (keyup.enter)="onSearch()"
+             placeholder="Search by ticket #, subject, customer name, or email..."
+             style="flex: 1 1 240px; min-width: 200px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px;" />
+      <button type="button" (click)="onSearch()" class="btn-refresh">Search</button>
+      <button *ngIf="searchQuery.trim()" type="button" (click)="searchQuery = ''; onSearch()" class="btn-refresh">Clear</button>
     </div>
   </div>
 
@@ -69,7 +78,7 @@
           </td>
           <td>
             <span class="status-tag" [class.open]="t.status === 'OPEN'" [class.progress]="t.status === 'IN_PROGRESS'" [class.waiting]="t.status === 'WAITING_FOR_CUSTOMER'" [class.resolved]="t.status === 'RESOLVED'">
-              {{ t.status }}
+              {{ getStatusLabel(t.status) }}
             </span>
           </td>
           <td>{{ t.updatedAt | date:'short' }}</td>
@@ -103,9 +112,9 @@
       <div class="modal-body">
         <!-- Message History -->
         <div class="chat-thread">
-          <div *ngFor="let msg of selectedTicket.messages" class="chat-bubble" [class.staff]="msg.senderType === 'STAFF'" [class.customer]="msg.senderType === 'CUSTOMER'">
+          <div *ngFor="let msg of selectedTicket.messages" class="chat-bubble" [class.staff]="isStaffSender(msg.senderType)" [class.customer]="!isStaffSender(msg.senderType)">
             <div class="bubble-meta">
-              <strong>{{ msg.senderType === 'STAFF' ? 'Store Staff' : selectedTicket.customerName }}</strong>
+              <strong>{{ isStaffSender(msg.senderType) ? 'Store Staff' : selectedTicket.customerName }}</strong>
               <span>{{ msg.createdAt | date:'short' }}</span>
             </div>
             <p class="bubble-msg">{{ msg.message }}</p>

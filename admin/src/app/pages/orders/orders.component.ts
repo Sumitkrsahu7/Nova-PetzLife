@@ -6,6 +6,7 @@ import { AdminOrderService, AdminOrderSummary, AdminOrderDetail, AdminOrderItem 
 import { AdminAuthService } from '../../core/services/admin-auth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { PaginationComponent } from '../../components/pagination/pagination.component';
+import { PaymentDisplayInfo, resolvePaymentDisplay } from '../../core/utils/order-payment-display.util';
 
 export interface ReturnPolicyParsed {
   isJson: boolean;
@@ -59,6 +60,20 @@ export class OrdersComponent implements OnInit {
 
   getStatusBadgeClass(status: string): string {
     return this.getDisplayStatus(status).toLowerCase();
+  }
+
+  getPaymentDisplay(order: {
+    orderStatus?: string;
+    paymentMethod?: string;
+    paymentStatus?: string;
+    gatewayPaymentStatus?: string | null;
+  }): PaymentDisplayInfo {
+    return resolvePaymentDisplay({
+      orderStatus: order.orderStatus,
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      gatewayPaymentStatus: order.gatewayPaymentStatus
+    });
   }
 
   // Pagination state

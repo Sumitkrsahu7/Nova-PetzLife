@@ -3,10 +3,9 @@ import { z } from "zod";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
 import { requireAdmin } from "@/lib/auth";
 import { execute } from "@/lib/db";
+import { ALLOWED_TICKET_STATUSES, loadAdminTicketDetail } from "@/lib/support-tickets";
 
-const statusSchema = z.object({
-  status: z.enum(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]),
-});
+const statusEnum = z.enum(ALLOWED_TICKET_STATUSES);
 
 export async function PATCH(
   request: NextRequest,
@@ -16,19 +15,39 @@ export async function PATCH(
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const { id } = await context.params;
-  if (!/^\d+$/.test(id)) return badRequest("Invalid ticket ID");
+  if (!id || !id.trim()) return badRequest("Invalid ticket ID or number");
 
   const body = await request.json().catch(() => null);
-  const parsed = statusSchema.safeParse(body);
-  if (!parsed.success) return badRequest("Invalid ticket status");
+  const rawStatus =
+    body?.status ||
+    request.nextUrl.searchParams.get("status") ||
+    "";
+  const parsedStatus = statusEnum.safeParse(String(rawStatus).trim().toUpperCase());
+  if (!parsedStatus.success) return badRequest("Invalid ticket status");
+
+  const assignedTo =
+    typeof body?.assignedTo === "string"
+      ? body.assignedTo.trim().slice(0, 120)
+      : request.nextUrl.searchParams.get("assignedTo")?.trim().slice(0, 120) || null;
 
   try {
-    const res = await execute(
-      "UPDATE support_tickets SET status = ?, updated_at = NOW() WHERE id = ?",
-      [parsed.data.status, Number(id)]
-    );
-    if (res.affectedRows === 0) return notFound("Support ticket not found");
-    return ok({ id: Number(id), status: parsed.data.status }, "Ticket status updated");
+    const existing = await loadAdminTicketDetail(id);
+    if (!existing) return notFound("Support ticket not found");
+
+    if (assignedTo !== null) {
+      await execute(
+        "UPDATE support_tickets SET status = ?, assigned_to = ?, updated_at = NOW() WHERE id = ?",
+        [parsedStatus.data, assignedTo || null, existing.id]
+      );
+    } else {
+      await execute(
+        "UPDATE support_tickets SET status = ?, updated_at = NOW() WHERE id = ?",
+        [parsedStatus.data, existing.id]
+      );
+    }
+
+    const updated = await loadAdminTicketDetail(String(existing.id));
+    return ok(updated, "Ticket status updated");
   } catch (err) {
     console.error("Admin support status PATCH error:", err);
     return serverError("Failed to update ticket status");

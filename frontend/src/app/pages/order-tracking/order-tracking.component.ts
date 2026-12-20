@@ -6,6 +6,7 @@ import { OrderService, OrderTracking } from '../../core/services/order.service';
 import { ReturnService, ReturnEligibility, ReturnRequestDetail } from '../../core/services/return.service';
 import { PaymentService } from '../../core/services/payment.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
+import { PaymentDisplayInfo, resolvePaymentDisplay } from '../../core/utils/order-payment-display.util';
 import { environment } from '../../../environments/environment';
 
 @Component({
@@ -95,11 +96,26 @@ export class OrderTrackingComponent implements OnInit {
     });
   }
 
+  get paymentDisplay(): PaymentDisplayInfo | null {
+    if (!this.tracking) return null;
+    return resolvePaymentDisplay({
+      orderStatus: this.tracking.orderStatus,
+      paymentMethod: this.tracking.paymentMethod,
+      paymentStatus: this.tracking.paymentStatus
+    });
+  }
+
   get isPaymentPending(): boolean {
     if (!this.tracking) return false;
     const status = (this.tracking.orderStatus || '').toUpperCase();
     const payStatus = (this.tracking.paymentStatus || '').toUpperCase();
-    return (status === 'PENDING_PAYMENT' || payStatus === 'PENDING') && status !== 'CANCELLED';
+    const isOnline = (this.tracking.paymentMethod || '').toUpperCase() !== 'COD';
+    return isOnline && (status === 'PENDING_PAYMENT' || payStatus === 'PENDING') && status !== 'CANCELLED';
+  }
+
+  get isOrderConfirmedWithPendingPayment(): boolean {
+    if (!this.tracking) return false;
+    return (this.tracking.orderStatus || '').toUpperCase() === 'CONFIRMED' && this.isPaymentPending;
   }
 
   retryPayment(): void {

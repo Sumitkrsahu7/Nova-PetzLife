@@ -27,10 +27,15 @@ export async function GET(request: NextRequest) {
     }
 
     const rows = await query<RowDataPacket[]>(
-      `SELECT id, ticket_number, order_id, subject, priority, status, created_at, updated_at
-       FROM support_tickets
-       WHERE customer_id = ?
-       ORDER BY created_at DESC, id DESC`,
+      `SELECT t.id, t.ticket_number, t.order_id, o.order_number, t.subject, t.priority, t.status,
+              t.created_at, t.updated_at,
+              (SELECT COUNT(*) FROM support_messages m WHERE m.ticket_id = t.id) AS message_count,
+              (SELECT m.message FROM support_messages m WHERE m.ticket_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS latest_message,
+              (SELECT m.sender_type FROM support_messages m WHERE m.ticket_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS latest_sender_type
+       FROM support_tickets t
+       LEFT JOIN orders o ON o.id = t.order_id
+       WHERE t.customer_id = ?
+       ORDER BY t.updated_at DESC, t.id DESC`,
       [ctx.customerId]
     );
 
@@ -39,9 +44,13 @@ export async function GET(request: NextRequest) {
         id: Number(t.id),
         ticketNumber: t.ticket_number,
         orderId: t.order_id !== null ? Number(t.order_id) : null,
+        orderNumber: t.order_number || undefined,
         subject: t.subject,
         priority: t.priority,
         status: t.status,
+        messageCount: Number(t.message_count || 0),
+        latestMessage: t.latest_message || "",
+        latestSenderType: t.latest_sender_type || undefined,
         createdAt: t.created_at,
         updatedAt: t.updated_at,
       })),

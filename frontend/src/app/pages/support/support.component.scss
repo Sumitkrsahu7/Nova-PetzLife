@@ -1062,3 +1062,174 @@
   display: inline-block;
   vertical-align: middle;
 }
+
+/* ---------- My Support Tickets (Customer Portal Section) ---------- */
+.my-tickets-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 1.25rem 1.35rem;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+  margin-bottom: 1.25rem;
+}
+
+.my-tickets-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1rem;
+
+  h3 {
+    margin: 0 0 0.2rem;
+    font-size: 1.1rem;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .track-sub {
+    margin: 0;
+    font-size: 0.84rem;
+    color: #64748b;
+  }
+}
+
+.btn-refresh-tickets,
+.btn-view-ticket {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 0.9rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-refresh-tickets {
+  background: #f8fafc;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+
+  &:hover:not(:disabled) {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.btn-view-ticket {
+  background: #248b58;
+  color: #ffffff;
+  border: 1px solid #248b58;
+  flex-shrink: 0;
+
+  &:hover {
+    background: #1b6d45;
+    border-color: #1b6d45;
+  }
+}
+
+.tickets-state {
+  padding: 1rem;
+  border-radius: 10px;
+  font-size: 0.86rem;
+  text-align: center;
+  background: #f8fafc;
+  color: #475569;
+  border: 1px dashed #cbd5e1;
+
+  &.error {
+    background: #fef2f2;
+    color: #b91c1c;
+    border-color: #fecaca;
+    border-style: solid;
+  }
+}
+
+.my-tickets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.my-ticket-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+  transition: border-color 0.15s ease, background 0.15s ease;
+
+  &:hover {
+    border-color: #94a3b8;
+    background: #ffffff;
+  }
+}
+
+.my-ticket-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.my-ticket-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.25rem;
+}
+
+.my-ticket-subject {
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+.my-ticket-preview {
+  margin: 0 0 0.35rem;
+  font-size: 0.82rem;
+  color: #475569;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.my-ticket-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.76rem;
+  color: #64748b;
+}
+
+.status-pill.waiting {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+@media (max-width: 640px) {
+  .my-tickets-header,
+  .my-ticket-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-refresh-tickets,
+  .btn-view-ticket {
+    width: 100%;
+  }
+}

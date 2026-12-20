@@ -46,7 +46,19 @@
       <div class="banner-icon">⚠️</div>
       <div class="banner-text">
         <h3>Order Cancelled</h3>
-        <p>This order has been cancelled. Any reserved stock was released back to shop inventory. If payment was made online, your refund has been initiated.</p>
+        <p *ngIf="paymentDisplay?.tone === 'refund_required'">
+          This order has been cancelled. Payment was received, so a refund is required and will be processed by our team.
+        </p>
+        <p *ngIf="paymentDisplay?.tone === 'refund_processing'">
+          This order has been cancelled. Your refund has been initiated and is being processed.
+        </p>
+        <p *ngIf="paymentDisplay?.tone === 'refunded'">
+          This order has been cancelled. Your payment has been refunded.
+        </p>
+        <p *ngIf="paymentDisplay?.tone !== 'refund_required' && paymentDisplay?.tone !== 'refund_processing' && paymentDisplay?.tone !== 'refunded'">
+          This order has been cancelled. Any reserved stock was released back to shop inventory.
+          {{ paymentDisplay?.explanation || 'No payment was captured for this order.' }}
+        </p>
       </div>
     </div>
 
@@ -55,8 +67,13 @@
       <div class="banner-left">
         <span class="banner-icon">⏳</span>
         <div class="banner-text">
-          <h3>Online Payment Pending</h3>
-          <p>Order #{{ tracking.orderNumber }} was created via Razorpay, but payment has not been completed. Complete payment now to confirm order and initiate packing.</p>
+          <h3>{{ isOrderConfirmedWithPendingPayment ? 'Order Confirmed — Razorpay Payment Pending' : 'Online Payment Pending' }}</h3>
+          <p *ngIf="isOrderConfirmedWithPendingPayment">
+            Order #{{ tracking.orderNumber }} is confirmed, while its online Razorpay payment is still pending. Please complete payment to finalize this transaction.
+          </p>
+          <p *ngIf="!isOrderConfirmedWithPendingPayment">
+            Order #{{ tracking.orderNumber }} was created via Razorpay, but payment has not been completed. Complete payment now to confirm order and initiate packing.
+          </p>
         </div>
       </div>
       <button (click)="retryPayment()" [disabled]="isRetryingPayment" class="btn-retry-payment">
@@ -81,7 +98,8 @@
       <div class="detail-tile">
         <h3>💳 Payment & Protection</h3>
         <p><strong>Payment Method:</strong> {{ tracking.paymentMethod }}</p>
-        <p><strong>Payment Status:</strong> {{ tracking.paymentStatus }}</p>
+        <p><strong>Payment Status:</strong> {{ paymentDisplay?.label || tracking.paymentStatus }}</p>
+        <p *ngIf="paymentDisplay?.explanation" class="policy-note">{{ paymentDisplay?.explanation }}</p>
         <p class="policy-note">🛡️ Protected by NOVA PETZLIFE Return & Freshness Guarantee</p>
       </div>
     </div>

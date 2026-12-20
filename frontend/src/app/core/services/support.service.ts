@@ -61,6 +61,9 @@ export interface SupportTicket {
   priority: string;
   status: string;
   assignedTo?: string;
+  messageCount?: number;
+  latestMessage?: string;
+  latestSenderType?: string;
   messages: SupportMessage[];
   createdAt: string;
   updatedAt: string;
@@ -105,6 +108,10 @@ export class SupportService {
 
   public submitInquiry(payload: CreateInquiryPayload): Observable<{ success: boolean; data: SupportTicket }> {
     return this.http.post<{ success: boolean; data: SupportTicket }>(`${this.apiUrl}/inquiries`, payload);
+  }
+
+  public getMyTickets(): Observable<{ success: boolean; data: SupportTicket[] }> {
+    return this.http.get<{ success: boolean; data: SupportTicket[] }>(`${environment.apiUrl}/customer/support/tickets`);
   }
 
   public getTicket(ticketNumber: string, guestSecret?: string): Observable<{ success: boolean; data: SupportTicket }> {
