@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
-import { requireSuperAdmin } from "@/lib/auth";
+import { requireSuperAdmin, revokeAllUserTokens } from "@/lib/auth";
 import { execute, queryOne } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
@@ -31,6 +31,9 @@ export async function PATCH(
       nextActive,
       targetId,
     ]);
+    if (!nextActive) {
+      await revokeAllUserTokens(targetId).catch(() => {});
+    }
     return ok({ id: targetId, isActive: Boolean(nextActive) }, "Staff status toggled");
   } catch (err) {
     console.error("Admin staff toggle-status error:", err);

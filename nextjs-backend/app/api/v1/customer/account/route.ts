@@ -1,7 +1,9 @@
 import { NextRequest } from "next/server";
 import { ok, serverError, unauthorized } from "@/lib/api-response";
+import { revokeAllUserTokens } from "@/lib/auth";
 import { resolveCartContext } from "@/lib/cart";
 import { pool } from "@/lib/db";
+import { clearAccessCookie, clearRefreshCookie } from "@/lib/session-activity";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function DELETE(request: NextRequest) {
@@ -14,10 +16,13 @@ export async function DELETE(request: NextRequest) {
   try {
     await conn.beginTransaction();
 
-    // Remove session tokens, carts, addresses, pets, consents, push subscriptions
+    // Remove session tokens, session activity, carts, addresses, pets, consents, push subscriptions
     await conn.execute("DELETE FROM refresh_tokens WHERE user_id = ?", [
       ctx.user.id,
     ]);
+    await conn.execute("DELETE FROM session_activity WHERE user_id = ?", [
+      ctx.user.id,
+    ]).catch(() => {});
     await conn.execute(
       "DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE customer_id = ?)",
       [ctx.customerId]
@@ -66,7 +71,11 @@ export async function DELETE(request: NextRequest) {
     }
 
     await conn.commit();
-    return ok(null, "Account deleted successfully");
+    await revokeAllUserTokens(ctx.user.id).catch(() => {});
+    const response = ok(null, "Account deleted successfully");
+    clearAccessCookie(response, "CUSTOMER");
+    clearRefreshCookie(response, "CUSTOMER");
+    return response;
   } catch (err) {
     await conn.rollback().catch(() => {});
     console.error("Delete account error:", err);

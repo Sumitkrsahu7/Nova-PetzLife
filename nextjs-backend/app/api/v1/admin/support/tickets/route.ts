@@ -1,12 +1,12 @@
 import { NextRequest } from "next/server";
 import { fail, ok, parseSafeInt, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import { ALLOWED_TICKET_STATUSES } from "@/lib/support-tickets";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, ["CUSTOMER_SUPPORT_VIEW", "CUSTOMER_SUPPORT_EDIT"]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   try {

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, ok, serverError } from "@/lib/api-response";
-import { requireSuperAdmin } from "@/lib/auth";
+import { requireSuperAdmin, revokeAllUserTokens } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
@@ -44,6 +44,7 @@ export async function PUT(
       }
     }
     await conn.commit();
+    await revokeAllUserTokens(targetId).catch(() => {});
     return ok({ id: targetId, permissions: names }, "Staff permissions updated");
   } catch (err) {
     await conn.rollback().catch(() => {});

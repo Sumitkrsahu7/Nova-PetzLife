@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, revokeAllUserTokens } from "@/lib/auth";
 import { execute, queryOne } from "@/lib/db";
 import { verifyEmailOtp } from "@/lib/email-otp";
 import { checkRateLimitDistributed } from "@/lib/rate-limit";
@@ -49,9 +49,7 @@ export async function POST(request: NextRequest) {
       "UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?",
       [newHash, user.id]
     );
-    await execute("DELETE FROM refresh_tokens WHERE user_id = ?", [
-      user.id,
-    ]);
+    await revokeAllUserTokens(user.id);
 
     return ok({ reset: true }, "Password updated successfully. You can now log in.");
   } catch (err) {

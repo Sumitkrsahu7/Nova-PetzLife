@@ -2,7 +2,7 @@ import bcrypt from "bcrypt";
 import crypto from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { NextRequest } from "next/server";
-import { query } from "./db";
+import { execute, query, queryOne } from "./db";
 import type { RowDataPacket } from "mysql2/promise";
 
 export interface AuthUser {
@@ -14,13 +14,75 @@ export interface AuthUser {
   isActive: boolean;
   roles: string[];
   permissions?: string[];
+  tokenVersion?: number;
 }
 
 export interface JwtPayload {
   sub: string;
   roles: string[];
+  tv?: number;
+  jti?: string;
   iat?: number;
   exp?: number;
+}
+
+let revocationTablesEnsured = false;
+
+export async function ensureTokenRevocationTables(): Promise<void> {
+  if (revocationTablesEnsured) return;
+  await execute(`
+    CREATE TABLE IF NOT EXISTS user_token_revocations (
+      user_id BIGINT PRIMARY KEY,
+      token_version INT NOT NULL DEFAULT 1,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )
+  `);
+  await execute(`
+    CREATE TABLE IF NOT EXISTS revoked_access_tokens (
+      jti_hash VARCHAR(64) PRIMARY KEY,
+      expires_at DATETIME NOT NULL,
+      INDEX idx_rat_exp (expires_at)
+    )
+  `);
+  revocationTablesEnsured = true;
+}
+
+export function isAccessTokenVersionValid(
+  payloadTv: number | undefined,
+  currentTokenVersion: number
+): boolean {
+  if (typeof payloadTv !== "number" || !Number.isInteger(payloadTv) || payloadTv < 1) {
+    return false;
+  }
+  return payloadTv >= currentTokenVersion;
+}
+
+export async function revokeAllUserTokens(userId: number): Promise<void> {
+  await ensureTokenRevocationTables();
+  await execute(
+    `INSERT INTO user_token_revocations (user_id, token_version)
+     VALUES (?, 2)
+     ON DUPLICATE KEY UPDATE token_version = token_version + 1`,
+    [userId]
+  );
+  await execute("DELETE FROM refresh_tokens WHERE user_id = ?", [userId]).catch(() => {});
+  await execute("DELETE FROM session_activity WHERE user_id = ?", [userId]).catch(() => {});
+}
+
+export async function revokeSingleAccessToken(rawToken: string): Promise<void> {
+  const payload = await verifyAccessToken(rawToken);
+  if (!payload?.jti) return;
+  await ensureTokenRevocationTables();
+  const jtiHash = crypto.createHash("sha256").update(payload.jti).digest("hex");
+  const expiresAt = payload.exp
+    ? new Date(payload.exp * 1000)
+    : new Date(Date.now() + getAccessExpirationMs());
+  await execute(
+    `INSERT IGNORE INTO revoked_access_tokens (jti_hash, expires_at) VALUES (?, ?)`,
+    [jtiHash, expiresAt]
+  ).catch(() => {});
+  // Opportunistic cleanup of expired JTIs
+  await execute("DELETE FROM revoked_access_tokens WHERE expires_at <= NOW()").catch(() => {});
 }
 
 function getJwtSecret(): Uint8Array {
@@ -63,7 +125,8 @@ export function hashRefreshToken(token: string): string {
 export async function signAccessToken(
   email: string,
   roles: string[],
-  maxLifetimeMs?: number
+  maxLifetimeMs?: number,
+  tokenVersion = 1
 ): Promise<string> {
   const secret = getJwtSecret();
   const effectiveMs =
@@ -72,9 +135,10 @@ export async function signAccessToken(
       : getAccessExpirationMs();
   const expirationSeconds = Math.floor(effectiveMs / 1000);
 
-  return new SignJWT({ roles })
+  return new SignJWT({ roles, tv: tokenVersion })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(email)
+    .setJti(crypto.randomUUID())
     .setIssuedAt()
     .setExpirationTime(`${expirationSeconds}s`)
     .sign(secret);
@@ -89,12 +153,20 @@ export async function verifyAccessToken(
       algorithms: ["HS256"],
     });
     if (!payload.sub) return null;
+    if (typeof payload.tv !== "number" || !Number.isInteger(payload.tv) || payload.tv < 1) {
+      return null;
+    }
+    if (typeof payload.jti !== "string" || payload.jti.length < 16) {
+      return null;
+    }
     const roles = Array.isArray(payload.roles)
       ? payload.roles.map(String)
       : [];
     return {
       sub: payload.sub,
       roles,
+      tv: payload.tv,
+      jti: payload.jti,
       iat: payload.iat,
       exp: payload.exp,
     };
@@ -128,16 +200,20 @@ interface UserRow extends RowDataPacket {
   phone: string | null;
   is_active: number;
   role_name: string | null;
+  token_version: number | null;
 }
 
 export async function getUserByEmailWithRoles(
   email: string
 ): Promise<(AuthUser & { passwordHash: string }) | null> {
+  await ensureTokenRevocationTables();
   const rows = await query<(UserRow & { password_hash: string })[]>(
-    `SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.phone, u.is_active, r.name AS role_name
+    `SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.phone, u.is_active, r.name AS role_name,
+            COALESCE(utr.token_version, 1) AS token_version
      FROM users u
      LEFT JOIN user_roles ur ON ur.user_id = u.id
      LEFT JOIN roles r ON r.id = ur.role_id
+     LEFT JOIN user_token_revocations utr ON utr.user_id = u.id
      WHERE LOWER(u.email) = LOWER(?)`,
     [email]
   );
@@ -147,12 +223,15 @@ export async function getUserByEmailWithRoles(
 export async function getUserByPhoneWithRoles(
   phone: string
 ): Promise<(AuthUser & { passwordHash: string }) | null> {
+  await ensureTokenRevocationTables();
   const digits = phone.replace(/^\+91/, "").trim();
   const rows = await query<(UserRow & { password_hash: string })[]>(
-    `SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.phone, u.is_active, r.name AS role_name
+    `SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.phone, u.is_active, r.name AS role_name,
+            COALESCE(utr.token_version, 1) AS token_version
      FROM users u
      LEFT JOIN user_roles ur ON ur.user_id = u.id
      LEFT JOIN roles r ON r.id = ur.role_id
+     LEFT JOIN user_token_revocations utr ON utr.user_id = u.id
      WHERE u.phone = ?`,
     [digits]
   );
@@ -192,6 +271,7 @@ async function mapUserRowsWithPermissions(
     isActive: Boolean(first.is_active),
     roles,
     permissions,
+    tokenVersion: Number(first.token_version ?? 1),
   };
 }
 
@@ -205,6 +285,23 @@ export async function getAuthUser(
 
   const user = await getUserByEmailWithRoles(payload.sub);
   if (!user || !user.isActive) return null;
+
+  if (!isAccessTokenVersionValid(payload.tv, user.tokenVersion ?? 1)) {
+    return null;
+  }
+
+  if (!payload.jti) return null;
+  try {
+    const jtiHash = crypto.createHash("sha256").update(payload.jti).digest("hex");
+    const revoked = await queryOne<RowDataPacket>(
+      "SELECT jti_hash FROM revoked_access_tokens WHERE jti_hash = ? AND expires_at > NOW() LIMIT 1",
+      [jtiHash]
+    );
+    if (revoked) return null;
+  } catch {
+    // Fail closed if revocation store cannot be verified
+    return null;
+  }
 
   const { passwordHash: _, ...safeUser } = user;
   return safeUser;

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, revokeAllUserTokens } from "@/lib/auth";
 import { execute, queryOne } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
@@ -37,8 +37,7 @@ export async function PATCH(
     ]);
 
     if (nextActive === 0) {
-      await execute("DELETE FROM session_activity WHERE user_id = ? AND portal = 'CUSTOMER'", [cust.user_id]).catch(() => {});
-      await execute("DELETE FROM refresh_tokens WHERE user_id = ?", [cust.user_id]).catch(() => {});
+      await revokeAllUserTokens(cust.user_id).catch(() => {});
     }
 
     return ok({ id: Number(id), isActive: Boolean(nextActive) }, "Customer status updated");

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, ok, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { execute, queryOne } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
@@ -17,7 +17,7 @@ const pricingSchema = z.object({
 });
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, ["PRODUCT_VIEW", "MANAGE_PRODUCTS", "MANAGE_PRICING"]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   try {
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, ["MANAGE_PRICING", "MANAGE_PRODUCTS", "PRODUCT_EDIT"]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   try {

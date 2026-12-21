@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import { getOrderStatusLabel, resolvePaymentDisplay } from "@/lib/order-payment-display";
 import type { RowDataPacket } from "mysql2/promise";
@@ -9,7 +9,7 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, ["ORDER_VIEW", "ORDER_EDIT", "MANAGE_ORDERS"]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const { id } = await context.params;
