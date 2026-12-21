@@ -44,8 +44,9 @@ export async function POST(request: NextRequest) {
       return badRequest("Product is currently out of stock");
     }
     if (msg.startsWith("INSUFFICIENT_STOCK:")) {
-      const stock = msg.split(":")[1];
-      return badRequest(`Only ${stock} units available in stock`);
+      return badRequest(
+        "Sorry, the requested quantity is currently unavailable. Please reduce the quantity or choose another option."
+      );
     }
     console.error("Add cart item error:", err);
     return serverError("Failed to add item to cart");

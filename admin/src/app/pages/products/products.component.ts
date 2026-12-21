@@ -8,6 +8,20 @@ import { environment } from '../../../environments/environment';
 import { AdminAuthService } from '../../core/services/admin-auth.service';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { PaginationComponent } from '../../components/pagination/pagination.component';
+import {
+  addOptionValueChip,
+  applyBulkEditToVariants,
+  applyCombinationsToVariants,
+  buildComboKey,
+  buildCombinationPreviews,
+  BulkEditAction,
+  computeTotalCombinationsCount,
+  MAX_VARIANT_COMBINATIONS,
+  validateOptionName,
+  WizardCombinationPreview,
+  WizardOptionGroup,
+  WizardVariantRow,
+} from './variant-wizard.util';
 
 export interface ProductItem {
   id: number;
@@ -28,7 +42,12 @@ export interface ProductItem {
   inStock?: boolean;
   availableStock?: number;
   stock?: number;
+  hasVariants?: boolean;
+  variants?: any[];
 }
+
+export type VariantAttributeConfig = WizardOptionGroup;
+export type AdminVariantRow = WizardVariantRow;
 
 export interface TaxConfigItem {
   id: number;
@@ -75,6 +94,34 @@ export class ProductsComponent implements OnInit {
   selectedProductForRestore: ProductItem | null = null;
   isRestoringProduct = false;
   restoreErrorMessage = '';
+
+  // Product Variants Management Modal State
+  showVariantsModal = false;
+  selectedVariantsProduct: ProductItem | null = null;
+  isLoadingVariants = false;
+  isSavingVariants = false;
+  variantHasVariants = false;
+  variantAttributes: VariantAttributeConfig[] = [];
+  variantRows: AdminVariantRow[] = [];
+  variantsErrorMessage = '';
+  variantsSuccessMessage = '';
+  uploadingVariantIndex: number | null = null;
+
+  // Step 3: Combination Preview & Regeneration Guard
+  readonly maxVariantCombinations = MAX_VARIANT_COMBINATIONS;
+  combinationPreviews: WizardCombinationPreview[] = [];
+  excludedComboKeys = new Set<string>();
+  showRegenChoiceModal = false;
+
+  // Step 4: Search & Sort Variants
+  variantSearchQuery = '';
+  variantSortBy: 'default' | 'name-asc' | 'price-asc' | 'stock-asc' = 'default';
+
+  // Step 5: Bulk Edit Toolbar
+  bulkActionType: 'SET_SELLING_PRICE' | 'SET_MRP' | 'SET_STOCK' | 'ACTIVATE' | 'DEACTIVATE' | 'GENERATE_SKUS' = 'SET_SELLING_PRICE';
+  bulkNumericValue: number | null = null;
+  bulkSkuPrefix = '';
+  bulkConfirmPending = false;
 
   // Catalog Pagination
   catalogPage = 0;
@@ -1280,5 +1327,450 @@ export class ProductsComponent implements OnInit {
         this.galleryErrorMessage = err.error?.message || 'Failed to delete image.';
       }
     });
+  }
+
+  // --- Product Variants & Options Management (5-Step Guided Wizard) ---
+  openVariantsModal(p: ProductItem): void {
+    this.selectedVariantsProduct = p;
+    this.showVariantsModal = true;
+    this.isLoadingVariants = true;
+    this.variantsErrorMessage = '';
+    this.variantsSuccessMessage = '';
+    this.variantHasVariants = Boolean(p.hasVariants || (p.variants && p.variants.length > 0));
+    this.variantAttributes = [];
+    this.variantRows = [];
+    this.combinationPreviews = [];
+    this.excludedComboKeys.clear();
+    this.showRegenChoiceModal = false;
+    this.variantSearchQuery = '';
+    this.variantSortBy = 'default';
+    this.bulkSkuPrefix = p.sku || 'SKU';
+    this.bulkConfirmPending = false;
+
+    this.http.get<any>(`${environment.apiUrl}/admin/products/${p.id}/variants`).subscribe({
+      next: (res) => {
+        this.isLoadingVariants = false;
+        const d = res?.data;
+        if (d) {
+          this.variantHasVariants = Boolean(d.hasVariants);
+          this.variantAttributes = (d.attributes || []).map((a: any) => ({
+            name: a.name || '',
+            values: Array.isArray(a.values) ? a.values : [],
+            draftValue: '',
+          }));
+          this.variantRows = (d.variants || []).map((v: any) => ({
+            id: v.id,
+            sku: v.sku || '',
+            variantName: v.variantName || '',
+            attributes: v.attributes || {},
+            mrp: Number(v.mrp ?? v.sellingPrice ?? 0),
+            sellingPrice: Number(v.sellingPrice ?? 0),
+            stock: Number(v.stock ?? 0),
+            imageUrl: v.imageUrl || null,
+            isActive: v.isActive !== false,
+            orderRefCount: Number(v.orderRefCount || 0),
+            selected: false,
+          }));
+          this.refreshCombinationPreview();
+        }
+      },
+      error: (err) => {
+        this.isLoadingVariants = false;
+        this.variantsErrorMessage = err?.error?.message || 'Failed to load variants.';
+      },
+    });
+  }
+
+  closeVariantsModal(): void {
+    if (this.isSavingVariants) return;
+    this.showVariantsModal = false;
+    this.selectedVariantsProduct = null;
+    this.variantsErrorMessage = '';
+    this.variantsSuccessMessage = '';
+    this.showRegenChoiceModal = false;
+    this.bulkConfirmPending = false;
+  }
+
+  addVariantAttribute(): void {
+    this.variantsErrorMessage = '';
+    this.variantAttributes.push({ name: '', values: [], draftValue: '' });
+  }
+
+  applyPresetOptionName(idx: number, preset: string): void {
+    this.variantsErrorMessage = '';
+    const check = validateOptionName(this.variantAttributes, idx, preset);
+    if (!check.ok) {
+      this.variantsErrorMessage = check.error || 'Duplicate option name.';
+      return;
+    }
+    this.variantAttributes[idx].name = check.normalized;
+    this.refreshCombinationPreview();
+  }
+
+  onOptionNameBlur(idx: number): void {
+    const attr = this.variantAttributes[idx];
+    if (!attr) return;
+    if (!attr.name.trim()) return;
+    const check = validateOptionName(this.variantAttributes, idx, attr.name);
+    if (!check.ok) {
+      this.variantsErrorMessage = check.error || 'Duplicate option name.';
+      attr.name = '';
+      return;
+    }
+    this.variantsErrorMessage = '';
+    attr.name = check.normalized;
+    this.refreshCombinationPreview();
+  }
+
+  removeVariantAttribute(idx: number): void {
+    this.variantAttributes.splice(idx, 1);
+    this.variantsErrorMessage = '';
+    this.refreshCombinationPreview();
+  }
+
+  addChoiceChip(attrIndex: number, event?: Event): void {
+    if (event) event.preventDefault();
+    const attr = this.variantAttributes[attrIndex];
+    if (!attr) return;
+    this.variantsErrorMessage = '';
+    if (!attr.name.trim()) {
+      this.variantsErrorMessage = 'Please enter an option name (e.g. Flavour or Quantity) before adding choices.';
+      return;
+    }
+    const res = addOptionValueChip(attr, attr.draftValue || '');
+    if (!res.ok) {
+      this.variantsErrorMessage = res.error || 'Invalid choice value.';
+      return;
+    }
+    attr.values = res.values;
+    attr.draftValue = '';
+    this.refreshCombinationPreview();
+  }
+
+  removeChoiceChip(attrIndex: number, valIndex: number): void {
+    const attr = this.variantAttributes[attrIndex];
+    if (!attr) return;
+    attr.values.splice(valIndex, 1);
+    this.refreshCombinationPreview();
+  }
+
+  get validWizardOptions(): VariantAttributeConfig[] {
+    return this.variantAttributes.filter((o) => o.name.trim().length > 0 && o.values.length > 0);
+  }
+
+  get totalPossibleCombinations(): number {
+    return computeTotalCombinationsCount(this.variantAttributes);
+  }
+
+  get includedPreviewCount(): number {
+    return this.combinationPreviews.filter((p) => !p.excluded).length;
+  }
+
+  get excludedPreviewCount(): number {
+    return this.combinationPreviews.filter((p) => p.excluded).length;
+  }
+
+  refreshCombinationPreview(): void {
+    const res = buildCombinationPreviews(
+      this.variantAttributes,
+      this.variantRows,
+      this.excludedComboKeys
+    );
+    this.combinationPreviews = res.combinations;
+  }
+
+  togglePreviewExclusion(preview: WizardCombinationPreview): void {
+    if (this.excludedComboKeys.has(preview.key)) {
+      this.excludedComboKeys.delete(preview.key);
+      preview.excluded = false;
+    } else {
+      this.excludedComboKeys.add(preview.key);
+      preview.excluded = true;
+    }
+  }
+
+  restoreAllExcludedCombinations(): void {
+    this.excludedComboKeys.clear();
+    this.combinationPreviews.forEach((p) => (p.excluded = false));
+  }
+
+  requestGenerateCombinations(): void {
+    this.variantsErrorMessage = '';
+    if (this.totalPossibleCombinations === 0) {
+      this.variantsErrorMessage = 'Add at least one option name and one choice value first.';
+      return;
+    }
+    if (this.totalPossibleCombinations > this.maxVariantCombinations) {
+      this.variantsErrorMessage = `Too many combinations (${this.totalPossibleCombinations}). Maximum allowed per batch is ${this.maxVariantCombinations}.`;
+      return;
+    }
+    if (this.includedPreviewCount === 0) {
+      this.variantsErrorMessage = 'All combinations are excluded. Restore at least one combination to generate.';
+      return;
+    }
+
+    if (this.variantRows.length > 0) {
+      this.showRegenChoiceModal = true;
+      return;
+    }
+    this.applyGeneratedCombinations('preserve');
+  }
+
+  applyGeneratedCombinations(mode: 'preserve' | 'replace-unreferenced'): void {
+    this.showRegenChoiceModal = false;
+    this.variantHasVariants = true;
+    const baseSelling = Number(this.selectedVariantsProduct?.discountedPrice ?? this.selectedVariantsProduct?.basePrice ?? 0);
+    const baseMrp = Number(this.selectedVariantsProduct?.basePrice ?? baseSelling);
+    const res = applyCombinationsToVariants({
+      previews: this.combinationPreviews,
+      existingVariants: this.variantRows,
+      baseSku: this.selectedVariantsProduct?.sku || 'SKU',
+      defaultMrp: baseMrp,
+      defaultSellingPrice: baseSelling,
+      mode,
+    });
+    this.variantRows = res.variants;
+    this.refreshCombinationPreview();
+    if (res.skippedReferencedCount > 0) {
+      this.variantsSuccessMessage = `Updated combinations (${res.addedCount} added; ${res.skippedReferencedCount} existing order-referenced variant(s) preserved).`;
+    } else if (res.addedCount > 0) {
+      this.variantsSuccessMessage = `Added ${res.addedCount} new variant combination(s). Review pricing and stock below.`;
+    } else {
+      this.variantsSuccessMessage = 'All selected combinations are already in your variant list.';
+    }
+    setTimeout(() => (this.variantsSuccessMessage = ''), 4000);
+  }
+
+  get filteredAndSortedVariants(): AdminVariantRow[] {
+    let list = [...this.variantRows];
+    const q = this.variantSearchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (v) =>
+          (v.variantName || '').toLowerCase().includes(q) ||
+          (v.sku || '').toLowerCase().includes(q) ||
+          Object.values(v.attributes || {}).some((val) => val.toLowerCase().includes(q))
+      );
+    }
+    if (this.variantSortBy === 'name-asc') {
+      list.sort((a, b) => (a.variantName || a.sku).localeCompare(b.variantName || b.sku));
+    } else if (this.variantSortBy === 'price-asc') {
+      list.sort((a, b) => a.sellingPrice - b.sellingPrice);
+    } else if (this.variantSortBy === 'stock-asc') {
+      list.sort((a, b) => a.stock - b.stock);
+    }
+    return list;
+  }
+
+  get selectedVariantCount(): number {
+    return this.variantRows.filter((v) => v.selected).length;
+  }
+
+  get allVisibleVariantsSelected(): boolean {
+    const visible = this.filteredAndSortedVariants;
+    return visible.length > 0 && visible.every((v) => v.selected);
+  }
+
+  toggleSelectAllVisibleVariants(checked: boolean): void {
+    this.filteredAndSortedVariants.forEach((v) => (v.selected = checked));
+    this.bulkConfirmPending = false;
+  }
+
+  requestBulkEditApply(): void {
+    this.variantsErrorMessage = '';
+    if (this.selectedVariantCount === 0) {
+      this.variantsErrorMessage = 'Select at least one variant to bulk edit.';
+      return;
+    }
+    this.bulkConfirmPending = true;
+  }
+
+  confirmBulkEditApply(): void {
+    this.bulkConfirmPending = false;
+    this.variantsErrorMessage = '';
+    let action: BulkEditAction;
+    if (this.bulkActionType === 'SET_SELLING_PRICE') {
+      action = { type: 'SET_SELLING_PRICE', value: Number(this.bulkNumericValue) };
+    } else if (this.bulkActionType === 'SET_MRP') {
+      action = { type: 'SET_MRP', value: Number(this.bulkNumericValue) };
+    } else if (this.bulkActionType === 'SET_STOCK') {
+      action = { type: 'SET_STOCK', value: Number(this.bulkNumericValue) };
+    } else if (this.bulkActionType === 'ACTIVATE') {
+      action = { type: 'SET_ACTIVE', value: true };
+    } else if (this.bulkActionType === 'DEACTIVATE') {
+      action = { type: 'SET_ACTIVE', value: false };
+    } else {
+      action = { type: 'GENERATE_SKUS', baseSku: this.bulkSkuPrefix || this.selectedVariantsProduct?.sku || 'SKU' };
+    }
+
+    const res = applyBulkEditToVariants(this.variantRows, action);
+    if (!res.ok) {
+      this.variantsErrorMessage = res.error || 'Bulk edit failed validation.';
+      return;
+    }
+    this.variantRows = res.variants;
+    this.variantsSuccessMessage = `Updated ${res.updatedCount} selected variant(s). Click "Save Variants & Options" to persist.`;
+    setTimeout(() => (this.variantsSuccessMessage = ''), 4000);
+  }
+
+  addManualVariantRow(): void {
+    this.variantHasVariants = true;
+    const attrs: Record<string, string> = {};
+    for (const a of this.variantAttributes) {
+      if (a.name.trim()) attrs[a.name.trim()] = a.values[0] || '';
+    }
+    const parentSku = this.selectedVariantsProduct?.sku || 'SKU';
+    const baseSelling = Number(this.selectedVariantsProduct?.discountedPrice ?? this.selectedVariantsProduct?.basePrice ?? 100);
+    const baseMrp = Number(this.selectedVariantsProduct?.basePrice ?? baseSelling);
+    this.variantRows.push({
+      id: null,
+      sku: `${parentSku}-V${this.variantRows.length + 1}`,
+      variantName: Object.values(attrs).filter(Boolean).join(' / '),
+      attributes: attrs,
+      mrp: baseMrp > 0 ? baseMrp : 100,
+      sellingPrice: baseSelling > 0 ? baseSelling : 100,
+      stock: 0,
+      imageUrl: null,
+      isActive: true,
+      orderRefCount: 0,
+      selected: false,
+    });
+  }
+
+  moveVariantRow(row: AdminVariantRow, delta: -1 | 1): void {
+    const index = this.variantRows.indexOf(row);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= this.variantRows.length) return;
+    const tmp = this.variantRows[index];
+    this.variantRows[index] = this.variantRows[target];
+    this.variantRows[target] = tmp;
+  }
+
+  removeVariantRow(row: AdminVariantRow): void {
+    if (row?.orderRefCount && row.orderRefCount > 0) {
+      this.variantsErrorMessage = `Variant "${row.sku}" has ${row.orderRefCount} historical order(s). Deactivate it instead of deleting.`;
+      return;
+    }
+    const index = this.variantRows.indexOf(row);
+    if (index >= 0) {
+      this.variantRows.splice(index, 1);
+      this.refreshCombinationPreview();
+    }
+  }
+
+  onVariantImageUpload(event: Event, row: AdminVariantRow): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const index = this.variantRows.indexOf(row);
+    this.uploadingVariantIndex = index;
+    this.variantsErrorMessage = '';
+    const formData = new FormData();
+    formData.append('file', file);
+    this.http.post<any>(`${environment.apiUrl}/admin/media/upload`, formData).subscribe({
+      next: (res) => {
+        this.uploadingVariantIndex = null;
+        const url = res?.data?.url || res?.data?.imageUrl || res?.url;
+        if (url && row) {
+          row.imageUrl = url;
+        }
+        input.value = '';
+      },
+      error: (err) => {
+        this.uploadingVariantIndex = null;
+        this.variantsErrorMessage = err?.error?.message || 'Failed to upload variant image.';
+        input.value = '';
+      },
+    });
+  }
+
+  private buildClientComboKey(attrs: Record<string, string>): string {
+    return buildComboKey(attrs);
+  }
+
+  getVariantDiscountPct(v: AdminVariantRow): number {
+    if (!v.mrp || v.mrp <= 0 || !v.sellingPrice || v.sellingPrice <= 0 || v.mrp <= v.sellingPrice) return 0;
+    return Math.round(((v.mrp - v.sellingPrice) / v.mrp) * 100);
+  }
+
+  saveProductVariants(): void {
+    if (!this.selectedVariantsProduct || this.isSavingVariants) return;
+    this.variantsErrorMessage = '';
+    this.variantsSuccessMessage = '';
+
+    const cleanAttrs = this.variantAttributes
+      .filter((a) => a.name.trim() && a.values.length > 0)
+      .map((a) => ({ name: a.name.trim(), values: a.values }));
+
+    if (this.variantHasVariants && this.variantRows.length === 0) {
+      this.variantsErrorMessage = 'Add at least one variant or switch product type to Simple Product.';
+      return;
+    }
+
+    const skus = new Set<string>();
+    const combos = new Set<string>();
+    for (let i = 0; i < this.variantRows.length; i++) {
+      const r = this.variantRows[i];
+      if (!r.sku.trim()) {
+        this.variantsErrorMessage = `Variant #${i + 1}: SKU is required.`;
+        return;
+      }
+      const skuKey = r.sku.trim().toUpperCase();
+      if (skus.has(skuKey)) {
+        this.variantsErrorMessage = `Duplicate SKU "${r.sku}" in variant list.`;
+        return;
+      }
+      skus.add(skuKey);
+
+      if (!(r.sellingPrice > 0) || !(r.mrp >= r.sellingPrice)) {
+        this.variantsErrorMessage = `Variant "${r.sku}": Selling price must be > 0 and MRP must be >= Selling price.`;
+        return;
+      }
+      if (r.stock < 0 || !Number.isInteger(Number(r.stock))) {
+        this.variantsErrorMessage = `Variant "${r.sku}": Stock must be a non-negative integer.`;
+        return;
+      }
+      const cKey = this.buildClientComboKey(r.attributes) || `name=${(r.variantName || '').trim().toLowerCase()}`;
+      if (combos.has(cKey)) {
+        this.variantsErrorMessage = `Duplicate attribute combination detected for "${r.sku}".`;
+        return;
+      }
+      combos.add(cKey);
+    }
+
+    this.isSavingVariants = true;
+    const payload = {
+      hasVariants: this.variantHasVariants,
+      attributes: cleanAttrs,
+      variants: this.variantRows.map((r, idx) => ({
+        id: r.id || null,
+        sku: r.sku.trim(),
+        variantName: r.variantName?.trim() || Object.values(r.attributes || {}).filter(Boolean).join(' / ') || r.sku.trim(),
+        attributes: r.attributes || {},
+        mrp: Number(r.mrp),
+        sellingPrice: Number(r.sellingPrice),
+        stock: Number(r.stock),
+        imageUrl: r.imageUrl || null,
+        isActive: Boolean(r.isActive),
+        sortOrder: idx,
+      })),
+    };
+
+    this.http
+      .put<any>(`${environment.apiUrl}/admin/products/${this.selectedVariantsProduct.id}/variants`, payload)
+      .subscribe({
+        next: () => {
+          this.isSavingVariants = false;
+          this.variantsSuccessMessage = 'Product variants & options saved successfully!';
+          this.fetchProducts();
+          setTimeout(() => {
+            this.variantsSuccessMessage = '';
+          }, 3500);
+        },
+        error: (err) => {
+          this.isSavingVariants = false;
+          this.variantsErrorMessage = err?.error?.message || 'Failed to save product variants.';
+        },
+      });
   }
 }

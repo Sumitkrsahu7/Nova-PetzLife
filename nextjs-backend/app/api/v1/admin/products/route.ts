@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
 
       const totalElements = ranked.length;
       const pagedRows = ranked.slice(page * size, page * size + size).map((x) => x.row);
-      const content = await hydrateProducts(pagedRows);
+      const content = await hydrateProducts(pagedRows, { includeExactStock: true });
       return ok(
         { content, page, size, totalElements },
         "Admin products fetched"
@@ -115,7 +115,7 @@ export async function GET(request: NextRequest) {
       [...params, size, page * size]
     );
 
-    const content = await hydrateProducts(rows);
+    const content = await hydrateProducts(rows, { includeExactStock: true });
     return ok(
       {
         content,

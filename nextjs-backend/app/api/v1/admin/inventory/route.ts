@@ -14,13 +14,15 @@ export async function GET(request: NextRequest) {
 
   try {
     const rows = await query<RowDataPacket[]>(
-      `SELECT i.id, i.product_id, i.available_stock, i.reserved_stock, i.min_stock_threshold,
+      `SELECT i.id, i.product_id, i.variant_id, i.available_stock, i.reserved_stock, i.min_stock_threshold,
               p.name AS product_name, p.sku, p.pet_type, p.base_price, p.discounted_price,
               p.is_active, COALESCE(p.is_archived, 0) AS is_archived,
+              pv.variant_name, pv.sku AS variant_sku, pv.price AS variant_price, pv.discounted_price AS variant_discounted_price,
               b.name AS brand_name,
               c.name AS category_name
        FROM inventory i
        JOIN products p ON p.id = i.product_id
+       LEFT JOIN product_variants pv ON pv.id = i.variant_id
        LEFT JOIN brands b ON b.id = p.brand_id
        LEFT JOIN categories c ON c.id = p.category_id
        WHERE COALESCE(p.is_archived, 0) = 0
@@ -42,16 +44,20 @@ export async function GET(request: NextRequest) {
         return {
           id: Number(r.id),
           productId: Number(r.product_id),
-          productName: r.product_name,
-          sku: r.sku,
+          variantId: r.variant_id !== null && r.variant_id !== undefined ? Number(r.variant_id) : null,
+          variantName: r.variant_name || null,
+          productName: r.variant_name ? `${r.product_name} (${r.variant_name})` : r.product_name,
+          sku: r.variant_sku || r.sku,
           brandName,
           categoryName,
           petType: r.pet_type || "ALL",
-          basePrice: Number(r.base_price || 0),
+          basePrice: Number(r.variant_price ?? r.base_price ?? 0),
           discountedPrice:
-            r.discounted_price !== null && r.discounted_price !== undefined
-              ? Number(r.discounted_price)
-              : null,
+            r.variant_discounted_price !== null && r.variant_discounted_price !== undefined
+              ? Number(r.variant_discounted_price)
+              : r.discounted_price !== null && r.discounted_price !== undefined
+                ? Number(r.discounted_price)
+                : null,
           isActive: Boolean(r.is_active),
           isArchived: Boolean(r.is_archived),
           availableStock: avail,

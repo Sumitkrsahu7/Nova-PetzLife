@@ -45,7 +45,7 @@ export async function GET(
       [Number(id)]
     );
     if (rows.length === 0) return notFound("Product not found");
-    const [product] = await hydrateProducts(rows);
+    const [product] = await hydrateProducts(rows, { includeExactStock: true });
     return ok(product, "Product fetched");
   } catch (err) {
     console.error("Admin product GET error:", err);

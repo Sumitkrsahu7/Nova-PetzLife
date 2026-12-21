@@ -16,7 +16,10 @@ export interface CartItem {
   quantity: number;
   unitPrice: number;
   totalPrice: number;
-  availableStock: number;
+  availableStock?: number;
+  inStock?: boolean;
+  lowStock?: boolean;
+  canFulfillRequestedQty?: boolean;
   returnAllowed: boolean;
   returnWindowDays: number;
 }
@@ -200,8 +203,8 @@ export class CartService {
         totalPrice: newQty * existing.unitPrice
       };
     } else {
-      const maxStock = typeof details?.availableStock === 'number' ? details.availableStock : 20;
-      const clampedQty = maxStock >= 0 ? Math.min(quantity, maxStock) : quantity;
+      const maxStock = typeof details?.availableStock === 'number' ? details.availableStock : undefined;
+      const clampedQty = maxStock !== undefined && maxStock >= 0 ? Math.min(quantity, maxStock) : quantity;
       if (clampedQty <= 0) {
         return current;
       }
@@ -217,7 +220,7 @@ export class CartService {
         quantity: clampedQty,
         unitPrice,
         totalPrice: unitPrice * clampedQty,
-        availableStock: maxStock,
+        inStock: details?.inStock ?? true,
         returnAllowed: details?.returnAllowed ?? true,
         returnWindowDays: details?.returnWindowDays || 7
       };

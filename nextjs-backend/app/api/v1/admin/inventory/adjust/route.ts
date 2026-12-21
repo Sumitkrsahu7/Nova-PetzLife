@@ -8,6 +8,7 @@ import type { RowDataPacket } from "mysql2/promise";
 const adjustSchema = z.object({
   inventoryId: z.coerce.number().int().positive().optional(),
   productId: z.coerce.number().int().positive().optional(),
+  variantId: z.coerce.number().int().positive().optional(),
   direction: z.enum(["INCREASE", "DECREASE"]).optional(),
   quantity: z.unknown().optional(),
   adjustment: z.unknown().optional(),
@@ -67,15 +68,20 @@ export async function POST(request: NextRequest) {
 
     const [rows] = d.inventoryId
       ? await conn.query<RowDataPacket[]>(
-          "SELECT id, product_id, available_stock, min_stock_threshold FROM inventory WHERE id = ? LIMIT 1 FOR UPDATE",
+          "SELECT id, product_id, variant_id, available_stock, min_stock_threshold FROM inventory WHERE id = ? LIMIT 1 FOR UPDATE",
           [d.inventoryId]
         )
-      : d.productId
+      : d.variantId
         ? await conn.query<RowDataPacket[]>(
-            "SELECT id, product_id, available_stock, min_stock_threshold FROM inventory WHERE product_id = ? LIMIT 1 FOR UPDATE",
-            [d.productId]
+            "SELECT id, product_id, variant_id, available_stock, min_stock_threshold FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE",
+            [d.variantId]
           )
-        : [[] as RowDataPacket[]];
+        : d.productId
+          ? await conn.query<RowDataPacket[]>(
+              "SELECT id, product_id, variant_id, available_stock, min_stock_threshold FROM inventory WHERE product_id = ? AND variant_id IS NULL LIMIT 1 FOR UPDATE",
+              [d.productId]
+            )
+          : [[] as RowDataPacket[]];
 
     const row = rows[0];
     if (!row) {

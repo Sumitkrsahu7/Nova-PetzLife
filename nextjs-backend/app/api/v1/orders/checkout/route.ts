@@ -79,6 +79,9 @@ export async function POST(request: NextRequest) {
     if (msg.startsWith("INSUFFICIENT_STOCK:")) {
       return badRequest(`Insufficient stock for ${msg.split(":")[1]}`);
     }
+    if (msg.startsWith("VARIANT_UNAVAILABLE:")) {
+      return badRequest(`Selected variant for ${msg.split(":")[1]} is no longer available`);
+    }
     if (msg.startsWith("DELIVERY_INELIGIBLE:")) {
       return badRequest(msg.slice("DELIVERY_INELIGIBLE:".length));
     }

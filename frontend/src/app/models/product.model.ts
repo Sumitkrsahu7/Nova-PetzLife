@@ -3,7 +3,8 @@ export interface ProductVariant {
   name: string;
   price: number;
   discountedPrice?: number;
-  stock: number;
+  inStock?: boolean;
+  stock?: number;
 }
 
 export interface ProductCardData {

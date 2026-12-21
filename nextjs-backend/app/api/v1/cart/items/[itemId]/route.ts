@@ -66,9 +66,15 @@ export async function PUT(
               [item.product_id]
             );
         const stock = Number(invRows[0]?.available_stock || 0);
-        if (stock <= 0 || parsed.data.quantity > stock) {
+        if (stock <= 0) {
           await conn.rollback();
-          return badRequest(`Only ${stock} units available in stock`);
+          return badRequest("This item is currently out of stock");
+        }
+        if (parsed.data.quantity > stock) {
+          await conn.rollback();
+          return badRequest(
+            "Sorry, the requested quantity is currently unavailable. Please reduce the quantity or choose another option."
+          );
         }
 
         await conn.execute(

@@ -8,6 +8,21 @@ import { CartService } from '../../core/services/cart.service';
 import { environment } from '../../../environments/environment';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 
+export interface ProductVariantOption {
+  id: number;
+  sku?: string;
+  variantName: string;
+  attributes?: Record<string, string>;
+  price: number;
+  mrp?: number;
+  sellingPrice?: number;
+  discountedPrice?: number | null;
+  discountPercent?: number;
+  imageUrl?: string | null;
+  inStock?: boolean;
+  lowStock?: boolean;
+}
+
 export interface ProductDetail {
   id: number;
   name: string;
@@ -18,13 +33,16 @@ export interface ProductDetail {
   categoryName: string;
   basePrice: number;
   discountedPrice?: number;
+  hasVariants?: boolean;
+  variantAttributes?: { name: string; values: string[] }[];
   petType: string;
   lifeStage: string;
   productType: string;
   images: { id: number; imageUrl: string; altText: string; isPrimary: boolean; viewType?: string }[];
-  variants: { id: number; variantName: string; price: number; discountedPrice?: number; availableStock?: number }[];
+  variants: ProductVariantOption[];
   returnPolicy?: { returnAllowed: boolean; returnWindowDays: number; refundAllowed: boolean; customConditions?: string } | null;
-  availableStock: number;
+  inStock?: boolean;
+  lowStock?: boolean;
 }
 
 @Component({
@@ -40,6 +58,7 @@ export class ProductDetailComponent implements OnInit {
   selectedImageUrl: string = '';
   activeImageIndex: number = 0;
   selectedVariantId: number | null = null;
+  selectedAttributes: Record<string, string> = {};
   quantity: number = 1;
   isLoading: boolean = true;
   isAddingToCart: boolean = false;
@@ -93,8 +112,9 @@ export class ProductDetailComponent implements OnInit {
             this.selectedImageUrl = 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=600&q=80';
           }
           if (this.product.variants && this.product.variants.length > 0) {
-            const firstInStock = this.product.variants.find(v => (v.availableStock ?? 1) > 0);
-            this.selectedVariantId = (firstInStock || this.product.variants[0]).id;
+            const firstInStock = this.product.variants.find(v => v.inStock !== false);
+            const initial = firstInStock || this.product.variants[0];
+            this.applySelectedVariant(initial);
           }
         },
         error: (err) => {
@@ -168,32 +188,96 @@ export class ProductDetailComponent implements OnInit {
   }
 
   selectVariant(variantId: number): void {
-    this.selectedVariantId = variantId;
+    const v = this.product?.variants?.find(x => x.id === variantId);
+    if (v) {
+      this.applySelectedVariant(v);
+    } else {
+      this.selectedVariantId = variantId;
+    }
     this.quantity = 1;
     this.cartMessage = '';
     this.cartError = false;
   }
 
+  private applySelectedVariant(v: ProductVariantOption): void {
+    this.selectedVariantId = v.id;
+    this.selectedAttributes = { ...(v.attributes || {}) };
+    if (v.imageUrl) {
+      this.selectedImageUrl = v.imageUrl;
+    } else if (this.product?.images?.length) {
+      const primaryIdx = this.product.images.findIndex(img => img.isPrimary);
+      const idx = primaryIdx >= 0 ? primaryIdx : 0;
+      this.activeImageIndex = idx;
+      this.selectedImageUrl = this.product.images[idx].imageUrl;
+    }
+  }
+
+  selectAttributeOption(attrName: string, value: string): void {
+    if (!this.product?.variants?.length) return;
+    const candidateAttrs = { ...this.selectedAttributes, [attrName]: value };
+
+    // 1. Exact match with all other currently selected attributes
+    let match = this.product.variants.find(v => {
+      const attrs = v.attributes || {};
+      return Object.entries(candidateAttrs).every(([k, val]) => attrs[k] === val);
+    });
+
+    // 2. Fallback to first valid variant with this attribute value (preferring in-stock)
+    if (!match) {
+      const matchingByAttr = this.product.variants.filter(v => (v.attributes || {})[attrName] === value);
+      match = matchingByAttr.find(v => v.inStock !== false) || matchingByAttr[0];
+    }
+
+    if (match) {
+      this.applySelectedVariant(match);
+      this.quantity = 1;
+      this.cartMessage = '';
+      this.cartError = false;
+    }
+  }
+
+  isAttributeValueAvailable(attrName: string, value: string): boolean {
+    if (!this.product?.variants?.length) return false;
+    return this.product.variants.some(v => (v.attributes || {})[attrName] === value);
+  }
+
+  isAttributeValueInStock(attrName: string, value: string): boolean {
+    if (!this.product?.variants?.length) return false;
+    return this.product.variants.some(
+      v => (v.attributes || {})[attrName] === value && v.inStock !== false
+    );
+  }
+
   get currentDisplayPrice(): number {
     if (!this.product) return 0;
-    if (this.selectedVariantId && this.product.variants) {
-      const v = this.product.variants.find(x => x.id === this.selectedVariantId);
-      if (v) return v.discountedPrice || v.price;
-    }
+    const v = this.activeVariant;
+    if (v) return v.sellingPrice ?? v.discountedPrice ?? v.price;
     return this.product.discountedPrice || this.product.basePrice || 0;
   }
 
   get currentOriginalPrice(): number | null {
     if (!this.product) return null;
-    if (this.selectedVariantId && this.product.variants) {
-      const v = this.product.variants.find(x => x.id === this.selectedVariantId);
-      if (v) {
-        return v.discountedPrice && v.discountedPrice < v.price ? v.price : null;
-      }
+    const v = this.activeVariant;
+    if (v) {
+      const mrp = v.mrp ?? v.price;
+      const selling = v.sellingPrice ?? v.discountedPrice ?? v.price;
+      return mrp > selling ? mrp : null;
     }
     return this.product.discountedPrice && this.product.discountedPrice < this.product.basePrice
       ? this.product.basePrice
       : null;
+  }
+
+  get currentDiscountPercent(): number {
+    const orig = this.currentOriginalPrice;
+    const curr = this.currentDisplayPrice;
+    if (!orig || orig <= 0 || curr <= 0 || orig <= curr) return 0;
+    return Math.round(((orig - curr) / orig) * 100);
+  }
+
+  get currentSku(): string {
+    const v = this.activeVariant;
+    return v?.sku || this.product?.sku || '';
   }
 
   get activeVariant(): any {
@@ -201,34 +285,21 @@ export class ProductDetailComponent implements OnInit {
     return this.product.variants.find(v => v.id === this.selectedVariantId) || this.product.variants[0];
   }
 
-  get maxAvailableStock(): number {
+  get isCurrentInStock(): boolean {
     const v = this.activeVariant;
-    if (v && typeof (v.availableStock ?? v.stock) === 'number') {
-      return Math.max(0, Number(v.availableStock ?? v.stock));
-    }
-    return Math.max(0, Number(this.product?.availableStock ?? 0));
+    if (v) return v.inStock !== false;
+    return this.product?.inStock !== false;
   }
 
-  get currentCartQty(): number {
-    if (!this.product) return 0;
-    const targetVarId = this.selectedVariantId ?? null;
-    const item = (this.cartService.getCurrentCart()?.items || []).find(
-      i => i.productId === this.product!.id && (i.variantId ?? null) === targetVarId
-    );
-    return item?.quantity || 0;
-  }
-
-  get remainingAddableStock(): number {
-    return Math.max(0, this.maxAvailableStock - this.currentCartQty);
+  get isCurrentLowStock(): boolean {
+    const v = this.activeVariant;
+    if (v) return Boolean(v.lowStock);
+    return Boolean(this.product?.lowStock);
   }
 
   incrementQuantity(): void {
-    const cap = Math.max(1, this.remainingAddableStock);
-    if (this.quantity < cap) {
+    if (this.quantity < 100) {
       this.quantity++;
-    } else {
-      this.cartMessage = 'Maximum available stock reached.';
-      setTimeout(() => { this.cartMessage = ''; }, 2500);
     }
   }
 
@@ -244,32 +315,25 @@ export class ProductDetailComponent implements OnInit {
       setTimeout(() => { this.cartMessage = ''; this.cartError = false; }, 3500);
       return;
     }
-    if (this.maxAvailableStock <= 0) {
+    if (!this.isCurrentInStock) {
       this.cartError = true;
       this.cartMessage = 'Out of Stock';
       setTimeout(() => { this.cartMessage = ''; this.cartError = false; }, 3000);
       return;
     }
-    if (this.remainingAddableStock <= 0) {
-      this.cartError = true;
-      this.cartMessage = 'Maximum available stock reached.';
-      setTimeout(() => { this.cartMessage = ''; this.cartError = false; }, 3000);
-      return;
-    }
-    const qtyToAdd = Math.min(Math.max(1, this.quantity), this.remainingAddableStock);
+    const qtyToAdd = Math.max(1, Math.min(100, this.quantity));
     const variant = this.selectedVariantId && this.product.variants
       ? this.product.variants.find(v => v.id === this.selectedVariantId)
       : null;
-    const price = variant ? (variant.discountedPrice || variant.price) : (this.product.discountedPrice || this.product.basePrice);
+    const price = variant ? (variant.sellingPrice ?? variant.discountedPrice ?? variant.price) : (this.product.discountedPrice || this.product.basePrice);
     this.isAddingToCart = true;
     this.cartError = false;
     this.cartService.addItem(this.product.id, this.selectedVariantId || undefined, qtyToAdd, {
       productName: this.product.name,
       brandName: this.product.brandName || 'Nova Petzlife',
-      primaryImageUrl: this.product.images?.[0]?.imageUrl,
+      primaryImageUrl: variant?.imageUrl || this.product.images?.[0]?.imageUrl,
       unitPrice: price,
       variantName: variant?.variantName,
-      availableStock: this.maxAvailableStock,
       returnAllowed: this.product.returnPolicy?.returnAllowed ?? true,
       returnWindowDays: this.product.returnPolicy?.returnWindowDays || 7
     }).subscribe((res) => {

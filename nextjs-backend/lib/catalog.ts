@@ -1,4 +1,5 @@
 import { query } from "./db";
+import { buildCombinationKey, computeDiscountPercent, parseAttributesJson } from "./variants";
 import type { RowDataPacket } from "mysql2/promise";
 
 export interface ProductRow extends RowDataPacket {
@@ -42,13 +43,27 @@ interface VariantRow extends RowDataPacket {
   id: number;
   product_id: number;
   sku: string;
+  barcode?: string | null;
   variant_name: string;
   attributes_json: string | null;
+  combination_key?: string | null;
   price: string | number;
+  mrp?: string | number | null;
   discounted_price: string | number | null;
   weight_grams: number | null;
+  image_url?: string | null;
   is_active: number;
+  sort_order?: number;
   available_stock: number | null;
+}
+
+interface VariantAttrRow extends RowDataPacket {
+  product_id: number;
+  attribute_id: number;
+  attribute_name: string;
+  attr_order: number;
+  value_label: string | null;
+  val_order: number | null;
 }
 
 interface InventoryRow extends RowDataPacket {
@@ -74,12 +89,16 @@ interface ReviewAggRow extends RowDataPacket {
   review_count: number;
 }
 
-export async function hydrateProducts(rows: ProductRow[]) {
+export async function hydrateProducts(
+  rows: ProductRow[],
+  options: { includeExactStock?: boolean } = {}
+) {
+  const includeExactStock = Boolean(options.includeExactStock);
   if (rows.length === 0) return [];
   const ids = rows.map((r) => Number(r.id));
   const placeholders = ids.map(() => "?").join(",");
 
-  const [images, variants, inventories, policies, reviewAggs] = await Promise.all([
+  const [images, variants, attrRows, inventories, policies, reviewAggs] = await Promise.all([
     query<ImageRow[]>(
       `SELECT id, product_id, image_url, alt_text, display_order, is_primary, view_type
        FROM product_images
@@ -88,15 +107,22 @@ export async function hydrateProducts(rows: ProductRow[]) {
       ids
     ),
     query<VariantRow[]>(
-      `SELECT pv.id, pv.product_id, pv.sku, pv.variant_name, pv.attributes_json,
-              pv.price, pv.discounted_price, pv.weight_grams, pv.is_active,
-              COALESCE(i.available_stock, 0) AS available_stock
+      `SELECT pv.*, COALESCE(i.available_stock, 0) AS available_stock
        FROM product_variants pv
        LEFT JOIN inventory i ON i.variant_id = pv.id
        WHERE pv.product_id IN (${placeholders}) AND pv.is_active = 1
        ORDER BY pv.price ASC, pv.id ASC`,
       ids
     ),
+    query<VariantAttrRow[]>(
+      `SELECT pva.product_id, pva.id AS attribute_id, pva.name AS attribute_name,
+              pva.display_order AS attr_order, pvav.value_label, pvav.display_order AS val_order
+       FROM product_variant_attributes pva
+       LEFT JOIN product_variant_attribute_values pvav ON pvav.attribute_id = pva.id
+       WHERE pva.product_id IN (${placeholders})
+       ORDER BY pva.display_order ASC, pva.id ASC, pvav.display_order ASC, pvav.id ASC`,
+      ids
+    ).catch(() => [] as VariantAttrRow[]),
     query<InventoryRow[]>(
       `SELECT product_id, variant_id, available_stock, current_stock
        FROM inventory
@@ -133,6 +159,21 @@ export async function hydrateProducts(rows: ProductRow[]) {
     variantsByProduct.set(Number(v.product_id), list);
   }
 
+  const attrsByProduct = new Map<number, Array<{ name: string; values: string[] }>>();
+  for (const row of attrRows) {
+    const pid = Number(row.product_id);
+    const list = attrsByProduct.get(pid) || [];
+    let attr = list.find((a) => a.name === row.attribute_name);
+    if (!attr) {
+      attr = { name: row.attribute_name, values: [] };
+      list.push(attr);
+      attrsByProduct.set(pid, list);
+    }
+    if (row.value_label && !attr.values.includes(row.value_label)) {
+      attr.values.push(row.value_label);
+    }
+  }
+
   const stockByProduct = new Map<number, number>();
   for (const inv of inventories) {
     const pid = Number(inv.product_id);
@@ -160,10 +201,74 @@ export async function hydrateProducts(rows: ProductRow[]) {
   return rows.map((p) => {
     const pid = Number(p.id);
     const pImages = imagesByProduct.get(pid) || [];
-    const pVariants = variantsByProduct.get(pid) || [];
+    const pVariants = (variantsByProduct.get(pid) || []).sort(
+      (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.price) - Number(b.price) || Number(a.id) - Number(b.id)
+    );
     const totalStock = stockByProduct.get(pid) ?? 0;
     const policy = policyByProduct.get(pid);
     const reviewAgg = reviewByProduct.get(pid);
+
+    const mappedVariants = pVariants.map((v) => {
+      const rawPrice = Number(v.price);
+      const rawDiscounted = v.discounted_price !== null ? Number(v.discounted_price) : null;
+      const rawMrp = v.mrp !== undefined && v.mrp !== null ? Number(v.mrp) : null;
+      const sellingPrice =
+        rawDiscounted !== null && rawDiscounted > 0 && rawDiscounted < rawPrice
+          ? rawDiscounted
+          : rawPrice;
+      const mrp =
+        rawMrp !== null && rawMrp >= sellingPrice
+          ? rawMrp
+          : Math.max(rawPrice, sellingPrice);
+      const attrs = parseAttributesJson(v.attributes_json);
+
+      return {
+        id: Number(v.id),
+        sku: v.sku,
+        barcode: v.barcode || null,
+        variantName: v.variant_name,
+        attributes: attrs,
+        attributesJson: v.attributes_json,
+        combinationKey: v.combination_key || buildCombinationKey(attrs),
+        price: mrp,
+        mrp,
+        sellingPrice,
+        discountedPrice: sellingPrice < mrp ? sellingPrice : rawDiscounted,
+        discountPercent: computeDiscountPercent(sellingPrice, mrp),
+        weightGrams: v.weight_grams !== null ? Number(v.weight_grams) : null,
+        imageUrl: v.image_url || null,
+        inStock: Number(v.available_stock || 0) > 0,
+        lowStock: Number(v.available_stock || 0) > 0 && Number(v.available_stock || 0) <= 5,
+        ...(includeExactStock
+          ? {
+              availableStock: Number(v.available_stock || 0),
+              stock: Number(v.available_stock || 0),
+            }
+          : {}),
+        sortOrder: Number(v.sort_order ?? 0),
+        isActive: Boolean(v.is_active),
+      };
+    });
+
+    // Derive attribute definitions from normalized table or fallback to attributes_json keys
+    let variantAttributes = attrsByProduct.get(pid) || [];
+    if (variantAttributes.length === 0 && mappedVariants.length > 0) {
+      const derived = new Map<string, string[]>();
+      for (const mv of mappedVariants) {
+        for (const [k, val] of Object.entries(mv.attributes)) {
+          const vals = derived.get(k) || [];
+          if (!vals.includes(val)) vals.push(val);
+          derived.set(k, vals);
+        }
+      }
+      variantAttributes = Array.from(derived.entries()).map(([name, values]) => ({ name, values }));
+    }
+
+    const activeSellingPrices = mappedVariants.map((mv) => mv.sellingPrice);
+    const startingPrice =
+      activeSellingPrices.length > 0
+        ? Math.min(...activeSellingPrices)
+        : Number(p.discounted_price ?? p.base_price);
 
     return {
       id: pid,
@@ -175,6 +280,9 @@ export async function hydrateProducts(rows: ProductRow[]) {
       basePrice: Number(p.base_price),
       discountedPrice:
         p.discounted_price !== null ? Number(p.discounted_price) : null,
+      startingPrice,
+      hasVariants: Boolean((p as Record<string, unknown>).has_variants || mappedVariants.length > 0),
+      variantAttributes,
       petType: p.pet_type,
       lifeStage: p.life_stage,
       productType: p.product_type,
@@ -184,8 +292,13 @@ export async function hydrateProducts(rows: ProductRow[]) {
       archivedAt: p.archived_at ? new Date(p.archived_at).toISOString() : null,
       archivedBy: p.archived_by || null,
       inStock: totalStock > 0,
-      availableStock: totalStock,
-      stockQuantity: totalStock,
+      lowStock: totalStock > 0 && totalStock <= 5,
+      ...(includeExactStock
+        ? {
+            availableStock: totalStock,
+            stockQuantity: totalStock,
+          }
+        : {}),
       averageRating: reviewAgg ? reviewAgg.avg : 0,
       reviewCount: reviewAgg ? reviewAgg.count : 0,
       brandName: p.brand_name || null,
@@ -211,19 +324,7 @@ export async function hydrateProducts(rows: ProductRow[]) {
         isPrimary: Boolean(img.is_primary),
         viewType: img.view_type,
       })),
-      variants: pVariants.map((v) => ({
-        id: Number(v.id),
-        sku: v.sku,
-        variantName: v.variant_name,
-        attributesJson: v.attributes_json,
-        price: Number(v.price),
-        discountedPrice:
-          v.discounted_price !== null ? Number(v.discounted_price) : null,
-        weightGrams: v.weight_grams !== null ? Number(v.weight_grams) : null,
-        availableStock: Number(v.available_stock || 0),
-        stock: Number(v.available_stock || 0),
-        isActive: Boolean(v.is_active),
-      })),
+      variants: mappedVariants,
       returnPolicy: policy
         ? {
             returnAllowed: Boolean(policy.return_allowed),
