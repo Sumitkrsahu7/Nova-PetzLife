@@ -160,7 +160,7 @@ export class CartComponent implements OnInit {
   }
 
   get hasUnavailableItems(): boolean {
-    return (this.cart?.items || []).some(i => i.availableStock <= 0 || i.quantity > i.availableStock);
+    return (this.cart?.items || []).some(i => i.inStock === false || i.canFulfillRequestedQty === false);
   }
 
   get totalPayable(): number {

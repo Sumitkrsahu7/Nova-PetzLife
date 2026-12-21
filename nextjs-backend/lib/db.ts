@@ -85,6 +85,10 @@ function createPool(): Pool {
     process.env.DB_NAME || jdbc.database || "nova_petzlife";
   const useSsl =
     process.env.DB_SSL?.toLowerCase() === "true" || Boolean(jdbc.useSsl);
+  const allowPublicKeyRetrieval =
+    !useSsl &&
+    (isLoopbackHost(host) ||
+      process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === "true");
 
   return mysql.createPool({
     host,
@@ -93,6 +97,7 @@ function createPool(): Pool {
     password,
     database,
     ...(useSsl ? { ssl: { rejectUnauthorized } } : {}),
+    ...(allowPublicKeyRetrieval ? { allowPublicKeyRetrieval: true } : {}),
     waitForConnections: true,
     connectionLimit: poolLimit,
     queueLimit: 0,

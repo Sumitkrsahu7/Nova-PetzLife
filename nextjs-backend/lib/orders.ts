@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { AuthUser } from "./auth";
 import { pool, query, queryOne } from "./db";
+import { parseAttributesJson } from "./variants";
 import {
   DEFAULT_PREP_BUFFER_MINUTES,
   evaluateDeliveryEligibility,
@@ -102,14 +103,21 @@ export async function checkoutOrder(
         category_slug: string | null;
         base_price: string | number;
         discounted_price: string | number | null;
+        variant_sku: string | null;
+        variant_name: string | null;
+        variant_attributes_json: string | null;
         variant_price: string | number | null;
+        variant_mrp: string | number | null;
         variant_discounted_price: string | number | null;
+        variant_is_active: number | null;
       })[]
     >(
       `SELECT ci.id, ci.product_id, ci.variant_id, ci.quantity,
               p.name AS product_name, p.sku, b.name AS brand_name,
               p.category_id, c.slug AS category_slug, p.base_price, p.discounted_price,
-              pv.price AS variant_price, pv.discounted_price AS variant_discounted_price
+              pv.sku AS variant_sku, pv.variant_name, pv.attributes_json AS variant_attributes_json,
+              pv.price AS variant_price, pv.mrp AS variant_mrp, pv.discounted_price AS variant_discounted_price,
+              pv.is_active AS variant_is_active
        FROM cart_items ci
        JOIN products p ON p.id = ci.product_id
        LEFT JOIN brands b ON b.id = p.brand_id
@@ -128,6 +136,8 @@ export async function checkoutOrder(
     const preparedItems: Array<{
       productId: number;
       variantId: number | null;
+      variantName: string | null;
+      variantAttributesJson: string | null;
       productName: string;
       brandName: string | null;
       sku: string;
@@ -135,15 +145,23 @@ export async function checkoutOrder(
       categorySlug: string | null;
       quantity: number;
       unitPrice: number;
+      mrpSnapshot: number;
       lineTotal: number;
     }> = [];
 
     for (const ci of cartItems) {
+      if (ci.variant_id !== null && !ci.variant_is_active) {
+        throw new Error(`VARIANT_UNAVAILABLE:${ci.product_name}`);
+      }
       const qty = Number(ci.quantity);
       const unitPrice =
         ci.variant_id !== null
           ? Number(ci.variant_discounted_price ?? ci.variant_price)
           : Number(ci.discounted_price ?? ci.base_price);
+      const mrpSnapshot =
+        ci.variant_id !== null
+          ? Number(ci.variant_mrp ?? ci.variant_price ?? unitPrice)
+          : Number(ci.base_price ?? unitPrice);
       const lineTotal = round2(unitPrice * qty);
       subtotal += lineTotal;
 
@@ -183,13 +201,16 @@ export async function checkoutOrder(
       preparedItems.push({
         productId: Number(ci.product_id),
         variantId: ci.variant_id !== null ? Number(ci.variant_id) : null,
+        variantName: ci.variant_name || null,
+        variantAttributesJson: ci.variant_attributes_json || null,
         productName: ci.product_name,
         brandName: ci.brand_name || "Nova PetzLife",
-        sku: ci.sku || `SKU-${ci.product_id}`,
+        sku: ci.variant_sku || ci.sku || `SKU-${ci.product_id}`,
         categoryId: ci.category_id !== null && ci.category_id !== undefined ? Number(ci.category_id) : null,
         categorySlug: ci.category_slug,
         quantity: qty,
         unitPrice,
+        mrpSnapshot,
         lineTotal,
       });
     }
@@ -755,21 +776,24 @@ export async function checkoutOrder(
 
       await conn.execute(
         `INSERT INTO order_items (
-          order_id, product_id, variant_id, product_name, brand_name, sku,
-          hsn_code, quantity, unit_price, total_price, taxable_amount,
+          order_id, product_id, variant_id, variant_name, variant_attributes_json, product_name, brand_name, sku,
+          hsn_code, quantity, unit_price, mrp_snapshot, total_price, taxable_amount,
           tax_rate, cgst_rate, sgst_rate, igst_rate, tax_amount,
           return_policy_snapshot, refund_policy_snapshot, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
         [
           orderId,
           item.productId,
           item.variantId,
+          item.variantName,
+          item.variantAttributesJson,
           item.productName,
           item.brandName,
           item.sku,
           gst?.hsnCode ?? null,
           item.quantity,
           item.unitPrice,
+          item.mrpSnapshot,
           item.lineTotal,
           gst?.taxableAmount ?? item.lineTotal,
           gst?.taxRate ?? 0,
@@ -878,11 +902,19 @@ export async function getOrderDetailByNumber(
       id: Number(it.id),
       productId: Number(it.product_id),
       variantId: it.variant_id !== null ? Number(it.variant_id) : null,
+      variantName: it.variant_name || null,
+      variantAttributes: parseAttributesJson(
+        it.variant_attributes_json ? String(it.variant_attributes_json) : null
+      ),
       productName: it.product_name,
       brandName: it.brand_name,
       sku: it.sku,
       quantity: Number(it.quantity),
       unitPrice: Number(it.unit_price),
+      mrpSnapshot:
+        it.mrp_snapshot !== undefined && it.mrp_snapshot !== null
+          ? Number(it.mrp_snapshot)
+          : Number(it.unit_price),
       totalPrice: Number(it.total_price),
     })),
     statusHistory: history.map((h) => ({

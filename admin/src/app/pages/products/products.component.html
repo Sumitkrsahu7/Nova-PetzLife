@@ -140,6 +140,9 @@
                 <button *ngIf="canEditProduct" class="btn-sm btn-outline-sm btn-gallery-trigger" (click)="openGalleryModal(p)">
                   🖼️ Gallery
                 </button>
+                <button *ngIf="canEditProduct" class="btn-sm btn-outline-sm" (click)="openVariantsModal(p)">
+                  🎛️ Variants{{ p.variants?.length ? ' (' + p.variants!.length + ')' : '' }}
+                </button>
                 <button *ngIf="canEditProduct" class="btn-sm btn-danger-action" (click)="openRemoveProductModal(p)" title="Archive product from customer catalog">
                   📦 Archive
                 </button>
@@ -910,6 +913,368 @@
             <span *ngIf="!isRestoringProduct">Confirm Restore</span>
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Product Variants & Multi-Option Pricing Modal (5-Step Guided Workflow) -->
+  <div class="modal-backdrop" *ngIf="showVariantsModal" (click)="closeVariantsModal()">
+    <div class="modal-card variants-modal-card" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div>
+          <h3 style="margin: 0; color: #155C3B;">Manage Product Options &amp; Variants</h3>
+          <p *ngIf="selectedVariantsProduct" style="margin: 0.2rem 0 0; font-size: 0.85rem; color: #64748B;">
+            {{ selectedVariantsProduct.name }} • Base SKU: <code>{{ selectedVariantsProduct.sku }}</code>
+          </p>
+        </div>
+        <button class="close-btn" (click)="closeVariantsModal()">&times;</button>
+      </div>
+
+      <div class="modal-body variants-modal-body">
+        <div *ngIf="isLoadingVariants" class="loading">Loading product options...</div>
+
+        <ng-container *ngIf="!isLoadingVariants">
+          <div *ngIf="variantsErrorMessage" class="variants-alert variants-alert-error" role="alert">{{ variantsErrorMessage }}</div>
+          <div *ngIf="variantsSuccessMessage" class="variants-alert variants-alert-success" role="status">{{ variantsSuccessMessage }}</div>
+
+          <!-- STEP 1: Choose Product Type -->
+          <div class="wizard-step-card">
+            <div class="wizard-step-header">
+              <span class="step-pill">Step 1</span>
+              <div>
+                <h4>Choose Product Type</h4>
+                <p>Select whether this product is sold as a single item or has multiple choices.</p>
+              </div>
+            </div>
+
+            <div class="product-type-grid">
+              <label class="product-type-card" [class.selected]="!variantHasVariants">
+                <input type="radio" name="variantProductType" [value]="false" [(ngModel)]="variantHasVariants" />
+                <div class="type-card-body">
+                  <strong>Simple Product</strong>
+                  <span>One product price, one stock quantity, and no customer option selection.</span>
+                </div>
+              </label>
+
+              <label class="product-type-card" [class.selected]="variantHasVariants">
+                <input type="radio" name="variantProductType" [value]="true" [(ngModel)]="variantHasVariants" />
+                <div class="type-card-body">
+                  <strong>Product with Variants</strong>
+                  <span>Different flavours, weights, sizes, or colours — each with its own SKU, MRP, selling price, stock, and image.</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <ng-container *ngIf="variantHasVariants">
+            <!-- STEP 2: Configure Product Options (Chip/Tag Input) -->
+            <div class="wizard-step-card">
+              <div class="wizard-step-header">
+                <span class="step-pill">Step 2</span>
+                <div style="flex: 1;">
+                  <h4>Configure Product Options</h4>
+                  <p>Add options like <strong>Flavour</strong> or <strong>Quantity</strong>, then type each choice and press <strong>Enter</strong> (or click Add).</p>
+                </div>
+                <button type="button" class="btn btn-outline" (click)="addVariantAttribute()">+ Add another option</button>
+              </div>
+
+              <div *ngIf="variantAttributes.length === 0" class="wizard-empty-hint">
+                No options configured yet. Click <strong>+ Add another option</strong> to add options like Flavour, Weight, Size, or Colour.
+              </div>
+
+              <div class="options-grid" *ngIf="variantAttributes.length > 0">
+                <div *ngFor="let attr of variantAttributes; let ai = index" class="option-card">
+                <div class="option-card-top">
+                  <div class="option-name-wrap">
+                    <label>Option {{ ai + 1 }} Name *</label>
+                    <input
+                      type="text"
+                      [(ngModel)]="attr.name"
+                      (blur)="onOptionNameBlur(ai)"
+                      placeholder="e.g. Flavour, Quantity, Size"
+                    />
+                  </div>
+                  <div class="option-presets" *ngIf="!attr.name">
+                    <span>Quick presets:</span>
+                    <button type="button" class="preset-chip" (click)="applyPresetOptionName(ai, 'Flavour')">Flavour</button>
+                    <button type="button" class="preset-chip" (click)="applyPresetOptionName(ai, 'Quantity')">Quantity</button>
+                    <button type="button" class="preset-chip" (click)="applyPresetOptionName(ai, 'Pack Size')">Pack Size</button>
+                    <button type="button" class="preset-chip" (click)="applyPresetOptionName(ai, 'Size')">Size</button>
+                    <button type="button" class="preset-chip" (click)="applyPresetOptionName(ai, 'Colour')">Colour</button>
+                  </div>
+                  <button type="button" class="btn-sm btn-danger" (click)="removeVariantAttribute(ai)">Remove Option</button>
+                </div>
+
+                <div class="option-chips-area">
+                  <label>Available Choices ({{ attr.values.length }})</label>
+                  <div class="chips-list" *ngIf="attr.values.length > 0">
+                    <span *ngFor="let val of attr.values; let vi = index" class="choice-chip">
+                      <span>{{ val }}</span>
+                      <button type="button" class="chip-remove" (click)="removeChoiceChip(ai, vi)" [attr.aria-label]="'Remove ' + val">&times;</button>
+                    </span>
+                  </div>
+                  <div class="chip-input-row">
+                    <input
+                      type="text"
+                      [(ngModel)]="attr.draftValue"
+                      (keydown.enter)="addChoiceChip(ai, $event)"
+                      placeholder="Type a choice and press Enter"
+                    />
+                    <button type="button" class="btn btn-outline btn-compact" (click)="addChoiceChip(ai)">+ Add</button>
+                  </div>
+                </div>
+              </div>
+              </div>
+            </div>
+
+            <!-- STEP 3: Combination Preview & Safe Generation -->
+            <div class="wizard-step-card" *ngIf="validWizardOptions.length > 0">
+              <div class="wizard-step-header">
+                <span class="step-pill">Step 3</span>
+                <div style="flex: 1;">
+                  <h4>Combination Preview</h4>
+                  <p>
+                    <ng-container *ngFor="let o of validWizardOptions; let last = last">
+                      <strong>{{ o.values.length }}</strong> {{ o.name }}<span *ngIf="!last"> × </span>
+                    </ng-container>
+                    = <strong>{{ totalPossibleCombinations }}</strong> possible combination(s)
+                    <span *ngIf="excludedPreviewCount > 0"> ({{ includedPreviewCount }} included, {{ excludedPreviewCount }} excluded)</span>.
+                  </p>
+                </div>
+                <div class="variants-btn-group">
+                  <button *ngIf="excludedPreviewCount > 0" type="button" class="btn btn-outline" (click)="restoreAllExcludedCombinations()">
+                    Restore Excluded ({{ excludedPreviewCount }})
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    (click)="requestGenerateCombinations()"
+                    [disabled]="totalPossibleCombinations > maxVariantCombinations || includedPreviewCount === 0"
+                  >
+                    ⚡ Generate {{ includedPreviewCount }} Variant(s)
+                  </button>
+                </div>
+              </div>
+
+              <div *ngIf="totalPossibleCombinations > maxVariantCombinations" class="variants-alert variants-alert-error">
+                Too many combinations ({{ totalPossibleCombinations }}). Please keep total combinations at or below {{ maxVariantCombinations }} to avoid accidental bulk creation.
+              </div>
+
+              <div *ngIf="combinationPreviews.length > 0" class="preview-chips-grid">
+                <button
+                  *ngFor="let cp of combinationPreviews"
+                  type="button"
+                  class="preview-combo-pill"
+                  [class.excluded]="cp.excluded"
+                  [class.existing]="cp.alreadyExists && !cp.excluded"
+                  (click)="togglePreviewExclusion(cp)"
+                  [title]="cp.excluded ? 'Click to restore this combination' : 'Click to exclude this combination'"
+                >
+                  <span class="combo-status-dot">{{ cp.excluded ? '✕' : (cp.alreadyExists ? '✓' : '+') }}</span>
+                  <span>{{ cp.label }}</span>
+                </button>
+              </div>
+              <p class="preview-helper-note" *ngIf="combinationPreviews.length > 0">
+                Click any combination above to exclude it if you do not sell it (click again to restore). Existing combinations are marked with ✓.
+              </p>
+
+              <!-- Non-destructive Regeneration Choice Banner -->
+              <div *ngIf="showRegenChoiceModal" class="regen-choice-banner">
+                <strong>Existing variants detected ({{ variantRows.length }})</strong>
+                <p>Choose how to apply these combinations without losing your existing prices, SKUs, or stock:</p>
+                <div class="variants-btn-group">
+                  <button type="button" class="btn btn-primary" (click)="applyGeneratedCombinations('preserve')">
+                    Preserve Existing &amp; Add New Only
+                  </button>
+                  <button type="button" class="btn btn-outline" (click)="applyGeneratedCombinations('replace-unreferenced')">
+                    Replace Unordered Variants (Keep Ordered)
+                  </button>
+                  <button type="button" class="btn btn-outline" (click)="showRegenChoiceModal = false">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- STEP 4 & 5: Configure Variant Details + Bulk Edit -->
+            <div class="wizard-step-card">
+              <div class="wizard-step-header">
+                <span class="step-pill">Step 4</span>
+                <div style="flex: 1;">
+                  <h4>Variant Details ({{ variantRows.length }})</h4>
+                  <p>Set each combination's SKU, MRP, selling price, stock, image, and active status.</p>
+                </div>
+                <button type="button" class="btn btn-outline" (click)="addManualVariantRow()">+ Add Combination Manually</button>
+              </div>
+
+              <!-- Search, Sort & Bulk Edit Bar -->
+              <div class="variants-toolbar" *ngIf="variantRows.length > 0">
+                <input
+                  type="text"
+                  [(ngModel)]="variantSearchQuery"
+                  placeholder="Search variants by option or SKU..."
+                  class="toolbar-search"
+                />
+                <select [(ngModel)]="variantSortBy" class="toolbar-select">
+                  <option value="default">Sort: Default Order</option>
+                  <option value="name-asc">Sort: Variant A–Z</option>
+                  <option value="price-asc">Sort: Selling Price Low–High</option>
+                  <option value="stock-asc">Sort: Stock Low–High</option>
+                </select>
+              </div>
+
+              <!-- STEP 5: Bulk Editing Bar -->
+              <div class="bulk-edit-bar" *ngIf="selectedVariantCount > 0">
+                <div class="bulk-summary">
+                  <strong>{{ selectedVariantCount }}</strong> variant(s) selected for bulk edit:
+                </div>
+                <div class="bulk-controls">
+                  <select [(ngModel)]="bulkActionType" (ngModelChange)="bulkConfirmPending = false" class="toolbar-select">
+                    <option value="SET_SELLING_PRICE">Set Selling Price (₹)</option>
+                    <option value="SET_MRP">Set MRP (₹)</option>
+                    <option value="SET_STOCK">Set Stock Quantity</option>
+                    <option value="ACTIVATE">Activate Selected</option>
+                    <option value="DEACTIVATE">Deactivate Selected</option>
+                    <option value="GENERATE_SKUS">Generate SKUs (Prefix)</option>
+                  </select>
+                  <input
+                    *ngIf="bulkActionType === 'SET_SELLING_PRICE' || bulkActionType === 'SET_MRP' || bulkActionType === 'SET_STOCK'"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    [(ngModel)]="bulkNumericValue"
+                    placeholder="Enter value"
+                    class="bulk-val-input"
+                  />
+                  <input
+                    *ngIf="bulkActionType === 'GENERATE_SKUS'"
+                    type="text"
+                    [(ngModel)]="bulkSkuPrefix"
+                    placeholder="SKU Prefix"
+                    class="bulk-val-input"
+                  />
+                  <button *ngIf="!bulkConfirmPending" type="button" class="btn btn-outline" (click)="requestBulkEditApply()">
+                    Apply Bulk Change
+                  </button>
+                  <ng-container *ngIf="bulkConfirmPending">
+                    <button type="button" class="btn btn-primary" (click)="confirmBulkEditApply()">
+                      Confirm Apply to {{ selectedVariantCount }}
+                    </button>
+                    <button type="button" class="btn btn-outline" (click)="bulkConfirmPending = false">Cancel</button>
+                  </ng-container>
+                </div>
+              </div>
+
+              <div *ngIf="variantRows.length === 0" class="wizard-empty-hint">
+                No sellable variants yet. Use <strong>Step 3: Generate Variants</strong> above or click <strong>+ Add Combination Manually</strong>.
+              </div>
+
+              <div class="variants-table-wrap" *ngIf="variantRows.length > 0">
+                <table class="data-table variants-data-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 30px;">
+                        <input
+                          type="checkbox"
+                          [checked]="allVisibleVariantsSelected"
+                          (change)="toggleSelectAllVisibleVariants($any($event.target).checked)"
+                          aria-label="Select all variants"
+                        />
+                      </th>
+                      <th>Variant</th>
+                      <th>SKU *</th>
+                      <th>MRP (₹) *</th>
+                      <th>Selling (₹) *</th>
+                      <th>Discount</th>
+                      <th>Stock *</th>
+                      <th>Image</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let vr of filteredAndSortedVariants; let vi = index">
+                      <td>
+                        <input type="checkbox" [(ngModel)]="vr.selected" (ngModelChange)="bulkConfirmPending = false" aria-label="Select variant" />
+                      </td>
+                      <td class="col-options">
+                        <div class="variant-readable-label" *ngIf="vr.variantName || validWizardOptions.length > 0">
+                          <strong>{{ vr.variantName || 'Custom Variant' }}</strong>
+                        </div>
+                        <div *ngFor="let attr of validWizardOptions" class="option-select-wrap">
+                          <small>{{ attr.name }}:</small>
+                          <select [(ngModel)]="vr.attributes[attr.name]" (ngModelChange)="vr.variantName = ''">
+                            <option *ngFor="let val of attr.values" [value]="val">{{ val }}</option>
+                          </select>
+                        </div>
+                        <input
+                          *ngIf="validWizardOptions.length === 0"
+                          type="text"
+                          [(ngModel)]="vr.variantName"
+                          placeholder="Variant label"
+                          class="v-input"
+                        />
+                      </td>
+                      <td class="col-sku">
+                        <input type="text" [(ngModel)]="vr.sku" class="v-input v-sku-input" />
+                      </td>
+                      <td class="col-price">
+                        <input type="number" min="0.01" step="0.01" [(ngModel)]="vr.mrp" class="v-input v-num-input" />
+                      </td>
+                      <td class="col-price">
+                        <input type="number" min="0.01" step="0.01" [(ngModel)]="vr.sellingPrice" class="v-input v-num-input" />
+                      </td>
+                      <td>
+                        <span *ngIf="getVariantDiscountPct(vr) > 0" class="v-discount-tag">{{ getVariantDiscountPct(vr) }}% OFF</span>
+                        <span *ngIf="getVariantDiscountPct(vr) <= 0" style="color: #94A3B8; font-size: 0.8rem;">—</span>
+                      </td>
+                      <td class="col-stock">
+                        <input type="number" min="0" step="1" [(ngModel)]="vr.stock" class="v-input v-stock-input" />
+                      </td>
+                      <td class="col-img">
+                        <div class="v-img-cell">
+                          <img *ngIf="vr.imageUrl" [src]="vr.imageUrl" alt="Variant" class="v-thumb" />
+                          <label class="btn-sm btn-outline-sm v-upload-lbl">
+                            {{ uploadingVariantIndex === variantRows.indexOf(vr) ? '...' : (vr.imageUrl ? 'Change' : 'Upload') }}
+                            <input type="file" accept="image/*" (change)="onVariantImageUpload($event, vr)" style="display: none;" />
+                          </label>
+                        </div>
+                      </td>
+                      <td class="col-status">
+                        <label class="v-active-toggle">
+                          <input type="checkbox" [(ngModel)]="vr.isActive" />
+                          <span>{{ vr.isActive ? 'Active' : 'Off' }}</span>
+                        </label>
+                      </td>
+                      <td class="col-actions">
+                        <div class="row-action-btns">
+                          <button *ngIf="variantSortBy === 'default' && !variantSearchQuery" type="button" class="btn-sm btn-outline-sm" (click)="moveVariantRow(vr, -1)" [disabled]="variantRows.indexOf(vr) === 0" title="Move up">↑</button>
+                          <button *ngIf="variantSortBy === 'default' && !variantSearchQuery" type="button" class="btn-sm btn-outline-sm" (click)="moveVariantRow(vr, 1)" [disabled]="variantRows.indexOf(vr) === variantRows.length - 1" title="Move down">↓</button>
+                          <button
+                            type="button"
+                            class="btn-sm btn-danger"
+                            (click)="removeVariantRow(vr)"
+                            [disabled]="(vr.orderRefCount || 0) > 0"
+                            [title]="(vr.orderRefCount || 0) > 0 ? 'Referenced by orders — deactivate instead' : 'Remove variant'"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </ng-container>
+
+          <div class="modal-actions variants-modal-footer">
+            <button type="button" class="btn btn-outline" (click)="closeVariantsModal()" [disabled]="isSavingVariants">Close</button>
+            <button type="button" class="btn btn-primary" (click)="saveProductVariants()" [disabled]="isSavingVariants">
+              {{ isSavingVariants ? 'Saving Changes...' : 'Save Options & Variants' }}
+            </button>
+          </div>
+        </ng-container>
       </div>
     </div>
   </div>

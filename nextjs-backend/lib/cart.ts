@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextRequest } from "next/server";
 import { AuthUser, getAuthUser } from "./auth";
 import { execute, pool, query, queryOne } from "./db";
+import { parseAttributesJson } from "./variants";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 export interface CartContext {
@@ -123,7 +124,11 @@ interface CartItemJoinedRow extends RowDataPacket {
   base_price: string | number;
   discounted_price: string | number | null;
   variant_name: string | null;
+  variant_sku: string | null;
+  variant_attributes_json: string | null;
+  variant_image_url: string | null;
   variant_price: string | number | null;
+  variant_mrp: string | number | null;
   variant_discounted_price: string | number | null;
   primary_image_url: string | null;
   available_stock: number;
@@ -136,7 +141,8 @@ export async function getCartDto(cart: CartRow) {
             b.name AS brand_name,
             p.category_id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.base_price, p.discounted_price,
-            pv.variant_name, pv.price AS variant_price, pv.discounted_price AS variant_discounted_price,
+            pv.variant_name, pv.sku AS variant_sku, pv.attributes_json AS variant_attributes_json,
+            pv.image_url AS variant_image_url, pv.price AS variant_price, pv.mrp AS variant_mrp, pv.discounted_price AS variant_discounted_price,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.display_order ASC, pi.id ASC LIMIT 1) AS primary_image_url,
             COALESCE(
               CASE WHEN ci.variant_id IS NOT NULL
@@ -168,6 +174,13 @@ export async function getCartDto(cart: CartRow) {
     subtotal += lineTotal;
     totalItems += qty;
 
+    const resolvedImage = r.variant_image_url || r.primary_image_url;
+    const mrp =
+      r.variant_id !== null
+        ? Number(r.variant_mrp ?? r.variant_price ?? effectivePrice)
+        : Number(r.base_price ?? effectivePrice);
+
+    const avail = Number(r.available_stock || 0);
     return {
       id: Number(r.id),
       productId: Number(r.product_id),
@@ -175,21 +188,24 @@ export async function getCartDto(cart: CartRow) {
       productName: r.product_name,
       productSlug: r.product_slug,
       brandName: (r.brand_name as string) || "Novapetz",
-      sku: r.product_sku,
+      sku: r.variant_sku || r.product_sku,
       categoryId: r.category_id !== null && r.category_id !== undefined ? Number(r.category_id) : null,
       categoryName: (r.category_name as string) || null,
       categorySlug: r.category_slug,
       variantName: r.variant_name,
-      imageUrl: r.primary_image_url,
-      primaryImageUrl: r.primary_image_url,
+      variantAttributes: parseAttributesJson(r.variant_attributes_json),
+      imageUrl: resolvedImage,
+      primaryImageUrl: resolvedImage,
       quantity: qty,
       unitPrice: effectivePrice,
+      mrp,
       lineTotal,
       totalPrice: lineTotal,
       returnAllowed: true,
       returnWindowDays: 7,
-      availableStock: Number(r.available_stock || 0),
-      inStock: Number(r.available_stock || 0) >= qty,
+      inStock: avail > 0,
+      lowStock: avail > 0 && avail <= 5,
+      canFulfillRequestedQty: avail >= qty,
     };
   });
 

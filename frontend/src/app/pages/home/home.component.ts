@@ -156,9 +156,9 @@ export class HomeComponent implements OnInit {
       variants: p.variants?.map((v: any) => ({
         id: v.id,
         name: v.variantName,
-        price: v.price,
+        price: v.sellingPrice ?? v.price,
         discountedPrice: v.discountedPrice,
-        stock: Number(v.availableStock ?? v.stock ?? p.availableStock ?? 0)
+        inStock: v.inStock !== false
       }))
     };
   }
@@ -275,7 +275,7 @@ export class HomeComponent implements OnInit {
       primaryImageUrl: event.product.imageUrl,
       unitPrice: price,
       variantName: event.variant?.name,
-      availableStock: event.variant?.stock ?? event.product.stockQuantity ?? 0,
+      inStock: event.variant ? event.variant.inStock !== false : event.product.inStock,
       returnAllowed: event.product.returnAllowed ?? true,
       returnWindowDays: 7
     }).subscribe();

@@ -56,11 +56,15 @@ export class ProductCardComponent implements OnInit, OnDestroy {
   }
 
   get isOutOfStock(): boolean {
-    return !this.product.inStock || this.maxAvailableStock <= 0;
+    const v = this.activeVariant as any;
+    if (v && typeof v.inStock === 'boolean') {
+      return !v.inStock;
+    }
+    return !this.product.inStock;
   }
 
   get isMaxStockReached(): boolean {
-    return this.maxAvailableStock > 0 && this.cartQuantity >= this.maxAvailableStock;
+    return false;
   }
 
   get cartItem(): CartItem | null {
@@ -107,9 +111,19 @@ export class ProductCardComponent implements OnInit, OnDestroy {
     return this.product.imageUrl;
   }
 
+  get hasMultipleVariantPrices(): boolean {
+    const vars = this.product.variants || [];
+    if (vars.length <= 1) return false;
+    const prices = new Set(vars.map(v => v.discountedPrice || v.price));
+    return prices.size > 1;
+  }
+
   get currentPrice(): number {
-    if (this.activeVariant) {
-      return this.activeVariant.discountedPrice || this.activeVariant.price;
+    if (this.selectedVariant) {
+      return this.selectedVariant.discountedPrice || this.selectedVariant.price;
+    }
+    if (this.product.variants && this.product.variants.length > 0) {
+      return Math.min(...this.product.variants.map(v => v.discountedPrice || v.price));
     }
     return this.product.discountedPrice || this.product.price;
   }

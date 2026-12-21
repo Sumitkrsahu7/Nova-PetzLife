@@ -127,12 +127,18 @@ export async function GET(
           return {
             id: Number(it.id),
             productId: Number(it.product_id),
+            variantId: it.variant_id !== null && it.variant_id !== undefined ? Number(it.variant_id) : null,
             productName: it.product_name || it.joined_product_name || "Item",
             brandName: it.brand_name || "Novapetz",
             sku: it.sku || it.joined_sku || "",
             variantLabel: it.variant_name || null,
+            variantAttributesJson: it.variant_attributes_json || null,
             quantity: Number(it.quantity),
             unitPrice: Number(it.unit_price),
+            mrpSnapshot:
+              it.mrp_snapshot !== undefined && it.mrp_snapshot !== null
+                ? Number(it.mrp_snapshot)
+                : Number(it.unit_price),
             totalPrice: calcTotal,
             lineTotal: calcTotal,
             returnPolicySnapshot: it.return_policy_snapshot || "",
