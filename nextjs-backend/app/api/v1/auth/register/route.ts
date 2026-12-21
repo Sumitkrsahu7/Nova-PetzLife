@@ -60,6 +60,12 @@ export async function POST(request: NextRequest) {
     const { password, firstName, lastName, phone } = parsed.data;
     const email = rawEmail || `${phone}@mobile.novapetzlife.local`;
 
+    // Verify OTP before checking account existence to prevent unauthenticated enumeration
+    const otpCheck = await verifyMobileOtp(phone, "REGISTER", parsed.data.otp, true);
+    if (!otpCheck.ok) {
+      return badRequest(otpCheck.reason || "Invalid or expired mobile OTP");
+    }
+
     if (rawEmail) {
       const [existing] = await conn.query<RowDataPacket[]>(
         "SELECT id FROM users WHERE LOWER(email) = ?",
@@ -76,11 +82,6 @@ export async function POST(request: NextRequest) {
     );
     if (existingPhone.length > 0) {
       return fail("An account with this mobile number already exists", 409);
-    }
-
-    const otpCheck = await verifyMobileOtp(phone, "REGISTER", parsed.data.otp, true);
-    if (!otpCheck.ok) {
-      return badRequest(otpCheck.reason || "Invalid or expired mobile OTP");
     }
 
     await conn.beginTransaction();

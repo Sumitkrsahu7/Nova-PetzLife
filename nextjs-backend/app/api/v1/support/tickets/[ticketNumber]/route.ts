@@ -1,14 +1,28 @@
 import crypto from "crypto";
 import { NextRequest } from "next/server";
-import { forbidden, notFound, ok, serverError } from "@/lib/api-response";
+import { fail, forbidden, notFound, ok, serverError } from "@/lib/api-response";
 import { resolveCartContext } from "@/lib/cart";
 import { query, queryOne } from "@/lib/db";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 import type { RowDataPacket } from "mysql2/promise";
+
+function timingSafeHexEquals(a: string | null, b: string | null | undefined): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+  } catch {
+    return false;
+  }
+}
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ ticketNumber: string }> }
 ) {
+  const rl = await checkRateLimitDistributed(request, "support-ticket-view", 30, 60_000);
+  if (!rl.allowed) {
+    return fail("Too many ticket lookup requests. Please wait.", 429);
+  }
   try {
     const { ticketNumber } = await context.params;
     const ctx = await resolveCartContext(request);
@@ -33,10 +47,10 @@ export async function GET(
     const guestHash = guestToken
       ? crypto.createHash("sha256").update(guestToken).digest("hex")
       : null;
-    const isGuestAuthorized =
-      Boolean(guestHash) &&
-      Boolean(ticket.guest_access_hash) &&
-      guestHash === ticket.guest_access_hash;
+    const isGuestAuthorized = timingSafeHexEquals(
+      guestHash,
+      ticket.guest_access_hash ? String(ticket.guest_access_hash) : null
+    );
 
     if (!isOwner && !isGuestAuthorized) {
       return forbidden("Valid login or Guest Access Key is required to view this ticket");

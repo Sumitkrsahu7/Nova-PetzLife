@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { execute } from "@/lib/db";
 import { loadAdminTicketDetail } from "@/lib/support-tickets";
 
@@ -15,7 +15,7 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, ["CUSTOMER_SUPPORT_VIEW", "CUSTOMER_SUPPORT_EDIT"]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const { id } = await context.params;

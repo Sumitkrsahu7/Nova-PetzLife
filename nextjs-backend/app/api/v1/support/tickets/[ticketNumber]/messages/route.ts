@@ -1,21 +1,33 @@
 import crypto from "crypto";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { badRequest, forbidden, notFound, ok, serverError } from "@/lib/api-response";
+import { badRequest, fail, forbidden, notFound, ok, serverError } from "@/lib/api-response";
 import { resolveCartContext } from "@/lib/cart";
 import { execute, query, queryOne } from "@/lib/db";
+import { checkRateLimitDistributed } from "@/lib/rate-limit";
 import type { RowDataPacket } from "mysql2/promise";
+
+function timingSafeHexEquals(a: string | null, b: string | null | undefined): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+  } catch {
+    return false;
+  }
+}
 
 const replySchema = z.object({
   message: z.string().min(1).max(3000),
-  senderType: z.string().max(20).optional().default("CUSTOMER"),
-  senderId: z.string().max(100).optional().default("Customer"),
 });
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ ticketNumber: string }> }
 ) {
+  const rl = await checkRateLimitDistributed(request, "support-ticket-reply", 20, 60_000);
+  if (!rl.allowed) {
+    return fail("Too many support replies. Please wait before posting again.", 429);
+  }
   try {
     const { ticketNumber } = await context.params;
     const ctx = await resolveCartContext(request);
@@ -43,19 +55,23 @@ export async function POST(
     const guestHash = guestToken
       ? crypto.createHash("sha256").update(guestToken).digest("hex")
       : null;
-    const isGuestAuthorized =
-      Boolean(guestHash) &&
-      Boolean(ticket.guest_access_hash) &&
-      guestHash === ticket.guest_access_hash;
+    const isGuestAuthorized = timingSafeHexEquals(
+      guestHash,
+      ticket.guest_access_hash ? String(ticket.guest_access_hash) : null
+    );
 
     if (!isOwner && !isGuestAuthorized) {
       return forbidden("Valid login or Guest Access Key is required to reply");
     }
 
+    const derivedSenderId = isOwner && ctx.user
+      ? (`${ctx.user.firstName} ${ctx.user.lastName}`.trim() || ctx.user.email).slice(0, 100)
+      : "Guest";
+
     await execute(
       `INSERT INTO support_messages (ticket_id, sender_type, sender_id, message, created_at)
        VALUES (?, 'CUSTOMER', ?, ?, NOW())`,
-      [ticket.id, parsed.data.senderId.slice(0, 100), parsed.data.message.trim()]
+      [ticket.id, derivedSenderId, parsed.data.message.trim()]
     );
 
     await execute("UPDATE support_tickets SET updated_at = NOW() WHERE id = ?", [

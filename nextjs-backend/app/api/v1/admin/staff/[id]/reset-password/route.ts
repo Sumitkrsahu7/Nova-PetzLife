@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response";
-import { hashPassword, requireSuperAdmin } from "@/lib/auth";
+import { hashPassword, requireSuperAdmin, revokeAllUserTokens } from "@/lib/auth";
 import { execute } from "@/lib/db";
 
 const pwdSchema = z.object({
@@ -32,7 +32,7 @@ export async function POST(
       [hash, targetId]
     );
     if (res.affectedRows === 0) return notFound("Staff account not found");
-    await execute("DELETE FROM refresh_tokens WHERE user_id = ?", [targetId]);
+    await revokeAllUserTokens(targetId);
     return ok({ id: targetId }, "Staff password reset");
   } catch (err) {
     console.error("Admin staff reset-password error:", err);

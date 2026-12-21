@@ -1,6 +1,10 @@
 import { NextRequest } from "next/server";
 import { ok, serverError } from "@/lib/api-response";
-import { hashRefreshToken } from "@/lib/auth";
+import {
+  extractBearerToken,
+  hashRefreshToken,
+  revokeSingleAccessToken,
+} from "@/lib/auth";
 import { getClientIp } from "@/lib/rate-limit";
 import {
   AuthPortal,
@@ -39,6 +43,11 @@ export async function POST(request: NextRequest) {
       await execute("DELETE FROM session_activity WHERE token_hash = ?", [
         tokenHash,
       ]).catch(() => {});
+    }
+
+    const accessToken = extractBearerToken(request);
+    if (accessToken) {
+      await revokeSingleAccessToken(accessToken).catch(() => {});
     }
 
     const response = ok(null, "Logged out successfully");

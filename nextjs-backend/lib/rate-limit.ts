@@ -22,8 +22,10 @@ export function getClientIp(request: NextRequest): string {
     return "direct-client";
   }
 
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
+  if (process.env.TRUST_X_REAL_IP === "true") {
+    const realIp = request.headers.get("x-real-ip")?.trim();
+    if (realIp) return realIp;
+  }
 
   const xff = request.headers.get("x-forwarded-for");
   if (xff) {
@@ -77,10 +79,15 @@ export function checkRateLimit(
   keyPrefix: string,
   maxRequests = 30,
   windowMs = 60_000,
-  subjectKey?: string
+  subjectKey?: string,
+  subjectOnly = false
 ): { allowed: boolean; retryAfterSec: number } {
   const ip = getClientIp(request);
-  const key = subjectKey ? `${keyPrefix}:${ip}:${subjectKey}` : `${keyPrefix}:${ip}`;
+  const key = subjectKey
+    ? subjectOnly
+      ? `${keyPrefix}:${subjectKey}`
+      : `${keyPrefix}:${ip}:${subjectKey}`
+    : `${keyPrefix}:${ip}`;
   return checkLocalRateLimit(key, maxRequests, windowMs);
 }
 
@@ -95,10 +102,15 @@ export async function checkRateLimitDistributed(
   keyPrefix: string,
   maxRequests = 30,
   windowMs = 60_000,
-  subjectKey?: string
+  subjectKey?: string,
+  subjectOnly = false
 ): Promise<{ allowed: boolean; retryAfterSec: number; store: "redis" | "memory" }> {
   const ip = getClientIp(request);
-  const key = subjectKey ? `rl:${keyPrefix}:${ip}:${subjectKey}` : `rl:${keyPrefix}:${ip}`;
+  const key = subjectKey
+    ? subjectOnly
+      ? `rl:${keyPrefix}:${subjectKey}`
+      : `rl:${keyPrefix}:${ip}:${subjectKey}`
+    : `rl:${keyPrefix}:${ip}`;
 
   const redisUrl = process.env.REDIS_REST_URL?.trim().replace(/\/+$/, "");
   const redisToken = process.env.REDIS_REST_TOKEN?.trim();
