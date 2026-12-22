@@ -106,6 +106,7 @@
             <td><code>{{ p.sku }}</code></td>
             <td>
               <strong>{{ p.name }}</strong>
+              <span *ngIf="p.variants?.length" class="table-variant-badge">{{ p.variants!.length }} variant{{ p.variants!.length === 1 ? '' : 's' }}</span>
             </td>
             <td>{{ p.brandName }}</td>
             <td><span class="category-badge">{{ p.categoryName }}</span></td>
@@ -134,14 +135,8 @@
                 >
                   {{ p.isActive ? 'Deactivate' : 'Activate' }}
                 </button>
-                <button *ngIf="canEditPricing" class="btn-sm btn-outline-sm" (click)="openPriceModal(p)">
-                  Edit Price
-                </button>
-                <button *ngIf="canEditProduct" class="btn-sm btn-outline-sm btn-gallery-trigger" (click)="openGalleryModal(p)">
-                  🖼️ Gallery
-                </button>
-                <button *ngIf="canEditProduct" class="btn-sm btn-outline-sm" (click)="openVariantsModal(p)">
-                  🎛️ Variants{{ p.variants?.length ? ' (' + p.variants!.length + ')' : '' }}
+                <button *ngIf="canEditProduct || canEditPricing" class="btn-sm btn-edit-product" (click)="openEditProductModal(p, 'basic')">
+                  ✏️ Edit Product
                 </button>
                 <button *ngIf="canEditProduct" class="btn-sm btn-danger-action" (click)="openRemoveProductModal(p)" title="Archive product from customer catalog">
                   📦 Archive
@@ -461,8 +456,8 @@
               </span>
             </td>
             <td>
-              <button *ngIf="canEditPricing" class="btn-sm btn-action" (click)="openPriceModal(p)">
-                Update Price
+              <button *ngIf="canEditPricing" class="btn-sm btn-action" (click)="openEditProductModal(p, 'pricing')">
+                Edit Pricing
               </button>
               <span *ngIf="!canEditPricing" style="font-size: 0.78rem; color: #94a3b8;">View Only</span>
             </td>
@@ -484,29 +479,371 @@
     </div>
   </div>
 
-  <!-- Price Update Modal -->
-  <div *ngIf="showPriceModal" class="modal-backdrop">
-    <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h2>Update Price: {{ selectedPriceProduct?.name }}</h2>
-        <button (click)="showPriceModal = false" class="close-btn">&times;</button>
+  <!-- UNIFIED EDIT PRODUCT MODAL -->
+  <div *ngIf="showEditProductModal" class="modal-backdrop" (click)="closeEditProductModal()">
+    <div class="modal-card modal-xl edit-product-modal-card" (click)="$event.stopPropagation()">
+      <div class="modal-header edit-product-header">
+        <div class="edit-header-info">
+          <div class="edit-header-title-row">
+            <h2>Edit Product</h2>
+            <span class="status-pill" [class.active]="editProductForm.isActive" [class.inactive]="!editProductForm.isActive">
+              {{ editProductForm.isActive ? 'Active' : 'Inactive' }}
+            </span>
+            <span *ngIf="hasUnsavedEditChanges" class="unsaved-pill">Unsaved changes</span>
+          </div>
+          <p class="modal-subtitle">
+            {{ editProductForm.name || editingProductTarget?.name }}
+            <span *ngIf="editProductForm.sku"> • <code>{{ editProductForm.sku }}</code></span>
+          </p>
+        </div>
+        <button type="button" (click)="closeEditProductModal()" class="close-btn" aria-label="Close Edit Product">&times;</button>
       </div>
-      <div class="modal-body">
-        <div *ngIf="priceModalError" class="alert alert-danger">{{ priceModalError }}</div>
-        <form (ngSubmit)="saveQuickPrice()">
-          <div class="form-group">
-            <label>Base / MRP Price (INR) *</label>
-            <input type="number" step="0.01" [(ngModel)]="editBasePrice" name="editBasePrice" required />
+
+      <!-- Section Navigation Tabs -->
+      <div class="edit-product-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          class="edit-tab-btn"
+          [class.active]="editProductTab === 'basic'"
+          (click)="editProductTab = 'basic'"
+        >
+          📝 Basic Information
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="edit-tab-btn"
+          [class.active]="editProductTab === 'pricing'"
+          (click)="editProductTab = 'pricing'"
+        >
+          💰 Pricing &amp; Variants
+          <span class="tab-count-badge" *ngIf="editVariants.length > 0">{{ editVariants.length }}</span>
+        </button>
+        <button
+          *ngIf="canEditProduct"
+          type="button"
+          class="edit-tab-btn"
+          (click)="openVariantsWizardFromEditor()"
+          title="Open Product Options & Combinations Wizard"
+        >
+          🎛️ Variant Options
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="edit-tab-btn"
+          [class.active]="editProductTab === 'gallery'"
+          (click)="editProductTab = 'gallery'"
+        >
+          🖼️ Product Gallery
+          <span class="tab-count-badge">{{ galleryImages.length }}/6</span>
+        </button>
+      </div>
+
+      <div class="modal-body edit-product-body">
+        <div *ngIf="isLoadingEditProduct" class="loading">Loading product details...</div>
+
+        <ng-container *ngIf="!isLoadingEditProduct">
+          <div *ngIf="editProductError" class="alert alert-danger" role="alert">⚠️ {{ editProductError }}</div>
+          <div *ngIf="editProductSuccess" class="alert alert-success" role="status">✓ {{ editProductSuccess }}</div>
+
+          <!-- SECTION A: BASIC INFORMATION -->
+          <div *ngIf="editProductTab === 'basic'" class="edit-section-panel">
+            <div class="form-row">
+              <div class="form-group col" style="flex: 2;">
+                <label>Product Name *</label>
+                <input
+                  type="text"
+                  [(ngModel)]="editProductForm.name"
+                  name="editName"
+                  maxlength="255"
+                  required
+                  placeholder="Enter product name"
+                />
+              </div>
+              <div class="form-group col">
+                <label>SKU *</label>
+                <input
+                  type="text"
+                  [(ngModel)]="editProductForm.sku"
+                  name="editSku"
+                  maxlength="100"
+                  required
+                  placeholder="Product SKU"
+                />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col">
+                <label>Brand *</label>
+                <select [(ngModel)]="editProductForm.brandId" name="editBrandId">
+                  <option *ngFor="let b of brands" [ngValue]="b.id">{{ b.name }}</option>
+                </select>
+              </div>
+              <div class="form-group col">
+                <label>Category *</label>
+                <select [(ngModel)]="editProductForm.categoryId" name="editCategoryId">
+                  <option *ngFor="let c of categories" [ngValue]="c.id">{{ c.name }}</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col">
+                <label>Pet Type</label>
+                <select [(ngModel)]="editProductForm.petType" name="editPetType">
+                  <option value="Dog">Dog</option>
+                  <option value="Cat">Cat</option>
+                  <option value="Bird">Bird</option>
+                  <option value="Small Pet">Small Pet</option>
+                  <option value="All">All Pets</option>
+                </select>
+              </div>
+              <div class="form-group col">
+                <label>Life Stage</label>
+                <select [(ngModel)]="editProductForm.lifeStage" name="editLifeStage">
+                  <option value="Puppy">Puppy / Kitten</option>
+                  <option value="Adult">Adult</option>
+                  <option value="Senior">Senior</option>
+                  <option value="All">All Ages</option>
+                </select>
+              </div>
+              <div class="form-group col">
+                <label>Product Type</label>
+                <input type="text" [(ngModel)]="editProductForm.productType" name="editProductType" placeholder="e.g. Food, Treats, Toy" />
+              </div>
+            </div>
+
+            <div class="form-row edit-status-row">
+              <label class="toggle-check-card">
+                <input type="checkbox" [(ngModel)]="editProductForm.isActive" name="editIsActive" />
+                <span>
+                  <strong>Active in Storefront</strong>
+                  <small>Visible to customers when in stock</small>
+                </span>
+              </label>
+              <label class="toggle-check-card">
+                <input type="checkbox" [(ngModel)]="editProductForm.isFeatured" name="editIsFeatured" />
+                <span>
+                  <strong>Featured Product</strong>
+                  <small>Highlight in homepage featured collections</small>
+                </span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label>Product Description</label>
+              <textarea
+                [(ngModel)]="editProductForm.description"
+                name="editDescription"
+                rows="4"
+                placeholder="Detailed product specifications, nutritional benefits, ingredients..."
+              ></textarea>
+            </div>
           </div>
-          <div class="form-group">
-            <label>Selling / Discounted Price (INR) *</label>
-            <input type="number" step="0.01" [(ngModel)]="editDiscountedPrice" name="editDiscountedPrice" required />
+
+          <!-- SECTION B: PRICING & VARIANTS -->
+          <div *ngIf="editProductTab === 'pricing'" class="edit-section-panel">
+            <div class="edit-pricing-card">
+              <div class="edit-pricing-card-head">
+                <div>
+                  <h4>{{ editHasVariants ? 'Base / Fallback Product Pricing' : 'Product Pricing' }}</h4>
+                  <p *ngIf="editHasVariants" class="section-sub">
+                    This product uses variants. Customer-facing prices come from each active variant below; base pricing is retained as a catalog fallback.
+                  </p>
+                  <p *ngIf="!editHasVariants" class="section-sub">
+                    Set the MRP and selling price for this simple product.
+                  </p>
+                </div>
+                <div class="discount-preview-pill" *ngIf="editSimpleDiscountPct > 0">
+                  {{ editSimpleDiscountPct }}% OFF (Save ₹{{ (editProductForm.basePrice - (editProductForm.discountedPrice || editProductForm.basePrice)).toFixed(0) }})
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group col">
+                  <label>MRP / Base Price (₹) *</label>
+                  <input type="number" step="0.01" min="0.01" [(ngModel)]="editProductForm.basePrice" name="editBasePrice" required />
+                </div>
+                <div class="form-group col">
+                  <label>Selling / Offer Price (₹)</label>
+                  <input type="number" step="0.01" min="0.01" [(ngModel)]="editProductForm.discountedPrice" name="editDiscountedPrice" placeholder="Same as MRP if no discount" />
+                </div>
+              </div>
+            </div>
+
+            <div class="edit-variants-section">
+              <div class="edit-variants-head">
+                <div>
+                  <h4>Product Variants ({{ editVariants.length }})</h4>
+                  <p class="section-sub">
+                    {{ editHasVariants ? 'Edit individual variant SKUs, MRP, selling prices, stock, images, or status.' : 'This is currently a Simple Product with no variants.' }}
+                  </p>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" (click)="openVariantsWizardFromEditor()">
+                  🎛️ {{ editHasVariants ? 'Open Options & Combinations Wizard' : 'Convert to Variant Product' }}
+                </button>
+              </div>
+
+              <div class="variants-table-wrap" *ngIf="editVariants.length > 0">
+                <table class="data-table variants-data-table">
+                  <thead>
+                    <tr>
+                      <th>Variant</th>
+                      <th>SKU *</th>
+                      <th>MRP (₹) *</th>
+                      <th>Selling (₹) *</th>
+                      <th>Discount</th>
+                      <th>Stock *</th>
+                      <th>Image</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let vr of editVariants">
+                      <td class="col-options">
+                        <strong>{{ vr.variantName || 'Variant' }}</strong>
+                        <div class="variant-attr-tags" *ngIf="vr.attributes">
+                          <span class="attr-mini-tag" *ngFor="let entry of vr.attributes | keyvalue">
+                            {{ entry.key }}: {{ entry.value }}
+                          </span>
+                        </div>
+                      </td>
+                      <td class="col-sku">
+                        <input type="text" [(ngModel)]="vr.sku" class="v-input v-sku-input" />
+                      </td>
+                      <td class="col-price">
+                        <input type="number" min="0.01" step="0.01" [(ngModel)]="vr.mrp" class="v-input v-num-input" />
+                      </td>
+                      <td class="col-price">
+                        <input type="number" min="0.01" step="0.01" [(ngModel)]="vr.sellingPrice" class="v-input v-num-input" />
+                      </td>
+                      <td>
+                        <span *ngIf="getVariantDiscountPct(vr) > 0" class="v-discount-tag">{{ getVariantDiscountPct(vr) }}% OFF</span>
+                        <span *ngIf="getVariantDiscountPct(vr) <= 0" style="color: #94A3B8; font-size: 0.8rem;">—</span>
+                      </td>
+                      <td class="col-stock">
+                        <input type="number" min="0" step="1" [(ngModel)]="vr.stock" class="v-input v-stock-input" />
+                      </td>
+                      <td class="col-img">
+                        <div class="v-img-cell">
+                          <img *ngIf="vr.imageUrl" [src]="vr.imageUrl" alt="Variant" class="v-thumb" />
+                          <label class="btn-sm btn-outline-sm v-upload-lbl">
+                            {{ uploadingEditVariantIndex === editVariants.indexOf(vr) ? '...' : (vr.imageUrl ? 'Change' : 'Upload') }}
+                            <input type="file" accept="image/*" (change)="onEditVariantImageUpload($event, vr)" style="display: none;" />
+                          </label>
+                        </div>
+                      </td>
+                      <td class="col-status">
+                        <label class="v-active-toggle">
+                          <input type="checkbox" [(ngModel)]="vr.isActive" />
+                          <span>{{ vr.isActive ? 'Active' : 'Off' }}</span>
+                        </label>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
-          <div class="modal-actions">
-            <button type="submit" class="btn btn-primary">Save Price</button>
-            <button type="button" (click)="showPriceModal = false" class="btn btn-outline">Cancel</button>
+
+          <!-- SECTION C: PRODUCT GALLERY -->
+          <div *ngIf="editProductTab === 'gallery'" class="edit-section-panel">
+            <div *ngIf="gallerySuccessMessage" class="alert alert-success">{{ gallerySuccessMessage }}</div>
+            <div *ngIf="galleryErrorMessage" class="alert alert-danger">{{ galleryErrorMessage }}</div>
+
+            <div class="gallery-info-bar">
+              <div class="gallery-rules-notice">
+                <span class="notice-badge">Gallery Rule</span>
+                <span>Maintain at least <strong>2 images</strong> (Front &amp; Back) and up to <strong>6 images</strong>. Gallery uploads, reorders, and deletions apply immediately.</span>
+              </div>
+              <span class="gallery-counter-pill" [class.valid]="galleryImages.length >= 2">
+                {{ galleryImages.length }} / 6 Images
+              </span>
+            </div>
+
+            <div class="gallery-add-box" *ngIf="galleryImages.length < 6">
+              <label>Add New Product Image</label>
+              <div class="add-row">
+                <input type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple (change)="onGalleryFileUpload($event)" #galleryFileInput style="display: none;" />
+                <button type="button" class="btn btn-secondary-sm" (click)="galleryFileInput.click()" [disabled]="isUploadingGalleryImage">
+                  {{ isUploadingGalleryImage ? (galleryUploadProgressText || 'Uploading...') : '📁 Upload File(s)' }}
+                </button>
+                <span class="or-separator">or</span>
+                <input type="url" [(ngModel)]="galleryAddUrl" placeholder="Image URL (https://...)" class="url-input" />
+                <input type="text" [(ngModel)]="galleryAddAlt" placeholder="Alt text (optional)" class="alt-input" />
+                <button type="button" class="btn btn-primary-sm" (click)="addGalleryImage()" [disabled]="!galleryAddUrl">
+                  ➕ Add Image
+                </button>
+              </div>
+            </div>
+
+            <div *ngIf="isLoadingGallery" class="loading-state">
+              <span>Loading gallery images...</span>
+            </div>
+
+            <div class="gallery-grid" *ngIf="!isLoadingGallery">
+              <div class="gallery-card" *ngFor="let img of galleryImages; let idx = index">
+                <div class="card-image-wrap">
+                  <img [src]="img.imageUrl" [alt]="img.altText || 'Product Image'" />
+                  <div class="badge-overlay">
+                    <span class="view-tag front" *ngIf="idx === 0">Front View (Primary)</span>
+                    <span class="view-tag back" *ngIf="idx === 1">Back View</span>
+                    <span class="view-tag addl" *ngIf="idx > 1">Image #{{ idx + 1 }}</span>
+                  </div>
+                </div>
+
+                <div class="replace-box" *ngIf="editingGalleryImageId === img.id">
+                  <input type="file" accept="image/*" (change)="onReplaceGalleryFileUpload($event, img.id)" #replaceFileInput style="display: none;" />
+                  <input type="url" [(ngModel)]="replaceImageUrl" placeholder="Replacement Image URL" class="replace-input" />
+                  <div class="replace-btn-group">
+                    <button type="button" class="btn btn-sm btn-secondary-sm" (click)="replaceFileInput.click()" [disabled]="isUploadingGalleryImage">Upload File</button>
+                    <button type="button" class="btn btn-sm btn-primary" (click)="saveReplaceGalleryImage(img.id)">Save</button>
+                    <button type="button" class="btn btn-sm btn-outline" (click)="editingGalleryImageId = null">Cancel</button>
+                  </div>
+                </div>
+
+                <div class="card-controls">
+                  <div class="order-controls">
+                    <button type="button" class="btn-arrow" [disabled]="idx === 0" (click)="moveGalleryImageUp(idx)" title="Move earlier / set as primary">⬆️</button>
+                    <span class="order-num">#{{ idx + 1 }}</span>
+                    <button type="button" class="btn-arrow" [disabled]="idx === galleryImages.length - 1" (click)="moveGalleryImageDown(idx)" title="Move later">⬇️</button>
+                  </div>
+
+                  <div class="edit-controls">
+                    <button type="button" class="btn-gallery-action replace" (click)="startReplaceGalleryImage(img)" title="Replace this image">
+                      🔄 Replace
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-gallery-action delete"
+                      [disabled]="galleryImages.length <= 2"
+                      (click)="deleteGalleryImage(img.id)"
+                      [title]="galleryImages.length <= 2 ? 'Minimum 2 images required (Front & Back)' : 'Delete this image'"
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-        </form>
+        </ng-container>
+      </div>
+
+      <div class="modal-footer edit-product-footer">
+        <div class="footer-status-hint">
+          <span *ngIf="hasUnsavedEditChanges" class="unsaved-text">● Unsaved changes in Basic Info / Pricing</span>
+          <span *ngIf="!hasUnsavedEditChanges" class="saved-text">All Basic Info &amp; Pricing changes up to date</span>
+        </div>
+        <div class="footer-btns">
+          <button type="button" (click)="closeEditProductModal()" class="btn btn-outline" [disabled]="isSavingEditProduct">Cancel</button>
+          <button type="button" (click)="saveUnifiedProduct()" class="btn btn-primary" [disabled]="isSavingEditProduct || isLoadingEditProduct">
+            {{ isSavingEditProduct ? 'Saving Changes...' : 'Save Changes' }}
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -720,110 +1057,6 @@
             <button type="button" class="btn btn-outline" (click)="showAddTaxModal = false">Cancel</button>
           </div>
         </form>
-      </div>
-    </div>
-  </div>
-
-  <!-- GALLERY MODAL FOR EXISTING PRODUCTS -->
-  <div class="modal-backdrop" *ngIf="showGalleryModal" (click)="showGalleryModal = false">
-    <div class="modal-card modal-lg gallery-modal-card" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <div>
-          <h2>🖼️ Product Image Gallery</h2>
-          <p class="modal-subtitle">{{ selectedGalleryProduct?.name }} (SKU: {{ selectedGalleryProduct?.sku }})</p>
-        </div>
-        <button type="button" class="close-btn" (click)="showGalleryModal = false">✕</button>
-      </div>
-
-      <div class="modal-body">
-        <div *ngIf="gallerySuccessMessage" class="alert alert-success">{{ gallerySuccessMessage }}</div>
-        <div *ngIf="galleryErrorMessage" class="alert alert-danger">{{ galleryErrorMessage }}</div>
-
-        <div class="gallery-info-bar">
-          <div class="gallery-rules-notice">
-            <span class="notice-badge">Gallery Rule</span>
-            <span>Every product must maintain at least <strong>2 images</strong> (Front View & Back View). Up to <strong>6 images</strong> allowed.</span>
-          </div>
-          <span class="gallery-counter-pill" [class.valid]="galleryImages.length >= 2">
-            {{ galleryImages.length }} / 6 Images
-          </span>
-        </div>
-
-        <!-- Add Image Section (if < 6) -->
-        <div class="gallery-add-box" *ngIf="galleryImages.length < 6">
-          <label>Add New Product Image</label>
-          <div class="add-row">
-            <input type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple (change)="onGalleryFileUpload($event)" #galleryFileInput style="display: none;" />
-            <button type="button" class="btn btn-secondary-sm" (click)="galleryFileInput.click()" [disabled]="isUploadingGalleryImage">
-              {{ isUploadingGalleryImage ? (galleryUploadProgressText || 'Uploading...') : '📁 Upload File(s)' }}
-            </button>
-            <span class="or-separator">or</span>
-            <input type="url" [(ngModel)]="galleryAddUrl" placeholder="Image URL (https://...)" class="url-input" />
-            <input type="text" [(ngModel)]="galleryAddAlt" placeholder="Alt text (optional)" class="alt-input" />
-            <button type="button" class="btn btn-primary-sm" (click)="addGalleryImage()" [disabled]="!galleryAddUrl">
-              ➕ Add Image
-            </button>
-          </div>
-        </div>
-
-        <div *ngIf="isLoadingGallery" class="loading-state">
-          <span>Loading gallery images...</span>
-        </div>
-
-        <!-- Images Grid -->
-        <div class="gallery-grid" *ngIf="!isLoadingGallery">
-          <div class="gallery-card" *ngFor="let img of galleryImages; let idx = index">
-            <div class="card-image-wrap">
-              <img [src]="img.imageUrl" [alt]="img.altText || 'Product Image'" />
-              <div class="badge-overlay">
-                <span class="view-tag front" *ngIf="idx === 0">Front View (Primary)</span>
-                <span class="view-tag back" *ngIf="idx === 1">Back View</span>
-                <span class="view-tag addl" *ngIf="idx > 1">Image #{{ idx + 1 }}</span>
-              </div>
-            </div>
-
-            <!-- Replace Input Inline -->
-            <div class="replace-box" *ngIf="editingGalleryImageId === img.id">
-              <input type="file" accept="image/*" (change)="onReplaceGalleryFileUpload($event, img.id)" #replaceFileInput style="display: none;" />
-              <input type="url" [(ngModel)]="replaceImageUrl" placeholder="Replacement Image URL" class="replace-input" />
-              <div class="replace-btn-group">
-                <button type="button" class="btn btn-sm btn-secondary-sm" (click)="replaceFileInput.click()" [disabled]="isUploadingGalleryImage">Upload File</button>
-                <button type="button" class="btn btn-sm btn-primary" (click)="saveReplaceGalleryImage(img.id)">Save</button>
-                <button type="button" class="btn btn-sm btn-outline" (click)="editingGalleryImageId = null">Cancel</button>
-              </div>
-            </div>
-
-            <div class="card-controls">
-              <div class="order-controls">
-                <button type="button" class="btn-arrow" [disabled]="idx === 0" (click)="moveGalleryImageUp(idx)" title="Move earlier / set as front">⬆️</button>
-                <span class="order-num">#{{ idx + 1 }}</span>
-                <button type="button" class="btn-arrow" [disabled]="idx === galleryImages.length - 1" (click)="moveGalleryImageDown(idx)" title="Move later">⬇️</button>
-              </div>
-
-              <div class="edit-controls">
-                <button type="button" class="btn-gallery-action replace" (click)="startReplaceGalleryImage(img)" title="Replace this image">
-                  🔄 Replace
-                </button>
-                <button
-                  type="button"
-                  class="btn-gallery-action delete"
-                  [disabled]="galleryImages.length <= 2"
-                  (click)="deleteGalleryImage(img.id)"
-                  [title]="galleryImages.length <= 2 ? 'Minimum 2 images required (Front & Back)' : 'Delete this image'"
-                >
-                  🗑️
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div *ngIf="galleryErrorMessage" class="alert alert-danger modal-bottom-error">
-          ⚠️ {{ galleryErrorMessage }}
-        </div>
-        <div class="modal-actions" style="margin-top: 1.5rem;">
-          <button type="button" class="btn btn-outline" (click)="showGalleryModal = false">Close</button>
-        </div>
       </div>
     </div>
   </div>

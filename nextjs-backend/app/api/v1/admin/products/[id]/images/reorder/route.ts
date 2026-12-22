@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { badRequest, fail, ok, serverError } from "@/lib/api-response";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { execute, query } from "@/lib/db";
 import type { RowDataPacket } from "mysql2/promise";
 
@@ -11,7 +11,10 @@ export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdminPermission(request, [
+    "PRODUCT_EDIT",
+    "MANAGE_PRODUCTS",
+  ]);
   if (!auth.ok) return fail(auth.message, auth.status);
 
   const { id } = await context.params;
