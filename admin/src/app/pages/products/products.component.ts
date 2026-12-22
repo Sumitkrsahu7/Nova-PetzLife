@@ -342,12 +342,33 @@ export class ProductsComponent implements OnInit {
   newTaxModel: Partial<TaxConfigItem> = { taxName: '', hsnCode: '', cgstRate: 9, sgstRate: 9, isActive: true };
   isSavingTax = false;
 
-  // Price Editing Modal
-  showPriceModal = false;
-  selectedPriceProduct: ProductItem | null = null;
-  editBasePrice = 0;
-  editDiscountedPrice = 0;
-  priceModalError = '';
+  // Unified Edit Product Modal State
+  showEditProductModal = false;
+  editProductTab: 'basic' | 'pricing' | 'gallery' = 'basic';
+  editingProductTarget: ProductItem | null = null;
+  isLoadingEditProduct = false;
+  isSavingEditProduct = false;
+  editProductError = '';
+  editProductSuccess = '';
+  editProductForm = {
+    name: '',
+    sku: '',
+    description: '',
+    brandId: null as number | null,
+    categoryId: null as number | null,
+    petType: 'Dog',
+    lifeStage: 'Adult',
+    productType: 'Food',
+    basePrice: 0,
+    discountedPrice: null as number | null,
+    isActive: true,
+    isFeatured: false,
+  };
+  editHasVariants = false;
+  editVariantAttributes: VariantAttributeConfig[] = [];
+  editVariants: AdminVariantRow[] = [];
+  uploadingEditVariantIndex: number | null = null;
+  private editProductBaselineSnapshot = '';
 
   // Add/Edit Modal
   showModal = false;
@@ -758,46 +779,311 @@ export class ProductsComponent implements OnInit {
     });
   }
 
-  openPriceModal(p: ProductItem): void {
-    this.selectedPriceProduct = p;
-    this.editBasePrice = p.basePrice;
-    this.editDiscountedPrice = p.discountedPrice || p.basePrice;
-    this.priceModalError = '';
-    this.showPriceModal = true;
+  openEditProductModal(p: ProductItem, initialTab: 'basic' | 'pricing' | 'gallery' = 'basic'): void {
+    this.editingProductTarget = p;
+    this.selectedGalleryProduct = p;
+    this.editProductTab = initialTab;
+    this.showEditProductModal = true;
+    this.isLoadingEditProduct = true;
+    this.isSavingEditProduct = false;
+    this.editProductError = '';
+    this.editProductSuccess = '';
+    this.galleryErrorMessage = '';
+    this.gallerySuccessMessage = '';
+    this.galleryAddUrl = '';
+    this.galleryAddAlt = '';
+    this.editingGalleryImageId = null;
+    this.replaceImageUrl = '';
+
+    // Pre-populate immediately from row data, then hydrate from backend
+    this.applyProductToEditForm(p, [], false, []);
+
+    this.http.get<any>(`${environment.apiUrl}/admin/products/${p.id}`).subscribe({
+      next: (prodRes) => {
+        const full = prodRes?.data || p;
+        this.editingProductTarget = full;
+        this.selectedGalleryProduct = full;
+        this.galleryImages = Array.isArray(full.images) ? full.images : [];
+
+        this.http.get<any>(`${environment.apiUrl}/admin/products/${p.id}/variants`).subscribe({
+          next: (varRes) => {
+            this.isLoadingEditProduct = false;
+            const vd = varRes?.data;
+            const attrs: VariantAttributeConfig[] = (vd?.attributes || []).map((a: any) => ({
+              name: a.name || '',
+              values: Array.isArray(a.values) ? a.values : [],
+              draftValue: '',
+            }));
+            const rows: AdminVariantRow[] = (vd?.variants || []).map((v: any) => ({
+              id: v.id,
+              sku: v.sku || '',
+              variantName: v.variantName || '',
+              attributes: v.attributes || {},
+              mrp: Number(v.mrp ?? v.sellingPrice ?? 0),
+              sellingPrice: Number(v.sellingPrice ?? 0),
+              stock: Number(v.stock ?? 0),
+              imageUrl: v.imageUrl || null,
+              isActive: v.isActive !== false,
+              orderRefCount: Number(v.orderRefCount || 0),
+              selected: false,
+            }));
+            this.applyProductToEditForm(full, attrs, Boolean(vd?.hasVariants), rows);
+          },
+          error: () => {
+            this.isLoadingEditProduct = false;
+            this.applyProductToEditForm(full, [], Boolean(full.hasVariants), []);
+          },
+        });
+      },
+      error: (err) => {
+        this.isLoadingEditProduct = false;
+        this.editProductError = err?.error?.message || 'Failed to load full product details.';
+        this.fetchGalleryImages(p.id);
+      },
+    });
   }
 
-  saveQuickPrice(): void {
-    if (!this.selectedPriceProduct || this.editBasePrice <= 0) {
-      this.priceModalError = 'Base price must be greater than zero.';
+  private applyProductToEditForm(
+    p: any,
+    attrs: VariantAttributeConfig[],
+    hasVariants: boolean,
+    variants: AdminVariantRow[]
+  ): void {
+    this.editProductForm = {
+      name: p.name || '',
+      sku: p.sku || '',
+      description: p.description || '',
+      brandId: p.brandId ?? (this.brands[0]?.id ?? null),
+      categoryId: p.categoryId ?? (this.categories[0]?.id ?? null),
+      petType: p.petType || 'Dog',
+      lifeStage: p.lifeStage || 'Adult',
+      productType: p.productType || 'Food',
+      basePrice: Number(p.basePrice || 0),
+      discountedPrice: p.discountedPrice !== undefined && p.discountedPrice !== null ? Number(p.discountedPrice) : null,
+      isActive: p.isActive !== false,
+      isFeatured: Boolean(p.isFeatured),
+    };
+    this.editHasVariants = hasVariants;
+    this.editVariantAttributes = attrs;
+    this.editVariants = variants;
+    this.editProductBaselineSnapshot = this.buildEditSnapshot();
+  }
+
+  private buildEditSnapshot(): string {
+    return JSON.stringify({
+      form: this.editProductForm,
+      variants: this.editVariants.map((v) => ({
+        id: v.id,
+        sku: v.sku,
+        mrp: Number(v.mrp),
+        sellingPrice: Number(v.sellingPrice),
+        stock: Number(v.stock),
+        imageUrl: v.imageUrl || null,
+        isActive: Boolean(v.isActive),
+      })),
+    });
+  }
+
+  get hasUnsavedEditChanges(): boolean {
+    if (!this.showEditProductModal || this.isLoadingEditProduct) return false;
+    return this.buildEditSnapshot() !== this.editProductBaselineSnapshot;
+  }
+
+  get editSimpleDiscountPct(): number {
+    const mrp = Number(this.editProductForm.basePrice || 0);
+    const selling = Number(this.editProductForm.discountedPrice || 0);
+    if (mrp <= 0 || selling <= 0 || selling >= mrp) return 0;
+    return Math.round(((mrp - selling) / mrp) * 100);
+  }
+
+  closeEditProductModal(force = false): void {
+    if (this.isSavingEditProduct) return;
+    if (!force && this.hasUnsavedEditChanges) {
+      if (!confirm('You have unsaved changes. Discard your changes and close the editor?')) {
+        return;
+      }
+    }
+    this.showEditProductModal = false;
+    this.editingProductTarget = null;
+    this.selectedGalleryProduct = null;
+    this.editProductError = '';
+    this.editProductSuccess = '';
+    this.galleryErrorMessage = '';
+    this.gallerySuccessMessage = '';
+  }
+
+  openVariantsWizardFromEditor(): void {
+    const target = this.editingProductTarget;
+    if (!target) return;
+    if (this.hasUnsavedEditChanges) {
+      if (!confirm('You have unsaved changes in the Product Editor. Close and open the Options & Combinations Wizard?')) {
+        return;
+      }
+    }
+    this.closeEditProductModal(true);
+    this.openVariantsModal(target);
+  }
+
+  onEditVariantImageUpload(event: Event, row: AdminVariantRow): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const validationErr = this.validateImageFile(file);
+    if (validationErr) {
+      this.editProductError = validationErr;
+      input.value = '';
+      return;
+    }
+    const index = this.editVariants.indexOf(row);
+    this.uploadingEditVariantIndex = index;
+    this.editProductError = '';
+    const formData = new FormData();
+    formData.append('file', file);
+    this.http.post<any>(`${environment.apiUrl}/admin/media/upload`, formData).subscribe({
+      next: (res) => {
+        this.uploadingEditVariantIndex = null;
+        const url = res?.data?.url || res?.data?.imageUrl || res?.url;
+        if (url && row) {
+          row.imageUrl = url;
+        }
+        input.value = '';
+      },
+      error: (err) => {
+        this.uploadingEditVariantIndex = null;
+        this.editProductError = err?.error?.message || 'Failed to upload variant image.';
+        input.value = '';
+      },
+    });
+  }
+
+  async saveUnifiedProduct(): Promise<void> {
+    if (!this.editingProductTarget || this.isSavingEditProduct) return;
+    this.editProductError = '';
+    this.editProductSuccess = '';
+
+    const trimmedName = (this.editProductForm.name || '').trim();
+    const trimmedSku = (this.editProductForm.sku || '').trim();
+    if (!trimmedName) {
+      this.editProductError = 'Product name is required.';
+      this.editProductTab = 'basic';
+      return;
+    }
+    if (!trimmedSku) {
+      this.editProductError = 'SKU is required.';
+      this.editProductTab = 'basic';
       return;
     }
 
-    const payload = {
-      basePrice: Number(this.editBasePrice),
-      discountedPrice: Number(this.editDiscountedPrice)
-    };
+    const basePrice = Number(this.editProductForm.basePrice);
+    const discountedPrice =
+      this.editProductForm.discountedPrice !== null &&
+      this.editProductForm.discountedPrice !== undefined &&
+      String(this.editProductForm.discountedPrice) !== ''
+        ? Number(this.editProductForm.discountedPrice)
+        : null;
 
-    // Update product via update endpoint preserving existing metadata
-    this.http.put<any>(`${environment.apiUrl}/admin/products/${this.selectedPriceProduct.id}`, {
-      name: this.selectedPriceProduct.name,
-      sku: this.selectedPriceProduct.sku,
-      brandId: this.selectedPriceProduct.brandId,
-      categoryId: this.selectedPriceProduct.categoryId,
-      basePrice: payload.basePrice,
-      discountedPrice: payload.discountedPrice
-    }).subscribe({
-      next: res => {
-        if (this.selectedPriceProduct) {
-          this.selectedPriceProduct.basePrice = payload.basePrice;
-          this.selectedPriceProduct.discountedPrice = payload.discountedPrice;
+    if (!Number.isFinite(basePrice) || basePrice <= 0) {
+      this.editProductError = 'MRP / Base price must be greater than zero.';
+      this.editProductTab = 'pricing';
+      return;
+    }
+    if (discountedPrice !== null && (!Number.isFinite(discountedPrice) || discountedPrice <= 0)) {
+      this.editProductError = 'Selling price must be greater than zero.';
+      this.editProductTab = 'pricing';
+      return;
+    }
+    if (discountedPrice !== null && discountedPrice > basePrice) {
+      this.editProductError = 'Selling price cannot be greater than MRP / Base price.';
+      this.editProductTab = 'pricing';
+      return;
+    }
+
+    if (this.editVariants.length > 0) {
+      const skus = new Set<string>();
+      for (let i = 0; i < this.editVariants.length; i++) {
+        const v = this.editVariants[i];
+        if (!v.sku.trim()) {
+          this.editProductError = `Variant #${i + 1}: SKU is required.`;
+          this.editProductTab = 'pricing';
+          return;
         }
-        this.showPriceModal = false;
-        this.fetchProducts();
-      },
-      error: err => {
-        this.priceModalError = err.error?.message || 'Failed to update pricing.';
+        const k = v.sku.trim().toUpperCase();
+        if (skus.has(k)) {
+          this.editProductError = `Duplicate variant SKU "${v.sku}".`;
+          this.editProductTab = 'pricing';
+          return;
+        }
+        skus.add(k);
+        if (!(v.sellingPrice > 0) || !(v.mrp >= v.sellingPrice)) {
+          this.editProductError = `Variant "${v.sku}": Selling price must be > 0 and MRP must be >= Selling price.`;
+          this.editProductTab = 'pricing';
+          return;
+        }
+        if (v.stock < 0 || !Number.isInteger(Number(v.stock))) {
+          this.editProductError = `Variant "${v.sku}": Stock must be a non-negative integer.`;
+          this.editProductTab = 'pricing';
+          return;
+        }
       }
-    });
+    }
+
+    this.isSavingEditProduct = true;
+    const productId = this.editingProductTarget.id;
+
+    try {
+      await lastValueFrom(
+        this.http.put<any>(`${environment.apiUrl}/admin/products/${productId}`, {
+          name: trimmedName,
+          sku: trimmedSku,
+          description: this.editProductForm.description?.trim() || null,
+          brandId: this.editProductForm.brandId,
+          categoryId: this.editProductForm.categoryId,
+          petType: this.editProductForm.petType || null,
+          lifeStage: this.editProductForm.lifeStage || null,
+          productType: this.editProductForm.productType || null,
+          basePrice,
+          discountedPrice,
+          isActive: Boolean(this.editProductForm.isActive),
+          isFeatured: Boolean(this.editProductForm.isFeatured),
+        })
+      );
+
+      if (this.editHasVariants || this.editVariants.length > 0) {
+        await lastValueFrom(
+          this.http.put<any>(`${environment.apiUrl}/admin/products/${productId}/variants`, {
+            hasVariants: this.editHasVariants,
+            attributes: this.editVariantAttributes
+              .filter((a) => a.name.trim() && a.values.length > 0)
+              .map((a) => ({ name: a.name.trim(), values: a.values })),
+            variants: this.editVariants.map((r, idx) => ({
+              id: r.id || null,
+              sku: r.sku.trim(),
+              variantName:
+                r.variantName?.trim() ||
+                Object.values(r.attributes || {}).filter(Boolean).join(' / ') ||
+                r.sku.trim(),
+              attributes: r.attributes || {},
+              mrp: Number(r.mrp),
+              sellingPrice: Number(r.sellingPrice),
+              stock: Number(r.stock),
+              imageUrl: r.imageUrl || null,
+              isActive: Boolean(r.isActive),
+              sortOrder: idx,
+            })),
+          })
+        );
+      }
+
+      this.isSavingEditProduct = false;
+      this.editProductBaselineSnapshot = this.buildEditSnapshot();
+      this.editProductSuccess = `"${trimmedName}" updated successfully!`;
+      this.removeSuccessMessage = `Product "${trimmedName}" updated successfully.`;
+      setTimeout(() => { this.removeSuccessMessage = ''; }, 4000);
+      this.fetchProducts();
+    } catch (err: any) {
+      this.isSavingEditProduct = false;
+      this.editProductError = err?.error?.message || 'Failed to save product changes. Please review your inputs.';
+    }
   }
 
   toggleStatus(p: ProductItem): void {
