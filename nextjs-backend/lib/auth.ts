@@ -181,15 +181,25 @@ export function extractBearerToken(request: NextRequest): string | null {
     const token = auth.slice(7).trim();
     if (token) return token;
   }
-  const portal = request.headers.get("x-auth-portal");
+  const pathname = request.nextUrl?.pathname || "";
+  if (pathname.startsWith("/api/v1/admin")) {
+    return request.cookies.get("nova_admin_at")?.value || null;
+  }
+  if (
+    pathname.startsWith("/api/v1/customer") ||
+    pathname.startsWith("/api/v1/cart") ||
+    pathname.startsWith("/api/v1/orders") ||
+    pathname.startsWith("/api/v1/payments") ||
+    pathname.startsWith("/api/v1/returns")
+  ) {
+    return request.cookies.get("nova_cust_at")?.value || null;
+  }
+
+  const portal = request.headers.get("x-auth-portal")?.toUpperCase();
   if (portal === "ADMIN") {
     return request.cookies.get("nova_admin_at")?.value || null;
   }
-  return (
-    request.cookies.get("nova_cust_at")?.value ||
-    request.cookies.get("nova_admin_at")?.value ||
-    null
-  );
+  return request.cookies.get("nova_cust_at")?.value || null;
 }
 
 interface UserRow extends RowDataPacket {

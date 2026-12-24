@@ -154,4 +154,137 @@ test.describe('Phase 3 Real-API & MySQL Integration E2E', () => {
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('Customer/Admin authentication isolation: cookies, refresh, logout, and cross-portal 401/403', async ({
+    browser,
+  }) => {
+    const adminEmail = process.env.TEST_ADMIN_EMAIL || '';
+    const adminPassword = process.env.TEST_ADMIN_PASSWORD || '';
+    const custEmail = process.env.TEST_CUST_EMAIL || '';
+    const custPassword = process.env.TEST_CUST_PASSWORD || '';
+
+    test.skip(
+      !adminEmail || !adminPassword || !custEmail || !custPassword,
+      'TEST_ADMIN_* / TEST_CUST_* not set (run via e2e/run-phase3-local.ps1)'
+    );
+
+    // 1. Shared browser context (same cookie jar): Admin login must NEVER authenticate Customer
+    const sharedCtx = await browser.newContext();
+    try {
+      const adminLoginRes = await sharedCtx.request.post(`${API_BASE}/auth/login`, {
+        data: { email: adminEmail, password: adminPassword, portal: 'ADMIN' },
+      });
+      expect(adminLoginRes.status()).toBe(200);
+
+      const cookiesAfterAdmin = await sharedCtx.cookies();
+      const cookieNamesAfterAdmin = new Set(cookiesAfterAdmin.map((c) => c.name));
+      expect(cookieNamesAfterAdmin.has('nova_admin_at')).toBeTruthy();
+      expect(cookieNamesAfterAdmin.has('nova_admin_rt')).toBeTruthy();
+      expect(cookieNamesAfterAdmin.has('nova_cust_at')).toBeFalsy();
+      expect(cookieNamesAfterAdmin.has('nova_cust_rt')).toBeFalsy();
+
+      // Storefront page in the same browser context must remain logged out
+      const custPage = await sharedCtx.newPage();
+      await custPage.goto('/');
+      await expect(custPage.locator('a[href="/login"]').first()).toBeVisible();
+
+      // Customer refresh must NOT consume nova_admin_rt
+      const custRefreshAttempt = await sharedCtx.request.post(`${API_BASE}/auth/refresh`, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Auth-Portal': 'CUSTOMER' },
+        data: { portal: 'CUSTOMER' },
+      });
+      expect([400, 401]).toContain(custRefreshAttempt.status());
+
+      // Admin cookies must NOT authenticate customer profile even with spoofed X-Auth-Portal: ADMIN
+      const custProfileWithAdminCookie = await sharedCtx.request.get(`${API_BASE}/customer/profile`, {
+        headers: { 'X-Auth-Portal': 'ADMIN' },
+      });
+      expect(custProfileWithAdminCookie.status()).toBe(401);
+    } finally {
+      await sharedCtx.close();
+    }
+
+    // 2. Customer-only context: Customer login must NEVER authenticate Admin
+    const custOnlyCtx = await browser.newContext();
+    try {
+      const custLoginRes = await custOnlyCtx.request.post(`${API_BASE}/auth/login`, {
+        data: { email: custEmail, password: custPassword, portal: 'CUSTOMER' },
+      });
+      expect(custLoginRes.status()).toBe(200);
+      const custToken = (await custLoginRes.json())?.data?.token;
+      expect(custToken).toBeTruthy();
+
+      const adminDashWithCustCookie = await custOnlyCtx.request.get(`${API_BASE}/admin/dashboard`, {
+        headers: { 'X-Auth-Portal': 'CUSTOMER' },
+      });
+      expect(adminDashWithCustCookie.status()).toBe(401);
+
+      const adminDashWithCustBearer = await custOnlyCtx.request.get(`${API_BASE}/admin/dashboard`, {
+        headers: { Authorization: `Bearer ${custToken}` },
+      });
+      expect(adminDashWithCustBearer.status()).toBe(403);
+
+      const adminRefreshWithCustCookie = await custOnlyCtx.request.post(`${API_BASE}/auth/refresh`, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Auth-Portal': 'ADMIN' },
+        data: { portal: 'ADMIN' },
+      });
+      expect([400, 401]).toContain(adminRefreshWithCustCookie.status());
+    } finally {
+      await custOnlyCtx.close();
+    }
+
+    // 3. Separate browser contexts: independent refresh and logout do not invalidate the other portal
+    const adminCtx = await browser.newContext();
+    const customerCtx = await browser.newContext();
+    try {
+      expect(
+        (
+          await adminCtx.request.post(`${API_BASE}/auth/login`, {
+            data: { email: adminEmail, password: adminPassword, portal: 'ADMIN' },
+          })
+        ).status()
+      ).toBe(200);
+      expect(
+        (
+          await customerCtx.request.post(`${API_BASE}/auth/login`, {
+            data: { email: custEmail, password: custPassword, portal: 'CUSTOMER' },
+          })
+        ).status()
+      ).toBe(200);
+
+      // Customer refreshes -> Admin stays valid
+      const custRef = await customerCtx.request.post(`${API_BASE}/auth/refresh`, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Auth-Portal': 'CUSTOMER' },
+        data: { portal: 'CUSTOMER' },
+      });
+      expect(custRef.status()).toBe(200);
+      expect((await adminCtx.request.get(`${API_BASE}/admin/dashboard`)).status()).toBe(200);
+
+      // Customer logs out -> Admin stays valid
+      const custLogout = await customerCtx.request.post(`${API_BASE}/auth/logout`, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Auth-Portal': 'CUSTOMER' },
+        data: { portal: 'CUSTOMER' },
+      });
+      expect(custLogout.status()).toBe(200);
+      expect((await adminCtx.request.get(`${API_BASE}/admin/dashboard`)).status()).toBe(200);
+
+      // Customer logs back in, Admin logs out -> Customer stays valid
+      expect(
+        (
+          await customerCtx.request.post(`${API_BASE}/auth/login`, {
+            data: { email: custEmail, password: custPassword, portal: 'CUSTOMER' },
+          })
+        ).status()
+      ).toBe(200);
+      const adminLogout = await adminCtx.request.post(`${API_BASE}/auth/logout`, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Auth-Portal': 'ADMIN' },
+        data: { portal: 'ADMIN' },
+      });
+      expect(adminLogout.status()).toBe(200);
+      expect((await customerCtx.request.get(`${API_BASE}/customer/profile`)).status()).toBe(200);
+    } finally {
+      await adminCtx.close();
+      await customerCtx.close();
+    }
+  });
 });
