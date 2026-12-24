@@ -1,7 +1,7 @@
 import { environment } from '../../../environments/environment';
 
 export const DEFAULT_PRODUCT_IMAGE =
-  'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=500&q=80';
+  'assets/images/placeholder-product.svg';
 
 function getBackendOrigin(): string {
   const apiUrl = (environment.apiUrl || '').trim().replace(/\/+$/, '');

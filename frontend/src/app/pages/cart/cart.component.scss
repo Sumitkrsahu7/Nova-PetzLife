@@ -398,6 +398,41 @@
   &:hover { color: #155C3B; text-decoration: underline; }
 }
 
+.guest-checkout-banner {
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+
+  strong {
+    font-size: 0.88rem;
+    color: #155C3B;
+  }
+
+  p {
+    margin: 0;
+    font-size: 0.78rem;
+    color: #334155;
+    line-height: 1.4;
+  }
+
+  .guest-register-link {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #155C3B;
+    text-decoration: none;
+    margin-top: 0.15rem;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
 .item-badges-row {
   display: flex;
   flex-wrap: wrap;

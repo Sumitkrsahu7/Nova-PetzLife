@@ -126,3 +126,8 @@ nextjs-backend/uploads/
 
 # Client onboarding requirements document (local-only)
 /CLIENT_REQUIREMENTS.md
+
+# Playwright E2E test outputs
+e2e/node_modules/
+e2e/playwright-report/
+e2e/test-results/

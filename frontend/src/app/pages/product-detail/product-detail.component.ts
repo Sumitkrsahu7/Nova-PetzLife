@@ -1,10 +1,11 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { ReviewService, ReviewDto, ReviewSummaryDto, CreateReviewRequest } from '../../core/services/review.service';
 import { CartService } from '../../core/services/cart.service';
+import { AuthService } from '../../core/services/auth.service';
 import { environment } from '../../../environments/environment';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
 import { resolveProductImageUrl } from '../../core/utils/image-url.util';
@@ -63,8 +64,10 @@ export class ProductDetailComponent implements OnInit {
   quantity: number = 1;
   isLoading: boolean = true;
   isAddingToCart: boolean = false;
+  isBuyingNow: boolean = false;
   cartMessage: string = '';
   cartError: boolean = false;
+  showMobileReviewForm: boolean = false;
 
   // Reviews
   reviews: ReviewDto[] = [];
@@ -81,9 +84,11 @@ export class ProductDetailComponent implements OnInit {
 
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     private http: HttpClient,
     private reviewService: ReviewService,
-    private cartService: CartService
+    private cartService: CartService,
+    private authService: AuthService
   ) {}
 
   ngOnInit(): void {
@@ -319,8 +324,8 @@ export class ProductDetailComponent implements OnInit {
     this.newRating = star;
   }
 
-  addToCart(): void {
-    if (!this.product || this.isAddingToCart) return;
+  addToCart(navigateToCheckout = false): void {
+    if (!this.product || this.isAddingToCart || this.isBuyingNow) return;
     if (this.product.variants && this.product.variants.length > 0 && !this.selectedVariantId) {
       this.cartError = true;
       this.cartMessage = 'Please select a product option or variant before adding to cart.';
@@ -338,7 +343,11 @@ export class ProductDetailComponent implements OnInit {
       ? this.product.variants.find(v => v.id === this.selectedVariantId)
       : null;
     const price = variant ? (variant.sellingPrice ?? variant.discountedPrice ?? variant.price) : (this.product.discountedPrice || this.product.basePrice);
-    this.isAddingToCart = true;
+    if (navigateToCheckout) {
+      this.isBuyingNow = true;
+    } else {
+      this.isAddingToCart = true;
+    }
     this.cartError = false;
     this.cartService.addItem(this.product.id, this.selectedVariantId || undefined, qtyToAdd, {
       productName: this.product.name,
@@ -346,20 +355,36 @@ export class ProductDetailComponent implements OnInit {
       primaryImageUrl: variant?.imageUrl || this.product.images?.[0]?.imageUrl,
       unitPrice: price,
       variantName: variant?.variantName,
+      inStock: variant ? variant.inStock !== false : this.product.inStock !== false,
       returnAllowed: this.product.returnPolicy?.returnAllowed ?? true,
       returnWindowDays: this.product.returnPolicy?.returnWindowDays || 7
     }).subscribe((res) => {
       this.isAddingToCart = false;
+      this.isBuyingNow = false;
       if (res && res.success === false) {
         this.cartError = true;
         this.cartMessage = res.message || 'Unable to add item to cart.';
         setTimeout(() => { this.cartMessage = ''; this.cartError = false; }, 3500);
       } else {
         this.cartError = false;
-        this.cartMessage = '';
         this.quantity = 1;
+        if (navigateToCheckout) {
+          this.cartMessage = '';
+          this.router.navigate(['/cart']);
+        } else {
+          this.cartMessage = 'Added to cart!';
+          setTimeout(() => { if (!this.cartError) this.cartMessage = ''; }, 3500);
+        }
       }
     });
+  }
+
+  buyNow(): void {
+    this.addToCart(true);
+  }
+
+  toggleMobileReviewForm(): void {
+    this.showMobileReviewForm = !this.showMobileReviewForm;
   }
 
   submitReview(): void {

@@ -194,7 +194,7 @@
         📍 Check Delivery Area
       </a>
       <a routerLink="/account" [queryParams]="{tab: 'orders'}" routerLinkActive="active" (click)="closeMobileMenu()" class="nav-item">
-        📦 Order History
+        📦 Track &amp; Manage Orders
       </a>
       <a *ngIf="authService.currentUser$ | async" routerLink="/my-pets" routerLinkActive="active" (click)="closeMobileMenu()" class="nav-item">
         🐾 My Pets

@@ -13,21 +13,31 @@ import {
   setAccessCookie,
 } from "../lib/session-activity";
 
-test("getClientIp prefers X-Real-IP and otherwise uses rightmost X-Forwarded-For hop", () => {
-  const reqSpoofed = new NextRequest("http://localhost:8080/api/v1/auth/login", {
-    headers: {
-      "x-forwarded-for": "1.2.3.4, 203.0.113.55",
-    },
-  });
-  assert.equal(getClientIp(reqSpoofed), "203.0.113.55");
+test("getClientIp ignores X-Real-IP unless TRUST_X_REAL_IP=true and uses rightmost X-Forwarded-For hop", () => {
+  const prevTrustRealIp = process.env.TRUST_X_REAL_IP;
+  delete process.env.TRUST_X_REAL_IP;
+  try {
+    const reqSpoofed = new NextRequest("http://localhost:8080/api/v1/auth/login", {
+      headers: {
+        "x-forwarded-for": "1.2.3.4, 203.0.113.55",
+      },
+    });
+    assert.equal(getClientIp(reqSpoofed), "203.0.113.55");
 
-  const reqRealIp = new NextRequest("http://localhost:8080/api/v1/auth/login", {
-    headers: {
-      "x-real-ip": "198.51.100.10",
-      "x-forwarded-for": "1.2.3.4, 203.0.113.55",
-    },
-  });
-  assert.equal(getClientIp(reqRealIp), "198.51.100.10");
+    const reqUntrustedRealIp = new NextRequest("http://localhost:8080/api/v1/auth/login", {
+      headers: {
+        "x-real-ip": "198.51.100.10",
+        "x-forwarded-for": "1.2.3.4, 203.0.113.55",
+      },
+    });
+    assert.equal(getClientIp(reqUntrustedRealIp), "203.0.113.55");
+
+    process.env.TRUST_X_REAL_IP = "true";
+    assert.equal(getClientIp(reqUntrustedRealIp), "198.51.100.10");
+  } finally {
+    if (prevTrustRealIp === undefined) delete process.env.TRUST_X_REAL_IP;
+    else process.env.TRUST_X_REAL_IP = prevTrustRealIp;
+  }
 });
 
 test("getClientIp ignores forwarding headers when TRUST_PROXY_HEADERS=false", () => {

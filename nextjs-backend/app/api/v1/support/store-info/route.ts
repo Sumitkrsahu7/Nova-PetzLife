@@ -22,9 +22,9 @@ export async function GET() {
         latitude: Number(loc?.latitude || 8.528448),
         longitude: Number(loc?.longitude || 76.953268),
         deliveryRadiusKm: Number(loc?.delivery_radius_km || 20),
-        phone: process.env.STORE_PHONE?.trim() || "+91 90480 00000",
-        whatsapp: process.env.STORE_WHATSAPP?.trim() || process.env.STORE_PHONE?.trim() || "+91 90480 00000",
-        email: process.env.SUPPORT_EMAIL?.trim() || "support@novapetzlife.com",
+        phone: process.env.STORE_PHONE?.trim() || null,
+        whatsapp: process.env.STORE_WHATSAPP?.trim() || process.env.STORE_PHONE?.trim() || null,
+        email: process.env.SUPPORT_EMAIL?.trim() || null,
         openingHours: "9:30 AM – 8:30 PM (Mon–Sun)",
         availableServices: [
           "Same-Day Local Pet Nutrition Delivery",

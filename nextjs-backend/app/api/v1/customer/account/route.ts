@@ -40,9 +40,13 @@ export async function DELETE(request: NextRequest) {
       "DELETE FROM customer_marketing_consents WHERE customer_id = ?",
       [ctx.customerId]
     );
-    await conn.execute("DELETE FROM push_subscriptions WHERE customer_id = ?", [
-      ctx.customerId,
-    ]);
+    await conn
+      .execute("DELETE FROM push_subscriptions WHERE customer_id = ?", [
+        ctx.customerId,
+      ])
+      .catch((err: { code?: string }) => {
+        if (err?.code !== "ER_NO_SUCH_TABLE") throw err;
+      });
 
     const [orderRows] = await conn.query<(RowDataPacket & { cnt: number })[]>(
       "SELECT COUNT(*) AS cnt FROM orders WHERE customer_id = ?",

@@ -310,7 +310,6 @@ test("MySQL 8.0.43 existing-DB upgrade path V1..V17 succeeds cleanly", async () 
   try {
     await resetDisposableSchema(conn);
 
-    const migDir = path.resolve(__dirname, "../../backend/target/classes/db/migration");
     const dbMigDir = path.resolve(__dirname, "../../db/migrations");
 
     const orderedFiles = [
@@ -318,17 +317,17 @@ test("MySQL 8.0.43 existing-DB upgrade path V1..V17 succeeds cleanly", async () 
       path.join(dbMigDir, "V2__seed_baseline_data.sql"),
       path.join(dbMigDir, "V3__google_reviews_and_media.sql"),
       path.join(dbMigDir, "V4__demo_test_data_seed.sql"),
-      path.join(migDir, "V5__feature_enhancements.sql"),
-      path.join(migDir, "V6__performance_indexes_and_optimizations.sql"),
-      path.join(migDir, "V7__create_refresh_tokens.sql"),
-      path.join(migDir, "V8__create_password_reset_tokens.sql"),
-      path.join(migDir, "V9__add_pet_profile_admin_feedback.sql"),
-      path.join(migDir, "V10__product_gallery_oauth_and_reports.sql"),
-      path.join(migDir, "V11__invoice_stability_and_payment_attribution.sql"),
-      path.join(migDir, "V12__product_archival_and_google_places.sql"),
-      path.join(migDir, "V13__guest_ticket_access_security.sql"),
-      path.join(migDir, "V14__production_demo_data_sanitization.sql"),
-      path.join(migDir, "V15__refund_recovery_lease_and_idempotency.sql"),
+      path.join(dbMigDir, "V5__feature_enhancements.sql"),
+      path.join(dbMigDir, "V6__performance_indexes_and_optimizations.sql"),
+      path.join(dbMigDir, "V7__create_refresh_tokens.sql"),
+      path.join(dbMigDir, "V8__create_password_reset_tokens.sql"),
+      path.join(dbMigDir, "V9__add_pet_profile_admin_feedback.sql"),
+      path.join(dbMigDir, "V10__product_gallery_oauth_and_reports.sql"),
+      path.join(dbMigDir, "V11__invoice_stability_and_payment_attribution.sql"),
+      path.join(dbMigDir, "V12__product_archival_and_google_places.sql"),
+      path.join(dbMigDir, "V13__guest_ticket_access_security.sql"),
+      path.join(dbMigDir, "V14__production_demo_data_sanitization.sql"),
+      path.join(dbMigDir, "V15__refund_recovery_lease_and_idempotency.sql"),
       path.join(dbMigDir, "V16__gst_pricing_margin_and_inventory_fixes.sql"),
       path.join(dbMigDir, "V17__catalog_import_staging_and_traceability.sql"),
     ];

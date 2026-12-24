@@ -21,7 +21,7 @@ export class SupportComponent implements OnInit {
   openFaqIndex: number | null = 0; // First FAQ open by default
   faqSearchQuery: string = '';
   selectedFaqCategory: string = 'ALL';
-  whatsappUrl: string = 'https://wa.me/919447100000?text=Hi%2C%20i%20would%20like%20to%20know%20about%20this%20product';
+  whatsappUrl: string = '';
   contactInfo: any = null;
 
   inquiryForm: CreateInquiryPayload = {

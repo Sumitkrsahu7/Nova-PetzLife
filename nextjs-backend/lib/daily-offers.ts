@@ -73,7 +73,7 @@ export async function getActiveDailyOffersList(limit?: number): Promise<ActiveDa
             cp.min_order_value, cp.max_discount_amount, cp.category_id, c.name AS category_name,
             c.slug AS category_slug, cp.first_order_only, cp.end_date
      FROM daily_offers d
-     INNER JOIN coupons cp ON (cp.id = d.coupon_id OR (d.coupon_id IS NULL AND UPPER(cp.code) = UPPER(d.coupon_code)))
+     INNER JOIN coupons cp ON (cp.id = d.coupon_id OR (d.coupon_id IS NULL AND UPPER(cp.code) COLLATE utf8mb4_unicode_ci = UPPER(d.coupon_code) COLLATE utf8mb4_unicode_ci))
      LEFT JOIN categories c ON c.id = cp.category_id
      WHERE d.is_active = 1
        AND (d.valid_from IS NULL OR d.valid_from <= NOW())
