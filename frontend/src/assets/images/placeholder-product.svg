@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="Product image unavailable">
+  <rect width="400" height="400" fill="#f3f5f4" />
+  <rect x="115" y="105" width="170" height="170" rx="18" fill="#e2e8e4" stroke="#cbd5cf" stroke-width="4" />
+  <path d="M145 235l38-44 28 32 22-24 22 36H145z" fill="#b7c6bd" />
+  <circle cx="170" cy="155" r="14" fill="#b7c6bd" />
+  <text x="200" y="312" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600" fill="#64748b">
+    No Product Image
+  </text>
+</svg>

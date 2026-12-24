@@ -270,7 +270,7 @@
         <div *ngIf="cart" class="checkout-items-list">
           <div *ngFor="let item of cart.items" class="mini-item-row">
             <div class="mini-img">
-              <img [src]="item.primaryImageUrl || 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=100&auto=format&fit=crop&q=80'" [alt]="item.productName">
+              <img [src]="item.primaryImageUrl || 'assets/images/placeholder-product.svg'" [alt]="item.productName">
             </div>
             <div class="mini-info">
               <span class="mini-name">{{ item.productName }}</span>

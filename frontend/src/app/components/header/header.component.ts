@@ -9,6 +9,7 @@ import { CartService } from '../../core/services/cart.service';
 import { AuthService } from '../../core/services/auth.service';
 import { StorefrontGrowthService } from '../../core/services/storefront-growth.service';
 import { environment } from '../../../environments/environment';
+import { resolveProductImageUrl } from '../../core/utils/image-url.util';
 
 export interface ProductSuggestion {
   id: number;
@@ -87,12 +88,14 @@ export class HeaderComponent implements OnInit, OnDestroy {
     ).subscribe({
       next: (res) => {
         this.isSearching = false;
-        if (res?.success && Array.isArray(res.data)) {
-          this.suggestions = res.data;
-          this.showSuggestions = this.suggestions.length > 0;
-          this.selectedSuggestionIndex = -1;
-        } else if (Array.isArray(res)) {
-          this.suggestions = res;
+        const rawList = res?.success && Array.isArray(res.data)
+          ? res.data
+          : (Array.isArray(res) ? res : null);
+        if (rawList) {
+          this.suggestions = rawList.map((item: ProductSuggestion) => ({
+            ...item,
+            imageUrl: resolveProductImageUrl(item.imageUrl),
+          }));
           this.showSuggestions = this.suggestions.length > 0;
           this.selectedSuggestionIndex = -1;
         } else {

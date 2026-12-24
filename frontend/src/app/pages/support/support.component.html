@@ -7,7 +7,7 @@
     </p>
 
     <!-- WhatsApp Support Banner -->
-    <div class="whatsapp-support-banner mt-3">
+    <div class="whatsapp-support-banner mt-3" *ngIf="whatsappUrl">
       <div class="wa-content">
         <span class="wa-icon">💬</span>
         <div class="wa-text">
@@ -375,6 +375,7 @@
 
   <!-- Hanging Floating WhatsApp Action Button in Bottom Right Corner -->
   <a
+    *ngIf="whatsappUrl"
     [href]="whatsappUrl"
     target="_blank"
     rel="noopener noreferrer"

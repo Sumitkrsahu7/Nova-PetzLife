@@ -194,7 +194,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
             try {
               authChannel?.postMessage({ type: 'REFRESH_FAILED' });
             } catch (_) { }
-            const currentUrl = router.url;
+            const pendingUrl = router.getCurrentNavigation()?.extractedUrl?.toString();
+            const currentUrl = pendingUrl || router.url;
             if (currentUrl && !currentUrl.includes('/login')) {
               router.navigate(['/login'], { queryParams: { returnUrl: currentUrl } });
             }

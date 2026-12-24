@@ -158,16 +158,21 @@
         <!-- Storefront Desk Direct Contact Actions -->
         <div class="storefront-desk-box">
           <span class="desk-heading">Storefront Desk Contact:</span>
-          <div class="desk-actions-row">
-            <a [href]="'tel:' + storePhoneTel" class="desk-btn desk-phone-btn" title="Call Storefront Desk">
+          <div class="desk-actions-row" *ngIf="storePhoneTel || whatsappUrl; else noStoreContact">
+            <a *ngIf="storePhoneTel" [href]="'tel:' + storePhoneTel" class="desk-btn desk-phone-btn" title="Call Storefront Desk">
               <span class="btn-icon">📞</span>
               <span>Call: {{ storePhone }}</span>
             </a>
-            <a [href]="whatsappUrl" target="_blank" rel="noopener noreferrer" class="desk-btn desk-wa-btn" title="Chat on WhatsApp">
+            <a *ngIf="whatsappUrl" [href]="whatsappUrl" target="_blank" rel="noopener noreferrer" class="desk-btn desk-wa-btn" title="Chat on WhatsApp">
               <span class="btn-icon">💬</span>
               <span>WhatsApp Desk</span>
             </a>
           </div>
+          <ng-template #noStoreContact>
+            <p class="desk-contact-note" style="font-size: 0.85rem; color: #64748b; margin: 0.25rem 0 0;">
+              {{ isLoadingContact ? 'Loading store contact details...' : 'Visit our Support page to reach our store desk.' }}
+            </p>
+          </ng-template>
         </div>
       </div>
 
@@ -200,6 +205,7 @@
 
   <!-- Hanging Floating WhatsApp Action Button in Bottom Right Corner -->
   <a
+    *ngIf="whatsappUrl"
     [href]="whatsappUrl"
     target="_blank"
     rel="noopener noreferrer"

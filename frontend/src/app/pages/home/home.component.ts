@@ -34,9 +34,10 @@ export class HomeComponent implements OnInit {
 
   // Featured Products (Dynamic from API with fallback)
   featuredProducts: ProductCardData[] = [];
-  whatsappUrl: string = 'https://wa.me/919447100000?text=Hi%2C%20i%20would%20like%20to%20know%20about%20your%20products';
-  storePhone: string = '+91 94471 00000';
-  storePhoneTel: string = '+919447100000';
+  whatsappUrl: string = '';
+  storePhone: string = '';
+  storePhoneTel: string = '';
+  isLoadingContact: boolean = true;
 
   /**
    * Restrict initially displayed featured products to at most 2 rows (at most 8 items).
@@ -56,7 +57,7 @@ export class HomeComponent implements OnInit {
 
   // Known sample areas in Thiruvananthapuram with coordinates for geocoding
   knownTvmLocations: { [key: string]: { lat: number; lng: number; name: string } } = {
-    'our': { lat: 8.528448, lng: 76.953268, name: 'our' },
+    'kuravankonam': { lat: 8.528448, lng: 76.953268, name: 'Kuravankonam' },
     'kowdiar': { lat: 8.524, lng: 76.965, name: 'Kowdiar' },
     'ambalamukku': { lat: 8.533, lng: 76.959, name: 'Ambalamukku' },
     'pattom': { lat: 8.526, lng: 76.942, name: 'Pattom' },
@@ -74,7 +75,7 @@ export class HomeComponent implements OnInit {
     'nedumangad': { lat: 8.601, lng: 77.001, name: 'Nedumangad' },
     'neyyattinkara': { lat: 8.401, lng: 77.086, name: 'Neyyattinkara' },
     'attingal': { lat: 8.696, lng: 76.814, name: 'Attingal' },
-    '695003': { lat: 8.5284, lng: 76.9532, name: 'our / Kowdiar' },
+    '695003': { lat: 8.5284, lng: 76.9532, name: 'Kuravankonam / Kowdiar' },
     '695004': { lat: 8.526, lng: 76.942, name: 'Pattom' },
     '695001': { lat: 8.503, lng: 76.951, name: 'Palayam' },
     '695014': { lat: 8.500, lng: 76.965, name: 'Vazhuthacaud' },
@@ -96,6 +97,7 @@ export class HomeComponent implements OnInit {
 
     this.http.get<any>(`${environment.apiUrl}/support/store-info`).subscribe({
       next: res => {
+        this.isLoadingContact = false;
         if (res?.success && res.data) {
           if (res.data.phone) {
             this.storePhone = res.data.phone;
@@ -103,7 +105,9 @@ export class HomeComponent implements OnInit {
           }
         }
       },
-      error: () => {}
+      error: () => {
+        this.isLoadingContact = false;
+      }
     });
   }
 

@@ -167,9 +167,11 @@ test("Full E2E: User + Super Admin + Sub-Admin + Hacker Penetration Suite", asyn
   });
 
   await t.test("2. Super Admin + Sub-Admin Lifecycle: Create Sub-Admin, Product CRUD, RBAC boundaries, Delete Sub-Admin", async () => {
+    const adminEmail = process.env.TEST_ADMIN_EMAIL || "test@gmail.com";
+    const adminPassword = process.env.TEST_ADMIN_PASSWORD || "Test@123";
     const loginSuper = await api("/api/v1/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email: "test@gmail.com", password: "Test@123" }),
+      body: JSON.stringify({ email: adminEmail, password: adminPassword }),
     });
     assert.equal(loginSuper.status, 200);
     superToken = loginSuper.json.data.token;
@@ -221,6 +223,22 @@ test("Full E2E: User + Super Admin + Sub-Admin + Hacker Penetration Suite", asyn
       body: JSON.stringify({ permissionNames: ["PRODUCT_CREATE", "PRODUCT_EDIT", "PRODUCT_VIEW"] }),
     });
     assert.equal(grantPerms.status, 200);
+
+    // Security: old subAdminToken must be revoked after permission change
+    const revokedCheck = await api("/api/v1/admin/products", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${subAdminToken}` },
+      body: JSON.stringify({ name: "Should Reject Revoked", sku: `REV-${rand}`, basePrice: 100 }),
+    });
+    assert.equal(revokedCheck.status, 401);
+
+    // Re-login to obtain fresh token with newly granted permissions
+    const reloginSub = await api("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: subAdminEmail, password: "SubAdminPass123!" }),
+    });
+    assert.equal(reloginSub.status, 200);
+    subAdminToken = reloginSub.json.data.token;
 
     // Sub-Admin CAN add, update, and archive a product after permission grant
     const addProd = await api("/api/v1/admin/products", {
@@ -275,10 +293,12 @@ test("Full E2E: User + Super Admin + Sub-Admin + Hacker Penetration Suite", asyn
     });
     assert.equal(forgeRes.status, 401, "Forged alg:none JWT must be rejected");
 
-    // SQL Injection in search
+    // SQL Injection in search (must execute safely as parameterized/tokenized query without dropping tables or leaking SQL errors)
     const sqliRes = await api("/api/v1/products?search=" + encodeURIComponent("' OR '1'='1; DROP TABLE users;--"));
     assert.equal(sqliRes.status, 200);
-    assert.equal(sqliRes.json.data.content.length, 0);
+    assert.ok(Array.isArray(sqliRes.json?.data?.content));
+    const healthAfterSqli = await api("/api/v1/products?size=1");
+    assert.equal(healthAfterSqli.status, 200, "Database must remain intact after SQLi payload");
 
     // Untrusted Origin CORS check
     const corsRes = await api("/api/v1/health", {

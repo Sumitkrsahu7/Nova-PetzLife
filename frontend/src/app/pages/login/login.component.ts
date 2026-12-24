@@ -51,9 +51,17 @@ export class LoginComponent implements OnInit {
     private route: ActivatedRoute
   ) {}
 
+  private sanitizeReturnUrl(raw?: string | null): string {
+    const val = (raw || '').trim();
+    if (!val || !val.startsWith('/') || val.startsWith('//')) {
+      return '/';
+    }
+    return val;
+  }
+
   ngOnInit(): void {
     this.route.queryParams.subscribe(params => {
-      this.returnUrl = params['returnUrl'] || '/';
+      this.returnUrl = this.sanitizeReturnUrl(params['returnUrl']);
       if (params['mode'] === 'register' || params['tab'] === 'register') {
         this.mode = 'register';
       } else {
@@ -160,8 +168,10 @@ export class LoginComponent implements OnInit {
     this.authService.loginWithGoogle(credential).subscribe({
       next: () => {
         this.isGoogleLoading = false;
-        this.cartService.mergeCartOnLogin().subscribe({ next: () => {}, error: () => {} });
-        this.router.navigateByUrl(this.returnUrl);
+        this.cartService.mergeCartOnLogin().subscribe({
+          next: () => this.router.navigateByUrl(this.returnUrl),
+          error: () => this.router.navigateByUrl(this.returnUrl),
+        });
       },
       error: err => {
         this.isGoogleLoading = false;

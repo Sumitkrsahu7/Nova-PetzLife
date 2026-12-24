@@ -42,11 +42,15 @@ export class CartComponent implements OnInit {
 
   constructor(
     public cartService: CartService,
-    private authService: AuthService,
+    public authService: AuthService,
     private growthService: StorefrontGrowthService,
     private deliveryService: DeliveryService,
     private router: Router
   ) {}
+
+  get isGuest(): boolean {
+    return !this.authService.isAuthenticated();
+  }
 
   ngOnInit(): void {
     const preselectedCoupon = this.growthService.getOfferCoupon();
