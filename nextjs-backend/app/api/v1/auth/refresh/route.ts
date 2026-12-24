@@ -7,6 +7,7 @@ import {
   getAccessExpirationMs,
   getUserByEmailWithRoles,
   hashRefreshToken,
+  isAdminUser,
   signAccessToken,
 } from "@/lib/auth";
 import {
@@ -49,11 +50,9 @@ export async function POST(request: NextRequest) {
 
     const bodyToken =
       typeof body?.refreshToken === "string" ? body.refreshToken.trim() : "";
+    // Strictly isolate refresh cookies by portal so an Admin session never leaks into Customer (or vice-versa)
     const cookieToken =
-      request.cookies.get(getRefreshCookieName(portalHint))?.value ||
-      request.cookies.get("nova_cust_rt")?.value ||
-      request.cookies.get("nova_admin_rt")?.value ||
-      "";
+      request.cookies.get(getRefreshCookieName(portalHint))?.value || "";
     const rawToken = bodyToken || cookieToken;
 
     if (!bodyToken && cookieToken) {
@@ -168,6 +167,28 @@ export async function POST(request: NextRequest) {
         );
         clearAccessCookie(resp, activityCheck.portal);
         clearRefreshCookie(resp, activityCheck.portal);
+        return resp;
+      }
+
+      if (activityCheck.portal !== portalHint) {
+        await execute(
+          `UPDATE refresh_tokens SET revoked_at = NOW(), revoked_by_ip = ? WHERE token_hash = ?`,
+          [ip, newHash]
+        );
+        const resp = unauthorized("Session portal mismatch");
+        clearAccessCookie(resp, portalHint);
+        clearRefreshCookie(resp, portalHint);
+        return resp;
+      }
+
+      if (portalHint === "ADMIN" && !isAdminUser(user)) {
+        await execute(
+          `UPDATE refresh_tokens SET revoked_at = NOW(), revoked_by_ip = ? WHERE token_hash = ?`,
+          [ip, newHash]
+        );
+        const resp = fail("Admin access required", 403);
+        clearAccessCookie(resp, "ADMIN");
+        clearRefreshCookie(resp, "ADMIN");
         return resp;
       }
 

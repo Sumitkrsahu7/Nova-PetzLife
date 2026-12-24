@@ -129,6 +129,46 @@ test("extractBearerToken isolates customer and admin cookies by X-Auth-Portal", 
     },
   });
   assert.equal(extractBearerToken(custReq), "cust-tok");
+
+  // Regression: missing customer cookie must NEVER fall back to admin cookie
+  const adminOnlyCookieOnCustomer = new NextRequest("http://localhost:8080/api/v1/auth/me", {
+    headers: {
+      cookie: "nova_admin_at=admin-tok",
+      "x-auth-portal": "CUSTOMER",
+    },
+  });
+  assert.equal(extractBearerToken(adminOnlyCookieOnCustomer), null);
+
+  const adminOnlyCookieNoHeader = new NextRequest("http://localhost:8080/api/v1/customer/profile", {
+    headers: {
+      cookie: "nova_admin_at=admin-tok",
+    },
+  });
+  assert.equal(extractBearerToken(adminOnlyCookieNoHeader), null);
+
+  const custOnlyCookieOnAdmin = new NextRequest("http://localhost:8080/api/v1/admin/dashboard", {
+    headers: {
+      cookie: "nova_cust_at=cust-tok",
+    },
+  });
+  assert.equal(extractBearerToken(custOnlyCookieOnAdmin), null);
+
+  // Route classification must take precedence over untrusted X-Auth-Portal header
+  const spoofedAdminHeaderOnCustomerRoute = new NextRequest("http://localhost:8080/api/v1/customer/profile", {
+    headers: {
+      cookie: "nova_admin_at=admin-tok",
+      "x-auth-portal": "ADMIN",
+    },
+  });
+  assert.equal(extractBearerToken(spoofedAdminHeaderOnCustomerRoute), null);
+
+  const spoofedCustomerHeaderOnAdminRoute = new NextRequest("http://localhost:8080/api/v1/admin/dashboard", {
+    headers: {
+      cookie: "nova_cust_at=cust-tok",
+      "x-auth-portal": "CUSTOMER",
+    },
+  });
+  assert.equal(extractBearerToken(spoofedCustomerHeaderOnAdminRoute), null);
 });
 
 test("setAccessCookie and clearAccessCookie configure HttpOnly portal-isolated cookies", () => {
