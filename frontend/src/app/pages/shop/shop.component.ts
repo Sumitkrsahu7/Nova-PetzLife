@@ -9,6 +9,7 @@ import { CartService } from '../../core/services/cart.service';
 import { StorefrontGrowthService } from '../../core/services/storefront-growth.service';
 import { AuthService } from '../../core/services/auth.service';
 import { environment } from '../../../environments/environment';
+import { resolveProductImageUrl } from '../../core/utils/image-url.util';
 
 export interface HeroSlideItem {
   id: string;
@@ -365,10 +366,7 @@ export class ShopComponent implements OnInit, OnDestroy {
   }
 
   private sanitizeImageUrl(url?: string): string {
-    if (url && (url.startsWith('https://') || url.startsWith('assets/'))) {
-      return url;
-    }
-    return 'assets/images/shop/cat-all.jpg';
+    return resolveProductImageUrl(url, 'assets/images/shop/cat-all.jpg');
   }
 
   loadHeroBanners(): void {
@@ -898,7 +896,10 @@ export class ShopComponent implements OnInit, OnDestroy {
       petType: normalizedPetType,
       price: p.basePrice || 0,
       discountedPrice: p.discountedPrice || p.basePrice,
-      imageUrl: p.primaryImageUrl || 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=500&q=80',
+      imageUrl: resolveProductImageUrl(p.primaryImageUrl),
+      backImageUrl: p.images?.[1]?.imageUrl
+        ? resolveProductImageUrl(p.images[1].imageUrl)
+        : undefined,
       inStock: p.inStock !== false,
       stockQuantity: p.availableStock ?? 10,
       rating: Number(p.averageRating ?? p.rating ?? 0),

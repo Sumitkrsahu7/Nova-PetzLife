@@ -767,7 +767,7 @@
             <div class="gallery-add-box" *ngIf="galleryImages.length < 6">
               <label>Add New Product Image</label>
               <div class="add-row">
-                <input type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple (change)="onGalleryFileUpload($event)" #galleryFileInput style="display: none;" />
+                <input type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif" multiple (change)="onGalleryFileUpload($event)" #galleryFileInput style="display: none;" />
                 <button type="button" class="btn btn-secondary-sm" (click)="galleryFileInput.click()" [disabled]="isUploadingGalleryImage">
                   {{ isUploadingGalleryImage ? (galleryUploadProgressText || 'Uploading...') : '📁 Upload File(s)' }}
                 </button>
@@ -953,7 +953,7 @@
 
             <!-- Uploader Input -->
             <div class="image-uploader-bar" *ngIf="newProductImages.length < 6">
-              <input type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple (change)="onNewImageFileUpload($event)" #newFileInput style="display: none;" />
+              <input type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif" multiple (change)="onNewImageFileUpload($event)" #newFileInput style="display: none;" />
               <button type="button" class="btn btn-secondary-sm" (click)="newFileInput.click()" [disabled]="isUploadingNewImage">
                 {{ isUploadingNewImage ? (uploadProgressText || 'Uploading Image(s)...') : '📁 Upload Image File(s)' }}
               </button>

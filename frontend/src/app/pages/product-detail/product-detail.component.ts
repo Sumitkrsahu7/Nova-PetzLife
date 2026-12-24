@@ -7,6 +7,7 @@ import { ReviewService, ReviewDto, ReviewSummaryDto, CreateReviewRequest } from 
 import { CartService } from '../../core/services/cart.service';
 import { environment } from '../../../environments/environment';
 import { BackButtonComponent } from '../../components/back-button/back-button.component';
+import { resolveProductImageUrl } from '../../core/utils/image-url.util';
 
 export interface ProductVariantOption {
   id: number;
@@ -101,7 +102,18 @@ export class ProductDetailComponent implements OnInit {
     this.http.get<{ success: boolean; data: ProductDetail }>(`${environment.apiUrl}/products/${this.productId}`)
       .subscribe({
         next: (res) => {
-          this.product = res.data;
+          const raw = res.data;
+          if (raw) {
+            raw.images = (raw.images || []).map(img => ({
+              ...img,
+              imageUrl: resolveProductImageUrl(img.imageUrl),
+            }));
+            raw.variants = (raw.variants || []).map(v => ({
+              ...v,
+              imageUrl: v.imageUrl ? resolveProductImageUrl(v.imageUrl) : null,
+            }));
+          }
+          this.product = raw;
           this.isLoading = false;
           if (this.product.images && this.product.images.length > 0) {
             const primaryIdx = this.product.images.findIndex(img => img.isPrimary);
@@ -109,7 +121,7 @@ export class ProductDetailComponent implements OnInit {
             this.selectedImageUrl = this.product.images[this.activeImageIndex].imageUrl;
           } else {
             this.activeImageIndex = 0;
-            this.selectedImageUrl = 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=600&q=80';
+            this.selectedImageUrl = resolveProductImageUrl(null);
           }
           if (this.product.variants && this.product.variants.length > 0) {
             const firstInStock = this.product.variants.find(v => v.inStock !== false);

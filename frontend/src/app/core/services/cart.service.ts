@@ -3,6 +3,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { BehaviorSubject, Observable, Subject, tap, catchError, of, switchMap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
+import { resolveProductImageUrl } from '../utils/image-url.util';
 
 export interface CartItem {
   id: number;
@@ -216,7 +217,7 @@ export class CartService {
         productSlug: details?.productSlug || '',
         brandName: details?.brandName || 'Nova Petzlife',
         variantName: details?.variantName,
-        primaryImageUrl: details?.primaryImageUrl || 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=150&auto=format&fit=crop&q=80',
+        primaryImageUrl: resolveProductImageUrl(details?.primaryImageUrl),
         quantity: clampedQty,
         unitPrice,
         totalPrice: unitPrice * clampedQty,

@@ -31,6 +31,10 @@ const nextConfig: NextConfig = {
         source: "/api/:path*",
         headers: apiSecurityHeaders,
       },
+      {
+        source: "/api/v1/products/:path*",
+        headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }],
+      },
     ];
   },
 };

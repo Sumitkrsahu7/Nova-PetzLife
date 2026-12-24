@@ -8,6 +8,7 @@ import { GoogleReviewsComponent } from '../../components/google-reviews/google-r
 import { ProductCardData, ProductVariant } from '../../models/product.model';
 import { CartService } from '../../core/services/cart.service';
 import { environment } from '../../../environments/environment';
+import { resolveProductImageUrl } from '../../core/utils/image-url.util';
 
 @Component({
   selector: 'app-home',
@@ -146,7 +147,10 @@ export class HomeComponent implements OnInit {
       petType: (p.petType === 'Cat' || p.petType === 'Dog') ? p.petType : 'All Pets',
       price: p.basePrice || 0,
       discountedPrice: p.discountedPrice || p.basePrice,
-      imageUrl: p.primaryImageUrl || 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=500&q=80',
+      imageUrl: resolveProductImageUrl(p.primaryImageUrl),
+      backImageUrl: p.images?.[1]?.imageUrl
+        ? resolveProductImageUrl(p.images[1].imageUrl)
+        : undefined,
       inStock: p.inStock !== false,
       stockQuantity: p.availableStock ?? 10,
       rating: Number(p.averageRating ?? p.rating ?? 0),
@@ -282,72 +286,8 @@ export class HomeComponent implements OnInit {
   }
 
   private getFallbackFeaturedProducts(): ProductCardData[] {
-    return [
-      {
-        id: 1,
-        name: 'Royal Canin Maxi Adult Dry Dog Food (4 kg)',
-        brand: 'Royal Canin',
-        category: 'Dog Food & Treats',
-        petType: 'Dog',
-        price: 2950,
-        discountedPrice: 2750,
-        imageUrl: 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 14,
-        rating: 4.9,
-        reviewCount: 38,
-        isFeatured: true,
-        returnAllowed: true
-      },
-      {
-        id: 2,
-        name: 'Whiskas Ocean Fish Adult Wet Cat Food (Pack of 12)',
-        brand: 'Whiskas',
-        category: 'Cat Food & Nutrition',
-        petType: 'Cat',
-        price: 600,
-        discountedPrice: 540,
-        imageUrl: 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 25,
-        rating: 4.8,
-        reviewCount: 52,
-        isFeatured: true,
-        returnAllowed: true
-      },
-      {
-        id: 3,
-        name: 'Farmina N&D Pumpkin Grain-Free Lamb & Blueberry Dog Food (2.5 kg)',
-        brand: 'Farmina N&D',
-        category: 'Dog Food & Treats',
-        petType: 'Dog',
-        price: 3200,
-        discountedPrice: 2990,
-        imageUrl: 'https://images.unsplash.com/photo-1568640347023-a616a30bc3bd?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 8,
-        rating: 4.9,
-        reviewCount: 29,
-        isFeatured: true,
-        returnAllowed: true
-      },
-      {
-        id: 4,
-        name: 'Himalaya Erina-EP Anti-Tick Pet Shampoo (200 ml)',
-        brand: 'Himalaya',
-        category: 'Grooming & Shampoos',
-        petType: 'All Pets',
-        price: 260,
-        discountedPrice: 235,
-        imageUrl: 'https://images.unsplash.com/photo-1535294435445-d7249524ef2e?w=600&auto=format&fit=crop&q=80',
-        inStock: true,
-        stockQuantity: 30,
-        rating: 4.6,
-        reviewCount: 41,
-        isFeatured: true,
-        returnAllowed: true
-      }
-    ];
+    // Do not substitute fake/demo products when the catalog API is empty or unavailable
+    return [];
   }
 }
 
