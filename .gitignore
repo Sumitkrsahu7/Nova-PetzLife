@@ -123,3 +123,6 @@ monge_products_for_chatgpt.csv
 
 # Local runtime uploads
 nextjs-backend/uploads/
+
+# Client onboarding requirements document (local-only)
+/CLIENT_REQUIREMENTS.md

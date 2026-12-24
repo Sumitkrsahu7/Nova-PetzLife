@@ -994,7 +994,7 @@
 
 /* Variants Management Modal — Polished Responsive Layout */
 .variants-modal-card {
-  max-width: 1120px !important;
+  max-width: 1220px !important;
   width: 96vw !important;
   max-height: 90vh;
   overflow-y: auto;
@@ -1712,8 +1712,8 @@
 }
 
 .edit-product-modal-card {
-  width: min(960px, calc(100vw - 1.5rem));
-  max-width: 960px;
+  width: min(1110px, calc(100vw - 1.5rem));
+  max-width: 1110px;
   max-height: 92vh;
   display: flex;
   flex-direction: column;

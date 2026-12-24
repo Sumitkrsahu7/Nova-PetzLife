@@ -52,7 +52,7 @@ async function sendOtpEmail(
     </div>
   `;
 
-  // 1. SMTP (Gmail e.g. velanture@gmail.com or custom domain SMTP e.g. velanture.com)
+  // 1. SMTP (custom domain SMTP or configured provider)
   const smtpHost = process.env.SMTP_HOST || (process.env.SMTP_USER?.endsWith("@gmail.com") ? "smtp.gmail.com" : "");
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
@@ -74,11 +74,11 @@ async function sendOtpEmail(
     }
   }
 
-  // 2. Resend HTTP API (velanture.com verified domain)
+  // 2. Resend HTTP API (verified sender domain)
   const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {
     try {
-      const from = process.env.EMAIL_FROM || "Nova PetzLife <noreply@velanture.com>";
+      const from = process.env.EMAIL_FROM || "Nova PetzLife <noreply@novapetzlife.com>";
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {

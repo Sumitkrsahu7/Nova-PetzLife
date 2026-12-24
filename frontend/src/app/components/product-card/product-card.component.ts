@@ -4,6 +4,7 @@ import { RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ProductCardData, ProductVariant } from '../../models/product.model';
 import { CartItem, CartService } from '../../core/services/cart.service';
+import { resolveProductImageUrl } from '../../core/utils/image-url.util';
 
 @Component({
   selector: 'app-product-card',
@@ -106,9 +107,9 @@ export class ProductCardComponent implements OnInit, OnDestroy {
 
   get displayImageUrl(): string {
     if (this.isHovered && this.product.backImageUrl) {
-      return this.product.backImageUrl;
+      return resolveProductImageUrl(this.product.backImageUrl);
     }
-    return this.product.imageUrl;
+    return resolveProductImageUrl(this.product.imageUrl);
   }
 
   get hasMultipleVariantPrices(): boolean {

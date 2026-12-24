@@ -1183,11 +1183,16 @@ export class ProductsComponent implements OnInit {
     if (file.size <= 0 || file.size > maxBytes) {
       return `${file.name}: File size must be between 1 byte and 5 MB.`;
     }
-    const allowedMime = new Set(['image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/x-png', 'image/webp', 'image/gif']);
-    const allowedExt = /\.(jpe?g|jfif|png|webp|gif)$/i;
+    const allowedMime = new Set([
+      'image/jpeg', 'image/jpg', 'image/pjpeg',
+      'image/png', 'image/x-png',
+      'image/webp', 'image/gif',
+      'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence',
+    ]);
+    const allowedExt = /\.(jpe?g|jfif|png|webp|gif|heic|heif)$/i;
     const typeOk = file.type ? allowedMime.has(file.type.toLowerCase()) : allowedExt.test(file.name);
     if (!typeOk && !allowedExt.test(file.name)) {
-      return `${file.name}: Only JPG, PNG, WEBP, and GIF images are allowed.`;
+      return `${file.name}: Only JPG, PNG, WEBP, GIF, and HEIC/HEIF images are allowed.`;
     }
     return null;
   }
@@ -1436,6 +1441,7 @@ export class ProductsComponent implements OnInit {
           this.gallerySuccessMessage = 'Image added successfully!';
           setTimeout(() => { this.gallerySuccessMessage = ''; }, 3000);
           this.fetchGalleryImages(this.selectedGalleryProduct!.id);
+          this.fetchProducts();
         }
       },
       error: err => {
@@ -1495,6 +1501,7 @@ export class ProductsComponent implements OnInit {
         this.scrollToGalleryTop();
       }
       this.fetchGalleryImages(this.selectedGalleryProduct.id);
+      this.fetchProducts();
     } finally {
       this.isUploadingGalleryImage = false;
       this.galleryUploadProgressText = '';
@@ -1551,6 +1558,7 @@ export class ProductsComponent implements OnInit {
         this.gallerySuccessMessage = 'Image replaced successfully!';
         setTimeout(() => { this.gallerySuccessMessage = ''; }, 3000);
         this.fetchGalleryImages(this.selectedGalleryProduct!.id);
+        this.fetchProducts();
       },
       error: err => {
         this.galleryErrorMessage = err.error?.message || 'Failed to replace image.';
@@ -1584,6 +1592,7 @@ export class ProductsComponent implements OnInit {
           this.galleryImages = res.data;
           this.gallerySuccessMessage = 'Image order updated!';
           setTimeout(() => { this.gallerySuccessMessage = ''; }, 2500);
+          this.fetchProducts();
         }
       },
       error: err => {
@@ -1608,6 +1617,7 @@ export class ProductsComponent implements OnInit {
         this.gallerySuccessMessage = 'Image deleted successfully!';
         setTimeout(() => { this.gallerySuccessMessage = ''; }, 3000);
         this.fetchGalleryImages(this.selectedGalleryProduct!.id);
+        this.fetchProducts();
       },
       error: err => {
         this.galleryErrorMessage = err.error?.message || 'Failed to delete image.';
