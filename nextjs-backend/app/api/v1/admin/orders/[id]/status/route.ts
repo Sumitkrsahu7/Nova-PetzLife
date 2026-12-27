@@ -4,6 +4,10 @@ import { badRequest, fail, notFound, ok, serverError } from "@/lib/api-response"
 import { requireAdminPermission } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { ALLOWED_ORDER_STATUS_INPUTS, normalizeOrderStatus } from "@/lib/order-status";
+import {
+  consumeOrderBatchReservations,
+  releaseOrderStockWithFefo,
+} from "@/lib/inventory-batches";
 import type { RowDataPacket } from "mysql2/promise";
 
 const statusSchema = z
@@ -64,39 +68,9 @@ export async function PATCH(
     );
 
     if (prevStatus !== "CANCELLED" && nextStatus === "CANCELLED") {
-      const [items] = await conn.query<
-        (RowDataPacket & { product_id: number; variant_id: number | null; quantity: number })[]
-      >("SELECT product_id, variant_id, quantity FROM order_items WHERE order_id = ?", [Number(id)]);
-      for (const it of items) {
-        if (it.variant_id) {
-          await conn.execute(
-            "UPDATE inventory SET available_stock = available_stock + ?, reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE variant_id = ? LIMIT 1",
-            [it.quantity, it.quantity, it.variant_id]
-          );
-        } else {
-          await conn.execute(
-            "UPDATE inventory SET available_stock = available_stock + ?, reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE product_id = ? LIMIT 1",
-            [it.quantity, it.quantity, it.product_id]
-          );
-        }
-      }
+      await releaseOrderStockWithFefo(conn, Number(id));
     } else if (prevStatus !== "DELIVERED" && nextStatus === "DELIVERED") {
-      const [items] = await conn.query<
-        (RowDataPacket & { product_id: number; variant_id: number | null; quantity: number })[]
-      >("SELECT product_id, variant_id, quantity FROM order_items WHERE order_id = ?", [Number(id)]);
-      for (const it of items) {
-        if (it.variant_id) {
-          await conn.execute(
-            "UPDATE inventory SET current_stock = GREATEST(0, COALESCE(current_stock, available_stock) - ?), reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE variant_id = ? LIMIT 1",
-            [it.quantity, it.quantity, it.variant_id]
-          );
-        } else {
-          await conn.execute(
-            "UPDATE inventory SET current_stock = GREATEST(0, COALESCE(current_stock, available_stock) - ?), reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE product_id = ? LIMIT 1",
-            [it.quantity, it.quantity, it.product_id]
-          );
-        }
-      }
+      await consumeOrderBatchReservations(conn, Number(id));
     }
 
     await conn.execute(

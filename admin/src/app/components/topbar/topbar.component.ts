@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { AdminUiService } from '../../core/services/admin-ui.service';
+import { AdminNotificationItem, AdminNotificationService } from '../../core/services/admin-notification.service';
 import { environment } from '../../../environments/environment';
 
 @Component({
@@ -19,10 +20,17 @@ export class TopbarComponent implements OnInit {
 
   shopCityLabel = 'Petzlife, Kuravankonam';
   deliveryRadiusKm = 20;
+  showNotifMenu = false;
+  recentAlerts: AdminNotificationItem[] = [];
 
-  constructor(public adminUi: AdminUiService, private http: HttpClient) {}
+  constructor(
+    public adminUi: AdminUiService,
+    public notifService: AdminNotificationService,
+    private http: HttpClient
+  ) {}
 
   ngOnInit(): void {
+    this.notifService.refreshUnreadCount();
     this.http.get<any>(`${environment.apiUrl}/delivery/shop-info`).subscribe({
       next: res => {
         if (res?.success && res.data) {
@@ -49,5 +57,36 @@ export class TopbarComponent implements OnInit {
 
   onMobileLogout(): void {
     this.adminUi.requestLogout();
+  }
+
+  toggleNotifMenu(): void {
+    this.showNotifMenu = !this.showNotifMenu;
+    if (this.showNotifMenu) {
+      this.notifService.getNotifications({ status: 'ACTIVE', limit: 6 }).subscribe({
+        next: (res) => {
+          if (res?.success && res.data) {
+            this.recentAlerts = res.data.items || [];
+          }
+        },
+        error: () => {},
+      });
+    }
+  }
+
+  markOneRead(item: AdminNotificationItem): void {
+    if (item.isRead) return;
+    this.notifService.markRead(item.id).subscribe({
+      next: () => {
+        item.isRead = true;
+      },
+    });
+  }
+
+  markAllAlertsRead(): void {
+    this.notifService.markAllRead().subscribe({
+      next: () => {
+        this.recentAlerts.forEach((a) => (a.isRead = true));
+      },
+    });
   }
 }

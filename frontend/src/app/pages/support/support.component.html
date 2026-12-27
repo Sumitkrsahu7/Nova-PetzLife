@@ -53,14 +53,14 @@
           </div>
         </div>
 
-        <div class="contact-pills">
-          <a [href]="'tel:' + storeInfo.phone" class="pill-btn phone">
+        <div class="contact-pills" *ngIf="storeInfo?.phone || getWhatsappHref() || storeInfo?.email">
+          <a *ngIf="storeInfo?.phone" [href]="'tel:' + storeInfo.phone" class="pill-btn phone">
             📞 {{ storeInfo.phone }}
           </a>
-          <a [href]="'https://wa.me/' + storeInfo.whatsapp.replace('+', '').replace(' ', '')" target="_blank" class="pill-btn whatsapp">
+          <a *ngIf="getWhatsappHref() as waHref" [href]="waHref" target="_blank" rel="noopener noreferrer" class="pill-btn whatsapp">
             💬 WhatsApp Desk
           </a>
-          <a [href]="'mailto:' + storeInfo.email" class="pill-btn email">
+          <a *ngIf="storeInfo?.email" [href]="'mailto:' + storeInfo.email" class="pill-btn email">
             ✉️ {{ storeInfo.email }}
           </a>
         </div>

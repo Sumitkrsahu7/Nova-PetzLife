@@ -17,6 +17,7 @@ import { StaffComponent } from './pages/staff/staff.component';
 import { SalesReportsComponent } from './pages/sales-reports/sales-reports.component';
 import { MarketingHubComponent } from './pages/marketing-hub/marketing-hub.component';
 import { DiscountPaymentRulesComponent } from './pages/discount-payment-rules/discount-payment-rules.component';
+import { NotificationsComponent } from './pages/notifications/notifications.component';
 import { adminAuthGuard } from './core/guards/admin-auth.guard';
 
 export const routes: Routes = [
@@ -35,6 +36,7 @@ export const routes: Routes = [
   { path: 'audit', component: AuditComponent, canActivate: [adminAuthGuard], data: { superAdminOnly: true } },
   { path: 'products', component: ProductsComponent, canActivate: [adminAuthGuard], data: { permissions: ['PRODUCT_VIEW', 'PRODUCT_CREATE', 'PRODUCT_EDIT', 'MANAGE_PRODUCTS', 'MANAGE_PRICING'] } },
   { path: 'inventory', component: InventoryComponent, canActivate: [adminAuthGuard], data: { permissions: ['INVENTORY_VIEW', 'INVENTORY_EDIT', 'MANAGE_INVENTORY'] } },
+  { path: 'notifications', component: NotificationsComponent, canActivate: [adminAuthGuard] },
   { path: 'categories', component: CategoriesComponent, canActivate: [adminAuthGuard], data: { permissions: ['MANAGE_CATEGORIES', 'PRODUCT_VIEW', 'MANAGE_PRODUCTS'] } },
   { path: 'brands', component: BrandsComponent, canActivate: [adminAuthGuard], data: { permissions: ['MANAGE_BRANDS', 'PRODUCT_VIEW', 'MANAGE_PRODUCTS'] } },
   { path: 'delivery-settings', component: DeliverySettingsComponent, canActivate: [adminAuthGuard], data: { permissions: ['STORE_SETTINGS_EDIT', 'MANAGE_DELIVERY'] } },

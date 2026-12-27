@@ -1,6 +1,15 @@
+export type InventoryHealthFilter =
+  | 'ALL'
+  | 'LOW_STOCK'
+  | 'OUT_OF_STOCK'
+  | 'EXPIRING_SOON'
+  | 'EXPIRED'
+  | 'HEALTHY';
+
 export interface InventoryFilterableRecord {
   id: number;
   productId: number;
+  variantId?: number | null;
   productName: string;
   sku: string;
   brandName: string;
@@ -12,7 +21,15 @@ export interface InventoryFilterableRecord {
   availableStock: number;
   reservedStock: number;
   minThreshold: number;
+  criticalThreshold?: number;
+  stockStatus?: string;
   isLowStock: boolean;
+  nearestExpiryDate?: string | null;
+  daysUntilExpiry?: number | null;
+  expiryStatus?: string | null;
+  activeBatchCount?: number;
+  expiredBatchCount?: number;
+  expiredUnits?: number;
 }
 
 export type InventorySortOption =
@@ -31,6 +48,7 @@ export interface InventoryFilterState {
   selectedBrand: string;
   selectedCategory: string;
   statusFilter?: InventoryStatusFilter;
+  healthFilter?: InventoryHealthFilter;
   searchQuery: string;
   showLowStockOnly: boolean;
   sortBy: InventorySortOption;
@@ -81,6 +99,28 @@ export function filterAndSortInventory<T extends InventoryFilterableRecord>(
 
   if (state.showLowStockOnly) {
     list = list.filter(i => i.isLowStock);
+  }
+
+  if (state.healthFilter === 'LOW_STOCK') {
+    list = list.filter(i => i.availableStock > 0 && i.availableStock <= i.minThreshold);
+  } else if (state.healthFilter === 'OUT_OF_STOCK') {
+    list = list.filter(i => i.availableStock <= 0);
+  } else if (state.healthFilter === 'EXPIRING_SOON') {
+    list = list.filter(
+      i =>
+        typeof i.daysUntilExpiry === 'number' &&
+        i.daysUntilExpiry >= 0 &&
+        i.daysUntilExpiry <= 90
+    );
+  } else if (state.healthFilter === 'EXPIRED') {
+    list = list.filter(i => (i.expiredBatchCount ?? 0) > 0 || i.expiryStatus === 'EXPIRED');
+  } else if (state.healthFilter === 'HEALTHY') {
+    list = list.filter(
+      i =>
+        i.availableStock > i.minThreshold &&
+        (i.expiredBatchCount ?? 0) === 0 &&
+        (i.daysUntilExpiry === null || i.daysUntilExpiry === undefined || i.daysUntilExpiry > 90)
+    );
   }
 
   if (state.statusFilter === 'ACTIVE') {

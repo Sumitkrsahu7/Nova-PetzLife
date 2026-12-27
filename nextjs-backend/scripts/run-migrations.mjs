@@ -256,6 +256,14 @@ export async function runMigrations(options = {}) {
           `[migrate] FAILED ${file.filename}: ${msg}\n` +
             `[migrate] NOTE: MySQL DDL statements commit implicitly; statements executed before the failure are NOT rolled back.`
         );
+        if (err && typeof err === "object" && "code" in err && err.code === "ER_CANNOT_ADD_FOREIGN") {
+          try {
+            const [tbls] = await conn.query(
+              `SELECT TABLE_NAME, ENGINE, TABLE_COLLATION FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('orders','products','users','inventory_batches','order_item_batch_allocations','admin_notifications','admin_notification_reads')`
+            );
+            console.error("[migrate] FK diagnostic tables:", JSON.stringify(tbls));
+          } catch {}
+        }
         throw err;
       }
     }

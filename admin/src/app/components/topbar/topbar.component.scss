@@ -194,3 +194,97 @@
     padding: 0.45rem;
   }
 }
+
+
+.notif-bell-wrap {
+  position: relative;
+}
+.btn-notif-bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  cursor: pointer;
+  font-size: 1rem;
+}
+.notif-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.notif-dropdown {
+  position: absolute;
+  right: 0;
+  top: 46px;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+  z-index: 1200;
+  overflow: hidden;
+}
+.notif-drop-head, .notif-drop-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.65rem 0.85rem;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.82rem;
+}
+.notif-drop-foot {
+  border-bottom: none;
+  border-top: 1px solid #e2e8f0;
+  justify-content: center;
+  a { color: #14532d; font-weight: 600; text-decoration: none; }
+}
+.btn-drop-link {
+  border: none;
+  background: none;
+  color: #14532d;
+  font-weight: 600;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.notif-drop-empty {
+  padding: 1.25rem;
+  text-align: center;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+.notif-drop-item {
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid #f1f5f9;
+  cursor: pointer;
+  &.unread { background: #f0fdf4; }
+  .drop-item-top { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.2rem; }
+  .drop-sev {
+    font-size: 0.66rem;
+    font-weight: 700;
+    padding: 0.1rem 0.35rem;
+    border-radius: 999px;
+    &.sev-critical { background: #fee2e2; color: #991b1b; }
+    &.sev-warning { background: #fef3c7; color: #92400e; }
+    &.sev-info { background: #dbeafe; color: #1e40af; }
+  }
+  .drop-title { font-size: 0.8rem; font-weight: 600; color: #0f172a; }
+  .drop-msg { margin: 0; font-size: 0.76rem; color: #475569; }
+}

@@ -2,6 +2,11 @@ import { NextRequest } from "next/server";
 import { fail, ok, serverError } from "@/lib/api-response";
 import { requireAdminPermission } from "@/lib/auth";
 import { query } from "@/lib/db";
+import {
+  classifyBatchExpiry,
+  computeInventoryStatus,
+  toUtcDateOnly,
+} from "@/lib/inventory-batches";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function GET(request: NextRequest) {
@@ -13,26 +18,53 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) return fail(auth.message, auth.status);
 
   try {
+    const todayStr = new Date().toISOString().slice(0, 10);
     const rows = await query<RowDataPacket[]>(
-      `SELECT i.id, i.product_id, i.variant_id, i.available_stock, i.reserved_stock, i.min_stock_threshold,
+      `SELECT i.id, i.product_id, i.variant_id, i.available_stock, i.reserved_stock,
+              i.min_stock_threshold,
+              COALESCE(i.critical_stock_threshold, 2) AS critical_stock_threshold,
+              COALESCE(i.expiry_tracking_enabled, 0) AS expiry_tracking_enabled,
               p.name AS product_name, p.sku, p.pet_type, p.base_price, p.discounted_price,
               p.is_active, COALESCE(p.is_archived, 0) AS is_archived,
               pv.variant_name, pv.sku AS variant_sku, pv.price AS variant_price, pv.discounted_price AS variant_discounted_price,
               b.name AS brand_name,
-              c.name AS category_name
+              c.name AS category_name,
+              bs.nearest_expiry_date,
+              COALESCE(bs.active_batch_count, 0) AS active_batch_count,
+              COALESCE(bs.expired_batch_count, 0) AS expired_batch_count,
+              COALESCE(bs.expired_units, 0) AS expired_units
        FROM inventory i
        JOIN products p ON p.id = i.product_id
        LEFT JOIN product_variants pv ON pv.id = i.variant_id
        LEFT JOIN brands b ON b.id = p.brand_id
        LEFT JOIN categories c ON c.id = p.category_id
+       LEFT JOIN (
+         SELECT product_id,
+                COALESCE(variant_id, 0) AS variant_key,
+                MIN(CASE WHEN is_active = 1 AND quantity > 0 AND expiry_date >= ? THEN expiry_date ELSE NULL END) AS nearest_expiry_date,
+                SUM(CASE WHEN is_active = 1 AND quantity > 0 THEN 1 ELSE 0 END) AS active_batch_count,
+                SUM(CASE WHEN is_active = 1 AND quantity > 0 AND expiry_date < ? THEN 1 ELSE 0 END) AS expired_batch_count,
+                SUM(CASE WHEN is_active = 1 AND quantity > 0 AND expiry_date < ? THEN quantity ELSE 0 END) AS expired_units
+         FROM inventory_batches
+         GROUP BY product_id, COALESCE(variant_id, 0)
+       ) bs ON bs.product_id = i.product_id AND bs.variant_key = COALESCE(i.variant_id, 0)
        WHERE COALESCE(p.is_archived, 0) = 0
-       ORDER BY i.available_stock ASC, p.id ASC`
+       ORDER BY i.available_stock ASC, p.id ASC`,
+      [todayStr, todayStr, todayStr]
     );
 
     return ok(
       rows.map((r) => {
         const avail = Number(r.available_stock || 0);
         const minT = Number(r.min_stock_threshold || 5);
+        const critT = Number(r.critical_stock_threshold || 2);
+        const stockStatus = computeInventoryStatus(avail, minT, critT);
+        const nearestExpiryDate = r.nearest_expiry_date
+          ? toUtcDateOnly(r.nearest_expiry_date)
+          : null;
+        const expiryCls = nearestExpiryDate
+          ? classifyBatchExpiry(nearestExpiryDate, todayStr)
+          : null;
         const brandName =
           typeof r.brand_name === "string" && r.brand_name.trim()
             ? r.brand_name.trim()
@@ -63,7 +95,21 @@ export async function GET(request: NextRequest) {
           availableStock: avail,
           reservedStock: Number(r.reserved_stock || 0),
           minThreshold: minT,
+          criticalThreshold: critT,
+          stockStatus,
           isLowStock: avail <= minT,
+          expiryTrackingEnabled: Boolean(r.expiry_tracking_enabled),
+          nearestExpiryDate,
+          daysUntilExpiry: expiryCls ? expiryCls.daysUntilExpiry : null,
+          expiryStatus:
+            Number(r.expired_batch_count || 0) > 0 && !nearestExpiryDate
+              ? "EXPIRED"
+              : expiryCls
+                ? expiryCls.alertType
+                : null,
+          activeBatchCount: Number(r.active_batch_count || 0),
+          expiredBatchCount: Number(r.expired_batch_count || 0),
+          expiredUnits: Number(r.expired_units || 0),
         };
       }),
       "Inventory fetched"

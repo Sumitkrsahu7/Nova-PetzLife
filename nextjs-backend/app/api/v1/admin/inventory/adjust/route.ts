@@ -15,6 +15,7 @@ const adjustSchema = z.object({
   quantityAdjustment: z.unknown().optional(),
   newStock: z.coerce.number().int().min(0).optional(),
   minThreshold: z.coerce.number().int().min(0).optional(),
+  criticalThreshold: z.coerce.number().int().min(0).optional(),
   reason: z.string().max(255).optional().nullable(),
 });
 
@@ -68,17 +69,17 @@ export async function POST(request: NextRequest) {
 
     const [rows] = d.inventoryId
       ? await conn.query<RowDataPacket[]>(
-          "SELECT id, product_id, variant_id, available_stock, min_stock_threshold FROM inventory WHERE id = ? LIMIT 1 FOR UPDATE",
+          "SELECT id, product_id, variant_id, available_stock, reserved_stock, min_stock_threshold, COALESCE(critical_stock_threshold, 2) AS critical_stock_threshold, COALESCE(expiry_tracking_enabled, 0) AS expiry_tracking_enabled FROM inventory WHERE id = ? LIMIT 1 FOR UPDATE",
           [d.inventoryId]
         )
       : d.variantId
         ? await conn.query<RowDataPacket[]>(
-            "SELECT id, product_id, variant_id, available_stock, min_stock_threshold FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE",
+            "SELECT id, product_id, variant_id, available_stock, reserved_stock, min_stock_threshold, COALESCE(critical_stock_threshold, 2) AS critical_stock_threshold, COALESCE(expiry_tracking_enabled, 0) AS expiry_tracking_enabled FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE",
             [d.variantId]
           )
         : d.productId
           ? await conn.query<RowDataPacket[]>(
-              "SELECT id, product_id, variant_id, available_stock, min_stock_threshold FROM inventory WHERE product_id = ? AND variant_id IS NULL LIMIT 1 FOR UPDATE",
+              "SELECT id, product_id, variant_id, available_stock, reserved_stock, min_stock_threshold, COALESCE(critical_stock_threshold, 2) AS critical_stock_threshold, COALESCE(expiry_tracking_enabled, 0) AS expiry_tracking_enabled FROM inventory WHERE product_id = ? AND variant_id IS NULL LIMIT 1 FOR UPDATE",
               [d.productId]
             )
           : [[] as RowDataPacket[]];
@@ -89,7 +90,15 @@ export async function POST(request: NextRequest) {
       return notFound("Inventory record not found");
     }
 
+    if (Number(row.expiry_tracking_enabled) === 1) {
+      await conn.rollback();
+      return badRequest(
+        "Batch/expiry tracking is enabled for this item. Please adjust stock via Batches & Expiry so batch quantities and expiry dates remain accurate."
+      );
+    }
+
     const currentStock = Number(row.available_stock || 0);
+    const reservedStock = Math.max(0, Number(row.reserved_stock || 0));
     let nextStock = currentStock;
 
     if (d.newStock !== undefined) {
@@ -115,10 +124,14 @@ export async function POST(request: NextRequest) {
       d.minThreshold !== undefined
         ? d.minThreshold
         : Number(row.min_stock_threshold || 5);
+    const nextCrit =
+      d.criticalThreshold !== undefined
+        ? Math.min(nextThresh, d.criticalThreshold)
+        : Math.min(nextThresh, Number(row.critical_stock_threshold ?? 2));
 
     await conn.execute(
-      "UPDATE inventory SET available_stock = ?, current_stock = ?, min_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
-      [nextStock, nextStock, nextThresh, row.id]
+      "UPDATE inventory SET available_stock = ?, current_stock = ?, min_stock_threshold = ?, critical_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
+      [nextStock, nextStock + reservedStock, nextThresh, nextCrit, row.id]
     );
 
     const directionLabel = (signedDelta ?? 0) >= 0 ? "INCREASE" : "DECREASE";
@@ -154,6 +167,7 @@ export async function POST(request: NextRequest) {
         direction: directionLabel,
         quantity: absQty,
         minThreshold: nextThresh,
+        criticalThreshold: nextCrit,
       },
       "Inventory adjusted"
     );

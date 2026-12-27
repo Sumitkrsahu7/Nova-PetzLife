@@ -9,6 +9,7 @@ import { BackButtonComponent } from '../../components/back-button/back-button.co
 import { PaginationComponent } from '../../components/pagination/pagination.component';
 import {
   InventoryFilterableRecord,
+  InventoryHealthFilter,
   InventorySortOption,
   InventoryStatusFilter,
   extractUniqueFilterOptions,
@@ -36,6 +37,7 @@ export class InventoryComponent implements OnInit {
   loadError = '';
   showLowStockOnly = false;
   statusFilter: InventoryStatusFilter = 'ALL';
+  healthFilter: InventoryHealthFilter = 'ALL';
   selectedBrand = 'ALL';
   selectedCategory = 'ALL';
   searchQuery = '';
@@ -56,6 +58,7 @@ export class InventoryComponent implements OnInit {
   get hasActiveFilters(): boolean {
     return (
       this.statusFilter !== 'ALL' ||
+      this.healthFilter !== 'ALL' ||
       this.selectedBrand !== 'ALL' ||
       this.selectedCategory !== 'ALL' ||
       this.searchQuery.trim().length > 0 ||
@@ -66,6 +69,7 @@ export class InventoryComponent implements OnInit {
   get displayedInventory(): InventoryRecord[] {
     return filterAndSortInventory(this.inventoryList, {
       statusFilter: this.statusFilter,
+      healthFilter: this.healthFilter,
       selectedBrand: this.selectedBrand,
       selectedCategory: this.selectedCategory,
       searchQuery: this.searchQuery,
@@ -85,6 +89,7 @@ export class InventoryComponent implements OnInit {
 
   clearFilters(): void {
     this.statusFilter = 'ALL';
+    this.healthFilter = 'ALL';
     this.selectedBrand = 'ALL';
     this.selectedCategory = 'ALL';
     this.searchQuery = '';
@@ -134,7 +139,32 @@ export class InventoryComponent implements OnInit {
     );
   }
 
+  // Batch & Expiry Modal
+  showBatchModal = false;
+  batchItem: InventoryRecord | null = null;
+  itemBatches: any[] = [];
+  isLoadingBatches = false;
+  isSavingBatch = false;
+  batchError = '';
+  batchForm = {
+    batchNumber: '',
+    mfgDate: '',
+    receivedAt: '',
+    expiryDate: '',
+    quantity: 10,
+    notes: ''
+  };
+
   ngOnInit(): void {
+    this.route.queryParams.subscribe(params => {
+      const h = String(params['health'] || '').toUpperCase();
+      if (['LOW_STOCK', 'OUT_OF_STOCK', 'EXPIRING_SOON', 'EXPIRED', 'HEALTHY'].includes(h)) {
+        this.healthFilter = h as InventoryHealthFilter;
+      }
+      if (params['productId']) {
+        this.searchQuery = String(params['productId']);
+      }
+    });
     this.fetchInventory();
   }
 
@@ -148,6 +178,7 @@ export class InventoryComponent implements OnInit {
           this.inventoryList = res.data.map((item: any) => ({
             id: item.id,
             productId: item.productId,
+            variantId: item.variantId ?? null,
             productName: item.productName || '',
             sku: item.sku || 'SKU-000',
             brandName: normalizeFilterLabel(item.brandName),
@@ -159,6 +190,14 @@ export class InventoryComponent implements OnInit {
             availableStock: Number(item.availableStock ?? 0),
             reservedStock: Number(item.reservedStock ?? 0),
             minThreshold: Number(item.minThreshold ?? 5),
+            criticalThreshold: Number(item.criticalThreshold ?? 2),
+            stockStatus: item.stockStatus || 'IN_STOCK',
+            nearestExpiryDate: item.nearestExpiryDate ?? null,
+            daysUntilExpiry: item.daysUntilExpiry ?? null,
+            expiryStatus: item.expiryStatus ?? null,
+            activeBatchCount: Number(item.activeBatchCount ?? 0),
+            expiredBatchCount: Number(item.expiredBatchCount ?? 0),
+            expiredUnits: Number(item.expiredUnits ?? 0),
             isLowStock:
               item.isLowStock !== undefined
                 ? Boolean(item.isLowStock)
@@ -341,6 +380,83 @@ export class InventoryComponent implements OnInit {
       error: err => {
         this.isSubmittingAdjustment = false;
         this.modalErrorMessage = err.error?.message || 'Failed to adjust stock';
+      }
+    });
+  }
+
+  openBatchModal(item: InventoryRecord): void {
+    this.batchItem = item;
+    this.showBatchModal = true;
+    this.batchError = '';
+    this.batchForm = {
+      batchNumber: `B-${Date.now().toString().slice(-6)}`,
+      mfgDate: '',
+      receivedAt: new Date().toISOString().slice(0, 10),
+      expiryDate: '',
+      quantity: 10,
+      notes: ''
+    };
+    this.loadBatchesForItem(item);
+  }
+
+  loadBatchesForItem(item: InventoryRecord): void {
+    this.isLoadingBatches = true;
+    const qs = item.variantId
+      ? `productId=${item.productId}&variantId=${item.variantId}`
+      : `productId=${item.productId}`;
+    this.http.get<any>(`${environment.apiUrl}/admin/inventory/batches?${qs}`).subscribe({
+      next: res => {
+        this.isLoadingBatches = false;
+        this.itemBatches = res?.success ? (res.data || []) : [];
+      },
+      error: () => {
+        this.isLoadingBatches = false;
+        this.batchError = 'Failed to load batches for this item.';
+      }
+    });
+  }
+
+  addBatch(): void {
+    if (!this.batchItem || this.isSavingBatch) return;
+    if (!this.batchForm.batchNumber.trim() || !this.batchForm.expiryDate) {
+      this.batchError = 'Batch number and expiry date are required.';
+      return;
+    }
+    this.isSavingBatch = true;
+    this.batchError = '';
+    this.http
+      .post<any>(`${environment.apiUrl}/admin/inventory/batches`, {
+        productId: this.batchItem.productId,
+        variantId: this.batchItem.variantId ?? null,
+        batchNumber: this.batchForm.batchNumber.trim(),
+        mfgDate: this.batchForm.mfgDate || null,
+        receivedAt: this.batchForm.receivedAt || null,
+        expiryDate: this.batchForm.expiryDate,
+        quantity: Number(this.batchForm.quantity),
+        notes: this.batchForm.notes.trim() || null
+      })
+      .subscribe({
+        next: () => {
+          this.isSavingBatch = false;
+          this.loadBatchesForItem(this.batchItem!);
+          this.fetchInventory();
+        },
+        error: err => {
+          this.isSavingBatch = false;
+          this.batchError = err?.error?.message || 'Failed to add batch.';
+        }
+      });
+  }
+
+  deleteBatch(batch: any): void {
+    if (!this.batchItem) return;
+    this.http.delete<any>(`${environment.apiUrl}/admin/inventory/batches/${batch.id}`).subscribe({
+      next: () => {
+        this.loadBatchesForItem(this.batchItem!);
+        this.fetchInventory();
+      },
+      error: err => {
+        this.batchError = err?.error?.message || 'Failed to remove batch.';
       }
     });
   }

@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { AuthUser } from "./auth";
 import { pool, query, queryOne } from "./db";
+import { allocateFefoStock, type BatchAllocationSlice } from "./inventory-batches";
 import { parseAttributesJson } from "./variants";
 import {
   DEFAULT_PREP_BUFFER_MINUTES,
@@ -147,6 +148,7 @@ export async function checkoutOrder(
       unitPrice: number;
       mrpSnapshot: number;
       lineTotal: number;
+      batchAllocations: BatchAllocationSlice[];
     }> = [];
 
     for (const ci of cartItems) {
@@ -165,38 +167,13 @@ export async function checkoutOrder(
       const lineTotal = round2(unitPrice * qty);
       subtotal += lineTotal;
 
-      // Atomic stock reservation
-      if (ci.variant_id !== null) {
-        const [invRows] = await conn.query<
-          (RowDataPacket & { id: number; available_stock: number })[]
-        >(
-          "SELECT id, available_stock FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE",
-          [ci.variant_id]
-        );
-        const avail = invRows.length > 0 ? Number(invRows[0].available_stock) : 0;
-        if (avail < qty) {
-          throw new Error(`INSUFFICIENT_STOCK:${ci.product_name}`);
-        }
-        await conn.execute(
-          "UPDATE inventory SET available_stock = available_stock - ?, reserved_stock = reserved_stock + ?, updated_at = NOW() WHERE id = ?",
-          [qty, qty, invRows[0].id]
-        );
-      } else {
-        const [invRows] = await conn.query<
-          (RowDataPacket & { id: number; available_stock: number })[]
-        >(
-          "SELECT id, available_stock FROM inventory WHERE product_id = ? ORDER BY available_stock DESC LIMIT 1 FOR UPDATE",
-          [ci.product_id]
-        );
-        const avail = invRows.length > 0 ? Number(invRows[0].available_stock) : 0;
-        if (avail < qty) {
-          throw new Error(`INSUFFICIENT_STOCK:${ci.product_name}`);
-        }
-        await conn.execute(
-          "UPDATE inventory SET available_stock = available_stock - ?, reserved_stock = reserved_stock + ?, updated_at = NOW() WHERE id = ?",
-          [qty, qty, invRows[0].id]
-        );
-      }
+      // Atomic FEFO stock reservation (allocates earliest-expiry non-expired batches when batch-tracked)
+      const batchAllocations = await allocateFefoStock(conn, {
+        productId: Number(ci.product_id),
+        variantId: ci.variant_id !== null ? Number(ci.variant_id) : null,
+        productName: String(ci.product_name),
+        quantity: qty,
+      });
 
       preparedItems.push({
         productId: Number(ci.product_id),
@@ -212,6 +189,7 @@ export async function checkoutOrder(
         unitPrice,
         mrpSnapshot,
         lineTotal,
+        batchAllocations,
       });
     }
     subtotal = round2(subtotal);
@@ -774,7 +752,7 @@ export async function checkoutOrder(
         refundMethod: pol.refundMethod,
       });
 
-      await conn.execute(
+      const [itemInsertRes] = await conn.execute<ResultSetHeader>(
         `INSERT INTO order_items (
           order_id, product_id, variant_id, variant_name, variant_attributes_json, product_name, brand_name, sku,
           hsn_code, quantity, unit_price, mrp_snapshot, total_price, taxable_amount,
@@ -805,6 +783,14 @@ export async function checkoutOrder(
           itemRefundSnapshot,
         ]
       );
+      for (const alloc of item.batchAllocations) {
+        await conn.execute(
+          `INSERT INTO order_item_batch_allocations
+             (order_id, order_item_id, product_id, variant_id, batch_id, quantity, restored_quantity, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 0, NOW())`,
+          [orderId, itemInsertRes.insertId, alloc.productId, alloc.variantId, alloc.batchId, alloc.quantity]
+        );
+      }
     }
 
     await conn.execute(

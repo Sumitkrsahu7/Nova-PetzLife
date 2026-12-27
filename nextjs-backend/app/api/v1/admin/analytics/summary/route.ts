@@ -11,7 +11,8 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) return fail(auth.message, auth.status);
 
   try {
-    const [orderStats, salesSummary, couponRow, lowStockRow, statusRows, methodRows] =
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const [orderStats, salesSummary, couponRow, lowStockRow, statusRows, methodRows, batchHealthRow] =
       await Promise.all([
         queryOne<RowDataPacket>(
           `SELECT
@@ -27,7 +28,10 @@ export async function GET(request: NextRequest) {
           "SELECT COUNT(*) AS cnt FROM coupons WHERE is_active = 1"
         ),
         queryOne<RowDataPacket>(
-          `SELECT COUNT(*) AS cnt
+          `SELECT
+             SUM(CASE WHEN i.available_stock > 0 AND i.available_stock <= i.min_stock_threshold THEN 1 ELSE 0 END) AS low_cnt,
+             SUM(CASE WHEN i.available_stock <= 0 THEN 1 ELSE 0 END) AS oos_cnt,
+             COUNT(*) AS cnt
            FROM inventory i
            JOIN products p ON p.id = i.product_id
            WHERE p.is_active = 1 AND COALESCE(p.is_archived, 0) = 0
@@ -38,6 +42,18 @@ export async function GET(request: NextRequest) {
         ),
         query<RowDataPacket[]>(
           "SELECT payment_method, COUNT(*) AS cnt FROM orders GROUP BY payment_method"
+        ),
+        queryOne<RowDataPacket>(
+          `SELECT
+             SUM(CASE WHEN b.is_active = 1 AND b.quantity > 0 THEN 1 ELSE 0 END) AS active_batches,
+             SUM(CASE WHEN b.is_active = 1 AND b.quantity > 0 AND b.expiry_date < ? THEN 1 ELSE 0 END) AS expired_batches,
+             SUM(CASE WHEN b.is_active = 1 AND b.quantity > 0 AND b.expiry_date >= ? AND DATEDIFF(b.expiry_date, ?) <= 30 THEN 1 ELSE 0 END) AS exp_30,
+             SUM(CASE WHEN b.is_active = 1 AND b.quantity > 0 AND b.expiry_date >= ? AND DATEDIFF(b.expiry_date, ?) <= 60 THEN 1 ELSE 0 END) AS exp_60,
+             SUM(CASE WHEN b.is_active = 1 AND b.quantity > 0 AND b.expiry_date >= ? AND DATEDIFF(b.expiry_date, ?) <= 90 THEN 1 ELSE 0 END) AS exp_90
+           FROM inventory_batches b
+           JOIN products p ON p.id = b.product_id
+           WHERE p.is_active = 1 AND COALESCE(p.is_archived, 0) = 0`,
+          [todayStr, todayStr, todayStr, todayStr, todayStr, todayStr, todayStr]
         ),
       ]);
 
@@ -61,6 +77,15 @@ export async function GET(request: NextRequest) {
         totalRefunded: salesSummary.totalRefunded,
         activeCouponsCount: Number(couponRow?.cnt || 0),
         lowStockCount: Number(lowStockRow?.cnt || 0),
+        inventoryHealth: {
+          totalActiveBatches: Number(batchHealthRow?.active_batches || 0),
+          expiringWithin90Days: Number(batchHealthRow?.exp_90 || 0),
+          expiringWithin60Days: Number(batchHealthRow?.exp_60 || 0),
+          expiringWithin30Days: Number(batchHealthRow?.exp_30 || 0),
+          expiredBatches: Number(batchHealthRow?.expired_batches || 0),
+          lowStockCount: Number(lowStockRow?.low_cnt || 0),
+          outOfStockCount: Number(lowStockRow?.oos_cnt || 0),
+        },
         ordersWithin20kmCount: Number(orderStats?.within_20km || 0),
         ordersByStatus,
         paymentMethodBreakdown,

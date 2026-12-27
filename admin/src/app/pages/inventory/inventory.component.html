@@ -61,6 +61,18 @@
         </div>
 
         <div class="filter-field">
+          <label for="healthSelect">Stock &amp; Expiry</label>
+          <select id="healthSelect" [(ngModel)]="healthFilter" (ngModelChange)="onFilterChange()" class="filter-select">
+            <option value="ALL">All Inventory</option>
+            <option value="LOW_STOCK">Low Stock</option>
+            <option value="OUT_OF_STOCK">Out of Stock</option>
+            <option value="EXPIRING_SOON">Expiring Soon (≤ 90d)</option>
+            <option value="EXPIRED">Expired Batches</option>
+            <option value="HEALTHY">Healthy Stock</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
           <label for="brandFilterSelect">Brand</label>
           <select id="brandFilterSelect" [(ngModel)]="selectedBrand" (ngModelChange)="onFilterChange()"
             class="filter-select">
@@ -122,6 +134,7 @@
             <th>Available Units</th>
             <th>Reserved Units</th>
             <th>Min Threshold</th>
+            <th>Nearest Expiry</th>
             <th>Inventory State</th>
             <th class="col-actions">Actions</th>
           </tr>
@@ -153,22 +166,35 @@
             <td><span class="meta-text">{{ item.reservedStock }} units</span></td>
             <td><span class="meta-text">{{ item.minThreshold }} units</span></td>
             <td>
-              <span class="stock-pill" [class.out]="item.availableStock <= 0"
-                [class.low]="item.availableStock > 0 && item.isLowStock"
+              <div *ngIf="item.nearestExpiryDate" class="expiry-cell">
+                <span class="stock-pill"
+                  [class.out]="item.expiryStatus === 'EXPIRED' || item.expiryStatus === 'EXPIRY_TODAY' || item.expiryStatus === 'EXPIRY_7D'"
+                  [class.low]="item.expiryStatus === 'EXPIRY_30D' || item.expiryStatus === 'EXPIRY_60D' || item.expiryStatus === 'EXPIRY_90D'"
+                  [class.healthy]="item.expiryStatus === 'HEALTHY'">
+                  {{ item.nearestExpiryDate }}
+                </span>
+                <div class="sku-tag">{{ item.activeBatchCount || 0 }} batch(es)</div>
+              </div>
+              <div *ngIf="!item.nearestExpiryDate && (item.expiredBatchCount || 0) > 0">
+                <span class="stock-pill out">Expired ({{ item.expiredUnits }}u)</span>
+              </div>
+              <span *ngIf="!item.nearestExpiryDate && (item.expiredBatchCount || 0) === 0" class="meta-text">No batch</span>
+            </td>
+            <td>
+              <span class="stock-pill" [class.out]="item.availableStock <= 0 || item.stockStatus === 'CRITICAL'"
+                [class.low]="item.availableStock > 0 && item.isLowStock && item.stockStatus !== 'CRITICAL'"
                 [class.healthy]="item.availableStock > 0 && !item.isLowStock">
-                {{ item.availableStock <= 0 ? 'Out of Stock' : (item.isLowStock ? 'Low Stock' : 'In Stock' ) }} </span>
+                {{ item.availableStock <= 0 ? 'Out of Stock' : (item.stockStatus === 'CRITICAL' ? 'Critical' : (item.isLowStock ? 'Low Stock' : 'In Stock')) }} </span>
             </td>
             <td class="col-actions">
-              <button *ngIf="canAdjustInventory" type="button" class="btn btn-action-outline"
-                (click)="openAdjustModal(item)">
-                <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
-                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M12 20V10" />
-                  <path d="M18 20V4" />
-                  <path d="M6 20v-4" />
-                </svg>
-                <span>Adjust Stock</span>
-              </button>
+              <div class="actions-stack" *ngIf="canAdjustInventory">
+                <button type="button" class="btn btn-action-outline" (click)="openAdjustModal(item)">
+                  <span>Adjust Stock</span>
+                </button>
+                <button type="button" class="btn btn-action-outline" (click)="openBatchModal(item)">
+                  <span>Batches / Expiry</span>
+                </button>
+              </div>
               <span *ngIf="!canAdjustInventory" class="view-only-label">View Only</span>
             </td>
           </tr>
@@ -257,6 +283,94 @@
             <button type="button" (click)="showModal = false" class="btn btn-outline">Cancel</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch & Expiry Management Modal -->
+  <div *ngIf="showBatchModal" class="modal-backdrop" (click)="showBatchModal = false">
+    <div class="modal-card batch-modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+      aria-labelledby="batchModalTitle">
+      <div class="modal-header">
+        <h2 id="batchModalTitle">Batches &amp; Expiry: {{ batchItem?.productName }}</h2>
+        <button type="button" (click)="showBatchModal = false" class="close-btn" title="Close modal"
+          aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div *ngIf="batchError" class="alert alert-danger" role="alert">{{ batchError }}</div>
+
+        <form (ngSubmit)="addBatch()">
+          <div class="batch-form-grid">
+            <div class="bf-field">
+              <label>Batch / Lot No. *</label>
+              <input type="text" [(ngModel)]="batchForm.batchNumber" name="batchNumber" required placeholder="e.g. B101" />
+            </div>
+            <div class="bf-field">
+              <label>Expiry Date *</label>
+              <input type="date" [(ngModel)]="batchForm.expiryDate" name="expiryDate" required />
+            </div>
+            <div class="bf-field">
+              <label>Mfg Date (Optional)</label>
+              <input type="date" [(ngModel)]="batchForm.mfgDate" name="mfgDate" />
+            </div>
+            <div class="bf-field">
+              <label>Received Date</label>
+              <input type="date" [(ngModel)]="batchForm.receivedAt" name="receivedAt" />
+            </div>
+            <div class="bf-field">
+              <label>Quantity *</label>
+              <input type="number" min="0" [(ngModel)]="batchForm.quantity" name="batchQuantity" required />
+            </div>
+            <div class="bf-field">
+              <label>Notes (Optional)</label>
+              <input type="text" [(ngModel)]="batchForm.notes" name="batchNotes" placeholder="Supplier / lot note" />
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary" [disabled]="isSavingBatch">
+              {{ isSavingBatch ? 'Saving Batch...' : '+ Add Batch' }}
+            </button>
+            <button type="button" (click)="showBatchModal = false" class="btn btn-outline">Close</button>
+          </div>
+        </form>
+
+        <div *ngIf="isLoadingBatches" class="loading">Loading batches...</div>
+        <table *ngIf="!isLoadingBatches && itemBatches.length > 0" class="batches-table">
+          <thead>
+            <tr>
+              <th>Batch #</th>
+              <th>Mfg</th>
+              <th>Expiry</th>
+              <th>Qty</th>
+              <th>Reserved</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let b of itemBatches">
+              <td><strong>{{ b.batchNumber }}</strong></td>
+              <td>{{ b.mfgDate || '—' }}</td>
+              <td>{{ b.expiryDate }}</td>
+              <td>{{ b.quantity }}</td>
+              <td>{{ b.reservedQuantity || 0 }}</td>
+              <td>
+                <span class="stock-pill"
+                  [class.out]="b.isExpired || b.expiryStatus === 'EXPIRY_TODAY' || b.expiryStatus === 'EXPIRY_7D'"
+                  [class.low]="!b.isExpired && b.expiryStatus !== 'HEALTHY' && b.expiryStatus !== 'EXPIRY_TODAY' && b.expiryStatus !== 'EXPIRY_7D'"
+                  [class.healthy]="b.expiryStatus === 'HEALTHY'">
+                  {{ b.isExpired ? 'Expired' : b.expiryStatus }}
+                </span>
+              </td>
+              <td>
+                <button type="button" class="btn btn-outline btn-xs" (click)="deleteBatch(b)">Remove</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p *ngIf="!isLoadingBatches && itemBatches.length === 0" class="meta-text" style="margin-top: 0.75rem;">
+          No batches recorded yet for this item.
+        </p>
       </div>
     </div>
   </div>

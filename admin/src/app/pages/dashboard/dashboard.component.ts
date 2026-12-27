@@ -63,6 +63,16 @@ export class DashboardComponent implements OnInit {
   // Recent Orders Pipeline
   recentOrders: any[] = [];
 
+  inventoryHealth = {
+    totalActiveBatches: 0,
+    expiringWithin90Days: 0,
+    expiringWithin60Days: 0,
+    expiringWithin30Days: 0,
+    expiredBatches: 0,
+    lowStockCount: 0,
+    outOfStockCount: 0,
+  };
+
   constructor(
     private analyticsService: AdminAnalyticsService,
     private orderService: AdminOrderService,
@@ -83,6 +93,17 @@ export class DashboardComponent implements OnInit {
           this.kpiMetrics[0].subtitle = `₹${(d.totalRevenue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} Gross Sales`;
           this.kpiMetrics[2].value = String(d.lowStockCount || 0);
           this.kpiMetrics[3].value = String(d.ordersByStatus?.['PROCESSING'] || 0);
+          if (d.inventoryHealth) {
+            this.inventoryHealth = {
+              totalActiveBatches: Number(d.inventoryHealth.totalActiveBatches || 0),
+              expiringWithin90Days: Number(d.inventoryHealth.expiringWithin90Days || 0),
+              expiringWithin60Days: Number(d.inventoryHealth.expiringWithin60Days || 0),
+              expiringWithin30Days: Number(d.inventoryHealth.expiringWithin30Days || 0),
+              expiredBatches: Number(d.inventoryHealth.expiredBatches || 0),
+              lowStockCount: Number(d.inventoryHealth.lowStockCount || 0),
+              outOfStockCount: Number(d.inventoryHealth.outOfStockCount || 0),
+            };
+          }
         }
       },
       error: () => {
