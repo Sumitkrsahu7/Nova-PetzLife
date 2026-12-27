@@ -12,6 +12,15 @@ export interface AnalyticsSummary {
   totalRefunded: number;
   activeCouponsCount: number;
   lowStockCount: number;
+  inventoryHealth?: {
+    totalActiveBatches: number;
+    expiringWithin90Days: number;
+    expiringWithin60Days: number;
+    expiringWithin30Days: number;
+    expiredBatches: number;
+    lowStockCount: number;
+    outOfStockCount: number;
+  };
   ordersWithin20kmCount: number;
   ordersByStatus: { [key: string]: number };
   paymentMethodBreakdown: { [key: string]: number };

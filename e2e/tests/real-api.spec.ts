@@ -33,8 +33,14 @@ test.describe('Phase 3 Real-API & MySQL Integration E2E', () => {
     const secondProd = activeProducts.length > 1 ? activeProducts[1] : activeProducts[0];
 
     // 1. Browse first product and Add to Cart as guest (wait for real POST /cart/items to persist)
-    await page.goto(`/product/${firstProd.id}`);
-    await expect(page.locator('h1.product-title')).toBeVisible();
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes(`/api/v1/products/${firstProd.id}`) && r.status() === 200,
+        { timeout: 25_000 }
+      ),
+      page.goto(`/product/${firstProd.id}`),
+    ]);
+    await expect(page.locator('h1.product-title')).toBeVisible({ timeout: 15_000 });
     const [addRes] = await Promise.all([
       page.waitForResponse(
         (r) => r.url().includes('/api/v1/cart/items') && r.request().method() === 'POST'
@@ -138,19 +144,53 @@ test.describe('Phase 3 Real-API & MySQL Integration E2E', () => {
     await expect(page.locator('table.data-table')).toContainText(updatedName);
 
     // 4. Upload a gallery image via Product Gallery tab and verify media persistence
-    await page.locator('.btn-edit-product').first().click();
+    await Promise.all([
+      page.waitForResponse(
+        (r) => /\/api\/v1\/admin\/products\/\d+$/.test(new URL(r.url()).pathname) && r.request().method() === 'GET' && r.status() === 200,
+        { timeout: 20_000 }
+      ),
+      page.locator('.btn-edit-product').first().click(),
+    ]);
     await page.locator('.edit-tab-btn', { hasText: 'Product Gallery' }).click();
-    await expect(page.locator('.gallery-grid')).toBeVisible();
+    await expect(page.locator('.gallery-info-bar')).toBeVisible();
+    await expect(page.locator('.gallery-add-box')).toBeVisible();
 
-    const fileInput = page.locator('.gallery-upload-card input[type="file"]').first();
-    if ((await fileInput.count()) > 0) {
-      await fileInput.setInputFiles({
+    const fileInput = page.locator('.gallery-add-box input[type="file"]').first();
+    await expect(fileInput).toBeAttached();
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/v1/admin/media/upload') && r.request().method() === 'POST' && r.status() === 200,
+        { timeout: 20_000 }
+      ),
+      page.waitForResponse(
+        (r) => /\/api\/v1\/admin\/products\/\d+\/images/.test(r.url()) && r.request().method() === 'POST' && r.status() === 201,
+        { timeout: 20_000 }
+      ),
+      page.waitForResponse(
+        (r) => /\/api\/v1\/admin\/products\/\d+\/images/.test(r.url()) && r.request().method() === 'GET' && r.status() === 200,
+        { timeout: 20_000 }
+      ),
+      fileInput.setInputFiles({
         name: 'phase3-test.png',
         mimeType: 'image/png',
         buffer: Buffer.from(TINY_PNG_BASE64, 'base64'),
-      });
-      await expect(page.locator('.gallery-grid img').first()).toBeVisible();
-    }
+      }),
+    ]);
+    await expect(page.locator('.gallery-grid')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.gallery-grid img').first()).toBeVisible({ timeout: 10_000 });
+
+    // Reopen the product editor and verify the uploaded gallery image persists
+    await page.locator('.edit-product-footer .btn-outline, .edit-product-modal-card button:has-text("Cancel")').first().click();
+    await Promise.all([
+      page.waitForResponse(
+        (r) => /\/api\/v1\/admin\/products\/\d+$/.test(new URL(r.url()).pathname) && r.request().method() === 'GET' && r.status() === 200,
+        { timeout: 20_000 }
+      ),
+      page.locator('.btn-edit-product').first().click(),
+    ]);
+    await page.locator('.edit-tab-btn', { hasText: 'Product Gallery' }).click();
+    await expect(page.locator('.gallery-grid')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.gallery-grid img').first()).toBeVisible({ timeout: 10_000 });
 
     expect(pageErrors).toEqual([]);
   });

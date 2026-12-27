@@ -23,6 +23,46 @@
   </div>
 
   <div class="topbar-right">
+    <div class="notif-bell-wrap">
+      <button
+        type="button"
+        class="btn-notif-bell"
+        (click)="toggleNotifMenu()"
+        aria-label="Inventory notifications"
+        title="Expiry & Stock Notifications"
+      >
+        <span>🔔</span>
+        <span class="notif-badge" *ngIf="(notifService.unreadCount$ | async) as cnt">
+          {{ cnt > 99 ? '99+' : cnt }}
+        </span>
+      </button>
+
+      <div class="notif-dropdown" *ngIf="showNotifMenu">
+        <div class="notif-drop-head">
+          <strong>Expiry &amp; Stock Alerts</strong>
+          <button type="button" class="btn-drop-link" (click)="markAllAlertsRead()">Mark all read</button>
+        </div>
+        <div *ngIf="recentAlerts.length === 0" class="notif-drop-empty">
+          No active inventory alerts.
+        </div>
+        <div
+          *ngFor="let a of recentAlerts"
+          class="notif-drop-item"
+          [class.unread]="!a.isRead"
+          (click)="markOneRead(a)"
+        >
+          <div class="drop-item-top">
+            <span class="drop-sev" [ngClass]="'sev-' + a.severity.toLowerCase()">{{ a.severity }}</span>
+            <span class="drop-title">{{ a.title }}</span>
+          </div>
+          <p class="drop-msg">{{ a.message }}</p>
+        </div>
+        <div class="notif-drop-foot">
+          <a routerLink="/notifications" (click)="showNotifMenu = false">Open Notification Centre →</a>
+        </div>
+      </div>
+    </div>
+
     <a routerLink="/delivery-settings" class="btn-store-location" title="Configure Store Location, GPS Coordinates & Delivery Radius">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>

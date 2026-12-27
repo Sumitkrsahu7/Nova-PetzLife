@@ -789,3 +789,35 @@
     flex: 1 1 100%;
   }
 }
+
+
+.actions-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.batch-modal-card {
+  max-width: 720px;
+  width: 96%;
+}
+.batch-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+  .bf-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    label { font-size: 0.75rem; font-weight: 600; color: #475569; }
+    input { padding: 0.45rem 0.55rem; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 0.82rem; }
+  }
+}
+.batches-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+  th, td { padding: 0.45rem 0.5rem; border-bottom: 1px solid #e2e8f0; text-align: left; }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+}

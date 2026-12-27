@@ -27,6 +27,47 @@
     </div>
   </section>
 
+  <!-- Inventory Health Section -->
+  <section class="inventory-health-card">
+    <div class="health-head">
+      <h3>🩺 Inventory Health &amp; Expiry Monitor</h3>
+      <div class="health-links">
+        <a routerLink="/inventory">Manage Batches</a>
+        <a routerLink="/notifications">View Alerts →</a>
+      </div>
+    </div>
+    <div class="health-grid">
+      <a class="health-stat" routerLink="/inventory">
+        <span class="h-val">{{ inventoryHealth.totalActiveBatches }}</span>
+        <span class="h-lbl">Active Batches</span>
+      </a>
+      <a class="health-stat warn" routerLink="/inventory" [queryParams]="{health: 'EXPIRING_SOON'}">
+        <span class="h-val">{{ inventoryHealth.expiringWithin90Days }}</span>
+        <span class="h-lbl">Expiring ≤ 90d</span>
+      </a>
+      <a class="health-stat warn" routerLink="/inventory" [queryParams]="{health: 'EXPIRING_SOON'}">
+        <span class="h-val">{{ inventoryHealth.expiringWithin60Days }}</span>
+        <span class="h-lbl">Expiring ≤ 60d</span>
+      </a>
+      <a class="health-stat danger" routerLink="/inventory" [queryParams]="{health: 'EXPIRING_SOON'}">
+        <span class="h-val">{{ inventoryHealth.expiringWithin30Days }}</span>
+        <span class="h-lbl">Expiring ≤ 30d</span>
+      </a>
+      <a class="health-stat danger" routerLink="/inventory" [queryParams]="{health: 'EXPIRED'}">
+        <span class="h-val">{{ inventoryHealth.expiredBatches }}</span>
+        <span class="h-lbl">Expired Batches</span>
+      </a>
+      <a class="health-stat warn" routerLink="/inventory" [queryParams]="{health: 'LOW_STOCK'}">
+        <span class="h-val">{{ inventoryHealth.lowStockCount }}</span>
+        <span class="h-lbl">Low Stock</span>
+      </a>
+      <a class="health-stat danger" routerLink="/inventory" [queryParams]="{health: 'OUT_OF_STOCK'}">
+        <span class="h-val">{{ inventoryHealth.outOfStockCount }}</span>
+        <span class="h-lbl">Out of Stock</span>
+      </a>
+    </div>
+  </section>
+
   <!-- Dashboard: Live Orders Pipeline -->
   <div class="dashboard-orders-grid">
     <!-- Recent Orders Pipeline -->

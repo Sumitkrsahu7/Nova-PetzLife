@@ -71,7 +71,7 @@ const mysql = require("mysql2/promise");
   if (tables.length === 0) { console.log("NEEDS_INIT"); await conn.end(); return; }
   const [rows] = await conn.query("SELECT filename, status FROM nextjs_schema_migrations WHERE status = 'APPLIED'");
   const applied = new Set(rows.map(r => r.filename));
-  const ok = ["V18__production_schema_sync.sql", "V19__product_variant_system.sql", "V20__media_assets.sql"].every(f => applied.has(f));
+  const ok = ["V18__production_schema_sync.sql", "V19__product_variant_system.sql", "V20__media_assets.sql", "V21__inventory_expiry_and_notifications.sql"].every(f => applied.has(f));
   console.log(ok ? "ALREADY_MIGRATED" : "NEEDS_MIGRATE");
   await conn.end();
 })().catch(e => { console.error(e); process.exit(1); });
@@ -91,7 +91,10 @@ const mysql = require("mysql2/promise");
         Write-Host "[2/5] Applying Next.js migrations (V18..V20)..." -ForegroundColor Yellow
         Remove-Item Env:\MIGRATIONS_DIR -ErrorAction SilentlyContinue
         npm run migrate
-        if ($LASTEXITCODE -ne 0) { throw "Next.js migrations failed with exit code $LASTEXITCODE" }
+        $MigExit = $LASTEXITCODE
+        if ($MigExit -ne 0) {
+            throw "Next.js migrations failed with exit code $MigExit"
+        }
     } else {
         Write-Host "[2/5] Skipping migrations (V18..V20 already APPLIED in nextjs_schema_migrations)." -ForegroundColor Green
     }
@@ -210,6 +213,7 @@ const bcrypt = require("bcrypt");
 
     Write-Host "[4/6] Running backend unit, security, MySQL integration & E2E tests..." -ForegroundColor Yellow
     npm run test:unit; if ($LASTEXITCODE -ne 0) { throw "test:unit failed" }
+    node --import tsx --test tests/inventory-expiry-mysql.test.ts; if ($LASTEXITCODE -ne 0) { throw "inventory-expiry-mysql failed" }
     node --import tsx --test tests/security.test.ts tests/security-hardening.test.ts tests/security.audit.test.ts; if ($LASTEXITCODE -ne 0) { throw "security tests failed" }
     npm run test:integration; if ($LASTEXITCODE -ne 0) { throw "test:integration failed" }
     npm run test:integration:p3; if ($LASTEXITCODE -ne 0) { throw "test:integration:p3 failed" }

@@ -8,6 +8,7 @@ import {
 } from "@/lib/api-response";
 import { resolveCartContext } from "@/lib/cart";
 import { pool } from "@/lib/db";
+import { releaseOrderStockWithFefo } from "@/lib/inventory-batches";
 import type { RowDataPacket } from "mysql2/promise";
 
 export async function POST(
@@ -57,23 +58,7 @@ export async function POST(
       [order.id, order.order_status, ctx.user.email, reason]
     );
 
-    const [items] = await conn.query<RowDataPacket[]>(
-      "SELECT product_id, variant_id, quantity FROM order_items WHERE order_id = ?",
-      [order.id]
-    );
-    for (const it of items) {
-      if (it.variant_id) {
-        await conn.execute(
-          "UPDATE inventory SET available_stock = available_stock + ?, reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE variant_id = ? LIMIT 1",
-          [it.quantity, it.quantity, it.variant_id]
-        );
-      } else {
-        await conn.execute(
-          "UPDATE inventory SET available_stock = available_stock + ?, reserved_stock = GREATEST(0, COALESCE(reserved_stock, 0) - ?) WHERE product_id = ? LIMIT 1",
-          [it.quantity, it.quantity, it.product_id]
-        );
-      }
-    }
+    await releaseOrderStockWithFefo(conn, Number(order.id));
 
     await conn.commit();
     return ok({ orderNumber, orderStatus: "CANCELLED" }, "Order cancelled successfully");

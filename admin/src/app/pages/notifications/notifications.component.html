@@ -1,0 +1,159 @@
+<div class="notifications-page">
+  <div class="page-head">
+    <div class="head-left">
+      <app-back-button></app-back-button>
+      <div>
+        <h2>Inventory Expiry & Stock Alerts</h2>
+        <p class="subtitle">
+          Internal staff notification centre ({{ unreadCount }} unread)
+        </p>
+      </div>
+    </div>
+    <div class="head-actions">
+      <button
+        *ngIf="canManageSettings"
+        type="button"
+        class="btn-secondary"
+        (click)="showSettings = !showSettings"
+      >
+        ⚙️ {{ showSettings ? 'Hide Settings' : 'Alert Settings' }}
+      </button>
+      <button
+        *ngIf="canManageSettings"
+        type="button"
+        class="btn-primary"
+        [disabled]="isRunningChecks"
+        (click)="runChecksNow()"
+      >
+        {{ isRunningChecks ? 'Running...' : '🔄 Run Checks Now' }}
+      </button>
+      <button
+        type="button"
+        class="btn-secondary"
+        [disabled]="unreadCount === 0"
+        (click)="markAllRead()"
+      >
+        ✓ Mark All Read
+      </button>
+    </div>
+  </div>
+
+  <div *ngIf="feedbackMsg" class="alert-banner success">{{ feedbackMsg }}</div>
+  <div *ngIf="errorMsg" class="alert-banner error">{{ errorMsg }}</div>
+
+  <!-- Settings Panel -->
+  <section *ngIf="showSettings && canManageSettings" class="settings-card">
+    <h3>Alert Thresholds & Staff Email Preferences</h3>
+    <div class="settings-grid">
+      <div class="form-field">
+        <label>Expiry Alert Thresholds (days before expiry, comma-separated)</label>
+        <input type="text" [(ngModel)]="thresholdsInput" placeholder="90, 60, 30, 7, 0" />
+      </div>
+      <div class="form-field">
+        <label>Staff Recipient Roles</label>
+        <input type="text" [(ngModel)]="recipientRolesInput" placeholder="ROLE_SUPER_ADMIN, ROLE_STAFF_ADMIN" />
+      </div>
+      <div class="form-field">
+        <label>Additional Staff Emails (optional)</label>
+        <input type="text" [(ngModel)]="recipientEmailsInput" placeholder="ops@example.com" />
+      </div>
+      <div class="form-field checks">
+        <label>
+          <input type="checkbox" [(ngModel)]="emailEnabled" />
+          Send staff email summary via configured SMTP/Resend
+        </label>
+        <label>
+          <input type="checkbox" [(ngModel)]="dailyDigestEnabled" />
+          Include in daily scheduled digest
+        </label>
+      </div>
+    </div>
+    <div class="settings-footer">
+      <button type="button" class="btn-primary" [disabled]="isSavingSettings" (click)="saveSettings()">
+        {{ isSavingSettings ? 'Saving...' : 'Save Preferences' }}
+      </button>
+    </div>
+
+    <div *ngIf="recentRuns.length > 0" class="runs-history">
+      <h4>Recent Check Executions</h4>
+      <div class="run-row" *ngFor="let r of recentRuns">
+        <span><strong>{{ r.triggerSource }}</strong> ({{ r.status }})</span>
+        <span>Created/Updated: {{ r.alertsCreated }} • Resolved: {{ r.alertsResolved }} • Emails: {{ r.emailsSent }}</span>
+        <span class="run-time">{{ r.startedAt | date:'short' }}</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Filter Bar -->
+  <div class="filters-bar">
+    <div class="filter-tabs">
+      <button type="button" [class.active]="typeFilter === 'ALL'" (click)="typeFilter = 'ALL'; loadNotifications()">All</button>
+      <button type="button" [class.active]="typeFilter === 'EXPIRY'" (click)="typeFilter = 'EXPIRY'; loadNotifications()">Expiring Soon</button>
+      <button type="button" [class.active]="typeFilter === 'EXPIRED'" (click)="typeFilter = 'EXPIRED'; loadNotifications()">Expired Stock</button>
+      <button type="button" [class.active]="typeFilter === 'LOW_STOCK'" (click)="typeFilter = 'LOW_STOCK'; loadNotifications()">Low / Out of Stock</button>
+    </div>
+    <div class="filter-right">
+      <select [(ngModel)]="statusFilter" (change)="loadNotifications()">
+        <option value="ACTIVE">Active Alerts</option>
+        <option value="ACKNOWLEDGED">Acknowledged</option>
+        <option value="RESOLVED">Resolved</option>
+        <option value="ALL">All Statuses</option>
+      </select>
+      <label class="unread-toggle">
+        <input type="checkbox" [(ngModel)]="unreadOnly" (change)="loadNotifications()" />
+        Unread only
+      </label>
+    </div>
+  </div>
+
+  <!-- Notifications List -->
+  <div *ngIf="isLoading" class="empty-state">Loading notifications...</div>
+  <div *ngIf="!isLoading && notifications.length === 0" class="empty-state">
+    No notifications match the selected filters.
+  </div>
+
+  <div class="notif-list" *ngIf="!isLoading && notifications.length > 0">
+    <div
+      *ngFor="let item of notifications"
+      class="notif-card"
+      [class.unread]="!item.isRead"
+      [ngClass]="'sev-' + item.severity.toLowerCase()"
+    >
+      <div class="notif-main">
+        <div class="notif-badges">
+          <span class="sev-pill" [ngClass]="'pill-' + item.severity.toLowerCase()">{{ item.severity }}</span>
+          <span class="type-pill">{{ item.alertType }}</span>
+          <span *ngIf="!item.isRead" class="unread-dot">Unread</span>
+          <span class="status-pill">{{ item.status }}</span>
+        </div>
+        <h4>{{ item.title }}</h4>
+        <p>{{ item.message }}</p>
+        <div class="notif-meta">
+          <span *ngIf="item.expiryDate">Expiry: <strong>{{ item.expiryDate | date:'mediumDate' }}</strong></span>
+          <span>Affected Qty: <strong>{{ item.affectedQuantity }}</strong></span>
+          <span>Updated: {{ item.updatedAt | date:'short' }}</span>
+        </div>
+      </div>
+      <div class="notif-actions">
+        <a
+          [routerLink]="['/inventory']"
+          [queryParams]="{ productId: item.productId }"
+          class="btn-link"
+        >
+          View in Inventory →
+        </a>
+        <button *ngIf="!item.isRead" type="button" class="btn-sm" (click)="markAsRead(item)">
+          Mark Read
+        </button>
+        <button
+          *ngIf="item.status === 'ACTIVE'"
+          type="button"
+          class="btn-sm"
+          (click)="acknowledge(item, false)"
+        >
+          Acknowledge
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -221,9 +221,30 @@ export class SupportComponent implements OnInit {
     this.openFaqIndex = this.openFaqIndex === index ? null : index;
   }
 
+  getWhatsappHref(): string | null {
+    const raw = (this.storeInfo?.whatsapp || '').trim();
+    if (!raw) return null;
+    const digits = raw.replace(/[^0-9]/g, '');
+    return digits ? `https://wa.me/${digits}` : null;
+  }
+
   submitInquiry(): void {
-    if (!this.inquiryForm.name.trim() || !this.inquiryForm.email.trim() || !this.inquiryForm.message.trim()) {
-      this.errorMessage = 'Please complete all required fields (Name, Email, Message).';
+    const name = this.inquiryForm.name.trim();
+    const email = this.inquiryForm.email.trim();
+    const phone = this.inquiryForm.phone.trim();
+    const subject = this.inquiryForm.subject.trim();
+    const message = this.inquiryForm.message.trim();
+
+    if (!name || !email || !phone || !subject || !message) {
+      this.errorMessage = 'Please complete all required fields (Name, Email, Phone, Subject, Message).';
+      return;
+    }
+    if (phone.length < 6) {
+      this.errorMessage = 'Please enter a valid phone number (at least 6 characters).';
+      return;
+    }
+    if (subject.length < 2 || message.length < 3) {
+      this.errorMessage = 'Please enter a valid subject and message.';
       return;
     }
 
