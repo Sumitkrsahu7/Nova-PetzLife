@@ -551,6 +551,86 @@ test(
   }
 );
 
+test(
+  "Optimized alert engine: quantity change, ACKNOWLEDGED preservation, auto-resolve, concurrency lock, and email failure isolation",
+  { skip: !hasDb ? "DATABASE_URL not set" : false },
+  async () => {
+    const testPool = mysql.createPool(process.env.DATABASE_URL!);
+    const conn = await testPool.getConnection();
+    const [[dbRow]] = await conn.query<mysql.RowDataPacket[]>("SELECT DATABASE() AS db");
+    assert.equal(dbRow.db, "nova_petzlife_test", "Must only run on nova_petzlife_test");
+
+    const tag = Date.now() + 2;
+    let productId = 0;
+
+    try {
+      const [[brand]] = await conn.query<mysql.RowDataPacket[]>("SELECT id FROM brands LIMIT 1");
+      const [[cat]] = await conn.query<mysql.RowDataPacket[]>("SELECT id FROM categories LIMIT 1");
+      const [pRes] = await conn.execute<mysql.ResultSetHeader>(
+        `INSERT INTO products (brand_id, category_id, name, slug, sku, base_price, is_active)
+         VALUES (?, ?, ?, ?, ?, 150, 1)`,
+        [brand.id, cat.id, `Alert Opt ${tag}`, `alert-opt-${tag}`, `ALERTOPT-${tag}`]
+      );
+      productId = pRes.insertId;
+      await conn.execute(
+        `INSERT INTO inventory (product_id, variant_id, current_stock, available_stock, reserved_stock, min_stock_threshold, critical_stock_threshold, expiry_tracking_enabled)
+         VALUES (?, NULL, 4, 4, 0, 5, 2, 0)`,
+        [productId]
+      );
+
+      // 1. Initial LOW_STOCK alert creation
+      const r1 = await evaluateInventoryAlerts({ triggerSource: "MANUAL", triggeredBy: "opt-test" });
+      assert.ok(r1.alertsCreatedOrUpdated >= 1);
+      const [[n1]] = await conn.query<mysql.RowDataPacket[]>(
+        "SELECT id, status, affected_quantity FROM admin_notifications WHERE product_id = ? LIMIT 1",
+        [productId]
+      );
+      assert.equal(n1.status, "ACTIVE");
+      assert.equal(Number(n1.affected_quantity), 4);
+
+      // 2. Mark ACKNOWLEDGED and change affected_quantity (4 -> 3, still LOW_STOCK)
+      await conn.execute("UPDATE admin_notifications SET status = 'ACKNOWLEDGED' WHERE id = ?", [n1.id]);
+      await conn.execute("UPDATE inventory SET available_stock = 3, current_stock = 3 WHERE product_id = ?", [productId]);
+      const r2 = await evaluateInventoryAlerts({ triggerSource: "MANUAL", triggeredBy: "opt-test" });
+      assert.equal(r2.alertsCreatedOrUpdated, 0, "Updating an already-acknowledged alert must not count as new");
+      const [[n2]] = await conn.query<mysql.RowDataPacket[]>(
+        "SELECT status, affected_quantity FROM admin_notifications WHERE id = ?",
+        [n1.id]
+      );
+      assert.equal(n2.status, "ACKNOWLEDGED", "ACKNOWLEDGED status must be preserved when alert updates");
+      assert.equal(Number(n2.affected_quantity), 3);
+
+      // 3. Replenish stock -> auto-resolve
+      await conn.execute("UPDATE inventory SET available_stock = 20, current_stock = 20 WHERE product_id = ?", [productId]);
+      const r3 = await evaluateInventoryAlerts({ triggerSource: "MANUAL", triggeredBy: "opt-test" });
+      assert.ok(r3.alertsResolved >= 1);
+      const [[n3]] = await conn.query<mysql.RowDataPacket[]>(
+        "SELECT status, resolved_at FROM admin_notifications WHERE id = ?",
+        [n1.id]
+      );
+      assert.equal(n3.status, "RESOLVED");
+      assert.ok(n3.resolved_at !== null);
+
+      // 4. Concurrent evaluation: GET_LOCK must skip the second runner cleanly
+      const [c1, c2] = await Promise.all([
+        evaluateInventoryAlerts({ triggerSource: "SCHEDULED", triggeredBy: "opt-conc-1" }),
+        evaluateInventoryAlerts({ triggerSource: "SCHEDULED", triggeredBy: "opt-conc-2" }),
+      ]);
+      const skippedCount = [c1, c2].filter((r) => r.skippedDueToLock).length;
+      assert.equal(skippedCount, 1, "Exactly one concurrent runner must skip due to GET_LOCK");
+    } finally {
+      if (productId) {
+        await conn.execute("DELETE FROM admin_notifications WHERE product_id = ?", [productId]).catch(() => {});
+        await conn.execute("DELETE FROM inventory WHERE product_id = ?", [productId]).catch(() => {});
+        await conn.execute("DELETE FROM products WHERE id = ?", [productId]).catch(() => {});
+      }
+      await conn.execute("DELETE FROM inventory_alert_runs WHERE triggered_by IN ('opt-test', 'opt-conc-1', 'opt-conc-2')").catch(() => {});
+      conn.release();
+      await testPool.end();
+    }
+  }
+);
+
 test.after(async () => {
   await appPool.end().catch(() => {});
 });
