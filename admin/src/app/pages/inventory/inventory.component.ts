@@ -155,14 +155,16 @@ export class InventoryComponent implements OnInit {
     notes: ''
   };
 
+  private pendingProductId: number | null = null;
+
   ngOnInit(): void {
     this.route.queryParams.subscribe(params => {
       const h = String(params['health'] || '').toUpperCase();
       if (['LOW_STOCK', 'OUT_OF_STOCK', 'EXPIRING_SOON', 'EXPIRED', 'HEALTHY'].includes(h)) {
         this.healthFilter = h as InventoryHealthFilter;
       }
-      if (params['productId']) {
-        this.searchQuery = String(params['productId']);
+      if (params['productId'] && /^\d+$/.test(String(params['productId']))) {
+        this.pendingProductId = Number(params['productId']);
       }
     });
     this.fetchInventory();
@@ -203,6 +205,15 @@ export class InventoryComponent implements OnInit {
                 ? Boolean(item.isLowStock)
                 : Number(item.availableStock ?? 0) <= Number(item.minThreshold ?? 5)
           }));
+          if (this.pendingProductId !== null) {
+            const matched = this.inventoryList.find(i => i.productId === this.pendingProductId);
+            if (matched) {
+              this.searchQuery = matched.variantId != null
+                ? matched.productName.replace(/\s*\([^)]*\)\s*$/, '').trim()
+                : matched.productName;
+            }
+            this.pendingProductId = null;
+          }
           this.checkAdjustActionParam();
         } else {
           this.fallbackFetchLowStock();
@@ -236,6 +247,15 @@ export class InventoryComponent implements OnInit {
             minThreshold: Number(item.minThreshold ?? 5),
             isLowStock: Number(item.availableStock ?? 0) <= Number(item.minThreshold ?? 5)
           }));
+          if (this.pendingProductId !== null) {
+            const matched = this.inventoryList.find(i => i.productId === this.pendingProductId);
+            if (matched) {
+              this.searchQuery = matched.variantId != null
+                ? matched.productName.replace(/\s*\([^)]*\)\s*$/, '').trim()
+                : matched.productName;
+            }
+            this.pendingProductId = null;
+          }
           this.checkAdjustActionParam();
         } else {
           this.inventoryList = [];
