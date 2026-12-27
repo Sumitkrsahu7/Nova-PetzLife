@@ -171,11 +171,87 @@ export async function evaluateInventoryAlerts(options: {
     }
 
     const todayStr = new Date().toISOString().slice(0, 10);
-    const activeDedupeKeys: string[] = [];
+    const maxThresholdDays = thresholds.length > 0 ? Math.max(...thresholds, 0) : 0;
+
+    interface ActiveAlertSnapshot {
+      id: number;
+      severity: string;
+      title: string;
+      message: string;
+      affectedQuantity: number;
+    }
+
+    interface AlertUpsertRow {
+      alertType: string;
+      severity: string;
+      productId: number;
+      variantId: number | null;
+      batchId: number | null;
+      inventoryId: number | null;
+      title: string;
+      message: string;
+      expiryDate: string | null;
+      affectedQuantity: number;
+      thresholdDays: number | null;
+      dedupeKey: string;
+    }
+
+    // Preload only ACTIVE/ACKNOWLEDGED alerts (bounded; never loads historical RESOLVED rows)
+    const [activeRows] = await conn.query<
+      (RowDataPacket & {
+        id: number;
+        dedupe_key: string;
+        severity: string;
+        title: string;
+        message: string;
+        affected_quantity: number;
+      })[]
+    >(
+      `SELECT id, dedupe_key, severity, title, message, affected_quantity
+       FROM admin_notifications
+       WHERE status IN ('ACTIVE', 'ACKNOWLEDGED')`
+    );
+
+    const existingActiveMap = new Map<string, ActiveAlertSnapshot>();
+    for (const r of activeRows) {
+      existingActiveMap.set(r.dedupe_key, {
+        id: Number(r.id),
+        severity: r.severity,
+        title: r.title,
+        message: r.message,
+        affectedQuantity: Number(r.affected_quantity || 0),
+      });
+    }
+
+    const triggeredKeys = new Set<string>();
+    const toUpsert: AlertUpsertRow[] = [];
     const newAlertsForEmail: Array<{ severity: string; title: string; message: string }> = [];
     let createdOrUpdated = 0;
 
-    // 1. Evaluate Batch Expiry Alerts
+    const queueAlert = (row: AlertUpsertRow) => {
+      triggeredKeys.add(row.dedupeKey);
+      const prev = existingActiveMap.get(row.dedupeKey);
+      if (!prev) {
+        createdOrUpdated++;
+        newAlertsForEmail.push({
+          severity: row.severity,
+          title: row.title,
+          message: row.message,
+        });
+        toUpsert.push(row);
+        return;
+      }
+      if (
+        prev.severity !== row.severity ||
+        prev.affectedQuantity !== row.affectedQuantity ||
+        prev.title !== row.title ||
+        prev.message !== row.message
+      ) {
+        toUpsert.push(row);
+      }
+    };
+
+    // 1. Evaluate Batch Expiry Alerts (SQL pre-filters to expired or within maxThresholdDays)
     const [batches] = await conn.query<RowDataPacket[]>(
       `SELECT b.id AS batch_id, b.product_id, b.variant_id, b.batch_number, b.expiry_date, b.quantity,
               p.name AS product_name, pv.variant_name
@@ -184,8 +260,10 @@ export async function evaluateInventoryAlerts(options: {
        LEFT JOIN product_variants pv ON pv.id = b.variant_id
        WHERE b.is_active = 1
          AND b.quantity > 0
+         AND b.expiry_date <= DATE_ADD(?, INTERVAL ? DAY)
          AND p.is_active = 1
-         AND COALESCE(p.is_archived, 0) = 0`
+         AND COALESCE(p.is_archived, 0) = 0`,
+      [todayStr, maxThresholdDays]
     );
 
     for (const b of batches) {
@@ -197,58 +275,36 @@ export async function evaluateInventoryAlerts(options: {
       const label = b.variant_name ? `${b.product_name} (${b.variant_name})` : b.product_name;
       const readableDate = formatReadableDate(expStr);
       const dedupeKey = `EXPIRY:${b.batch_id}:${cls.alertType}:${expStr}`;
-      activeDedupeKeys.push(dedupeKey);
 
-      const title =
+      const title = (
         cls.isExpired
           ? `Expired batch: ${label}`
           : cls.daysUntilExpiry === 0
             ? `Expires today: ${label}`
-            : `Expiring soon: ${label}`;
+            : `Expiring soon: ${label}`
+      ).slice(0, 180);
 
       const message = cls.isExpired
         ? `Action required: Batch ${b.batch_number} of ${label} (${b.quantity} units) expired on ${readableDate}.`
         : `${label} — Batch ${b.batch_number} (${b.quantity} units) ${formatExpiryPhrase(cls.daysUntilExpiry)} on ${readableDate}.`;
 
-      const [existing] = await conn.query<(RowDataPacket & { id: number; status: string })[]>(
-        "SELECT id, status FROM admin_notifications WHERE dedupe_key = ? LIMIT 1",
-        [dedupeKey]
-      );
-
-      await conn.execute(
-        `INSERT INTO admin_notifications
-           (alert_type, severity, product_id, variant_id, batch_id, title, message, expiry_date, affected_quantity, threshold_days, dedupe_key, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
-         ON DUPLICATE KEY UPDATE
-           severity = VALUES(severity),
-           title = VALUES(title),
-           message = VALUES(message),
-           affected_quantity = VALUES(affected_quantity),
-           status = IF(status = 'RESOLVED', 'ACTIVE', status),
-           resolved_at = IF(status = 'RESOLVED', NULL, resolved_at),
-           updated_at = NOW()`,
-        [
-          cls.alertType,
-          cls.severity,
-          b.product_id,
-          b.variant_id || null,
-          b.batch_id,
-          title.slice(0, 180),
-          message,
-          expStr,
-          Number(b.quantity),
-          cls.thresholdDays,
-          dedupeKey,
-        ]
-      );
-
-      if (existing.length === 0 || existing[0].status === "RESOLVED") {
-        createdOrUpdated++;
-        newAlertsForEmail.push({ severity: cls.severity, title, message });
-      }
+      queueAlert({
+        alertType: cls.alertType,
+        severity: cls.severity,
+        productId: Number(b.product_id),
+        variantId: b.variant_id ? Number(b.variant_id) : null,
+        batchId: Number(b.batch_id),
+        inventoryId: null,
+        title,
+        message,
+        expiryDate: expStr,
+        affectedQuantity: Number(b.quantity),
+        thresholdDays: cls.thresholdDays,
+        dedupeKey,
+      });
     }
 
-    // 2. Evaluate Low-Stock / Critical / Out-of-Stock Alerts
+    // 2. Evaluate Low-Stock / Critical / Out-of-Stock Alerts (SQL pre-filters healthy IN_STOCK rows)
     const [invRows] = await conn.query<RowDataPacket[]>(
       `SELECT i.id AS inventory_id, i.product_id, i.variant_id, i.available_stock,
               i.min_stock_threshold, COALESCE(i.critical_stock_threshold, 2) AS critical_stock_threshold,
@@ -256,7 +312,9 @@ export async function evaluateInventoryAlerts(options: {
        FROM inventory i
        JOIN products p ON p.id = i.product_id
        LEFT JOIN product_variants pv ON pv.id = i.variant_id
-       WHERE p.is_active = 1 AND COALESCE(p.is_archived, 0) = 0`
+       WHERE p.is_active = 1
+         AND COALESCE(p.is_archived, 0) = 0
+         AND i.available_stock <= GREATEST(COALESCE(NULLIF(i.min_stock_threshold, 0), 5), COALESCE(i.critical_stock_threshold, 2))`
     );
 
     for (const inv of invRows) {
@@ -271,28 +329,63 @@ export async function evaluateInventoryAlerts(options: {
         : inv.product_name;
       const severity = status === "LOW_STOCK" ? "WARNING" : "CRITICAL";
       const dedupeKey = `STOCK:${inv.inventory_id}:${status}`;
-      activeDedupeKeys.push(dedupeKey);
 
-      const title =
+      const title = (
         status === "OUT_OF_STOCK"
           ? `Out of stock: ${label}`
           : status === "CRITICAL"
             ? `Critical stock: ${label}`
-            : `Low stock: ${label}`;
+            : `Low stock: ${label}`
+      ).slice(0, 180);
       const message =
         status === "OUT_OF_STOCK"
           ? `Out of stock: ${label} has 0 available sellable units (minimum threshold: ${minT}).`
           : `${status === "CRITICAL" ? "Critical" : "Low"} stock: ${label} has ${avail} available unit(s). Minimum threshold: ${minT}.`;
 
-      const [existing] = await conn.query<(RowDataPacket & { id: number; status: string })[]>(
-        "SELECT id, status FROM admin_notifications WHERE dedupe_key = ? LIMIT 1",
-        [dedupeKey]
-      );
+      queueAlert({
+        alertType: status,
+        severity,
+        productId: Number(inv.product_id),
+        variantId: inv.variant_id ? Number(inv.variant_id) : null,
+        batchId: null,
+        inventoryId: Number(inv.inventory_id),
+        title,
+        message,
+        expiryDate: null,
+        affectedQuantity: avail,
+        thresholdDays: null,
+        dedupeKey,
+      });
+    }
 
+    // Chunked multi-row upsert for new/changed/reactivated alerts only
+    const UPSERT_CHUNK_SIZE = 200;
+    for (let i = 0; i < toUpsert.length; i += UPSERT_CHUNK_SIZE) {
+      const chunk = toUpsert.slice(i, i + UPSERT_CHUNK_SIZE);
+      const valuesSql = chunk
+        .map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())")
+        .join(", ");
+      const params: (string | number | null)[] = [];
+      for (const r of chunk) {
+        params.push(
+          r.alertType,
+          r.severity,
+          r.productId,
+          r.variantId,
+          r.batchId,
+          r.inventoryId,
+          r.title,
+          r.message,
+          r.expiryDate,
+          r.affectedQuantity,
+          r.thresholdDays,
+          r.dedupeKey
+        );
+      }
       await conn.execute(
         `INSERT INTO admin_notifications
-           (alert_type, severity, product_id, variant_id, inventory_id, title, message, affected_quantity, dedupe_key, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
+           (alert_type, severity, product_id, variant_id, batch_id, inventory_id, title, message, expiry_date, affected_quantity, threshold_days, dedupe_key, status, created_at, updated_at)
+         VALUES ${valuesSql}
          ON DUPLICATE KEY UPDATE
            severity = VALUES(severity),
            title = VALUES(title),
@@ -301,44 +394,30 @@ export async function evaluateInventoryAlerts(options: {
            status = IF(status = 'RESOLVED', 'ACTIVE', status),
            resolved_at = IF(status = 'RESOLVED', NULL, resolved_at),
            updated_at = NOW()`,
-        [
-          status,
-          severity,
-          inv.product_id,
-          inv.variant_id || null,
-          inv.inventory_id,
-          title.slice(0, 180),
-          message,
-          avail,
-          dedupeKey,
-        ]
+        params
       );
+    }
 
-      if (existing.length === 0 || existing[0].status === "RESOLVED") {
-        createdOrUpdated++;
-        newAlertsForEmail.push({ severity, title, message });
+    // 3. Auto-resolve only ACTIVE/ACKNOWLEDGED alerts that are no longer triggered
+    const idsToResolve: number[] = [];
+    for (const [key, snapshot] of existingActiveMap.entries()) {
+      if (!triggeredKeys.has(key)) {
+        idsToResolve.push(snapshot.id);
       }
     }
 
-    // 3. Auto-resolve previously active alerts that are no longer triggered
     let alertsResolved = 0;
-    if (activeDedupeKeys.length > 0) {
-      const placeholders = activeDedupeKeys.map(() => "?").join(",");
+    const RESOLVE_CHUNK_SIZE = 500;
+    for (let i = 0; i < idsToResolve.length; i += RESOLVE_CHUNK_SIZE) {
+      const chunk = idsToResolve.slice(i, i + RESOLVE_CHUNK_SIZE);
+      const placeholders = chunk.map(() => "?").join(",");
       const [resResult] = await conn.execute<ResultSetHeader>(
         `UPDATE admin_notifications
          SET status = 'RESOLVED', resolved_at = NOW(), updated_at = NOW()
-         WHERE status IN ('ACTIVE', 'ACKNOWLEDGED')
-           AND dedupe_key NOT IN (${placeholders})`,
-        activeDedupeKeys
+         WHERE id IN (${placeholders}) AND status IN ('ACTIVE', 'ACKNOWLEDGED')`,
+        chunk
       );
-      alertsResolved = resResult.affectedRows;
-    } else {
-      const [resResult] = await conn.execute<ResultSetHeader>(
-        `UPDATE admin_notifications
-         SET status = 'RESOLVED', resolved_at = NOW(), updated_at = NOW()
-         WHERE status IN ('ACTIVE', 'ACKNOWLEDGED')`
-      );
-      alertsResolved = resResult.affectedRows;
+      alertsResolved += resResult.affectedRows;
     }
 
     // 4. Optional Staff Email Notification (never blocks in-app alerts)
