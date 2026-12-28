@@ -23,6 +23,10 @@ export class HomeComponent implements OnInit {
     private http: HttpClient
   ) {}
 
+  trackByProductId(_index: number, product: any): number {
+    return product.id;
+  }
+
   // Shop Location Details (Dynamically bound to environment.shopAddress)
   readonly shopCoordinates = {
     name: 'Petzlife (NOVA PETZLIFE)',

@@ -34,6 +34,10 @@ export class OrdersComponent implements OnInit {
 
   @ViewChild('statusTabsContainer') statusTabsContainer?: ElementRef<HTMLElement>;
 
+  trackByOrderId(_index: number, order: AdminOrderSummary): number {
+    return order.id;
+  }
+
   statusTabs = ['ALL', 'PENDING_PAYMENT', 'CONFIRMED', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
 
   private readonly statusLabels: Record<string, string> = {

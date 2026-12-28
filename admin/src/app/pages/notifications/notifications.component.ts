@@ -96,6 +96,10 @@ export class NotificationsComponent implements OnInit {
     });
   }
 
+  trackByNotificationId(_index: number, item: AdminNotificationItem): number {
+    return item.id;
+  }
+
   markAsRead(item: AdminNotificationItem): void {
     if (item.isRead) return;
     this.notifService.markRead(item.id).subscribe({

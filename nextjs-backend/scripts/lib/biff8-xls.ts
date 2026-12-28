@@ -209,7 +209,7 @@ function parseSst(records: BiffRecord[], sstIdx: number): string[] {
 
   for (let s = 0; s < cstUnique && chunkIdx < chunks.length; s++) {
     const cch = readU16();
-    let flags = readU8();
+    const flags = readU8();
     const hasRich = (flags & 0x08) !== 0;
     const hasExt = (flags & 0x04) !== 0;
     const richRuns = hasRich ? readU16() : 0;

@@ -14,14 +14,19 @@ export function levenshtein(a: string, b: string): number {
   if (m === 0) return n;
   if (n === 0) return m;
 
-  const dp = Array.from({ length: n + 1 }, (_, j) => j);
+  const dp = new Int32Array(n + 1);
+  for (let j = 0; j <= n; j++) dp[j] = j;
   for (let i = 1; i <= m; i++) {
     let prev = dp[0];
     dp[0] = i;
+    const ai = a.charCodeAt(i - 1);
     for (let j = 1; j <= n; j++) {
       const temp = dp[j];
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      const cost = ai === b.charCodeAt(j - 1) ? 0 : 1;
+      const ins = dp[j] + 1;
+      const del = dp[j - 1] + 1;
+      const sub = prev + cost;
+      dp[j] = ins < del ? (ins < sub ? ins : sub) : (del < sub ? del : sub);
       prev = temp;
     }
   }
@@ -32,6 +37,7 @@ export interface SearchableProductFields {
   name: string;
   description?: string | null;
   sku?: string | null;
+  barcode?: string | null;
   brandName?: string | null;
   categoryName?: string | null;
   petType?: string | null;
@@ -55,6 +61,7 @@ export function scoreProductMatch(
   const productType = (p.productType || "").toLowerCase();
   const desc = (p.description || "").toLowerCase();
   const sku = (p.sku || "").toLowerCase();
+  const barcode = (p.barcode || "").toLowerCase();
 
   const tokens = tokenizeQuery(q);
   const nameWords = name.split(/[^a-z0-9]+/).filter(Boolean);
@@ -119,11 +126,11 @@ export function scoreProductMatch(
     }
   }
 
-  // --- Tier 3: Other Fields (SKU, Category, Pet Type, Life Stage, Product Type, Description) ---
+  // --- Tier 3: Other Fields (SKU, Barcode, Category, Pet Type, Life Stage, Product Type, Description) ---
   if (baseTier === 0) {
-    if (sku === q) {
+    if (sku === q || (barcode !== "" && barcode === q)) {
       baseTier = 3500;
-    } else if (sku.includes(q)) {
+    } else if (sku.includes(q) || (barcode !== "" && barcode.includes(q))) {
       baseTier = 3000;
     } else if (category === q || category.startsWith(q)) {
       baseTier = 2500;

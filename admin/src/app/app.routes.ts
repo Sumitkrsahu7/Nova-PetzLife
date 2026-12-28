@@ -13,6 +13,7 @@ import { CategoriesComponent } from './pages/categories/categories.component';
 import { BrandsComponent } from './pages/brands/brands.component';
 import { DeliverySettingsComponent } from './pages/delivery-settings/delivery-settings.component';
 import { CustomersComponent } from './pages/customers/customers.component';
+import { PetsComponent } from './pages/pets/pets.component';
 import { StaffComponent } from './pages/staff/staff.component';
 import { SalesReportsComponent } from './pages/sales-reports/sales-reports.component';
 import { MarketingHubComponent } from './pages/marketing-hub/marketing-hub.component';
@@ -41,6 +42,7 @@ export const routes: Routes = [
   { path: 'brands', component: BrandsComponent, canActivate: [adminAuthGuard], data: { permissions: ['MANAGE_BRANDS', 'PRODUCT_VIEW', 'MANAGE_PRODUCTS'] } },
   { path: 'delivery-settings', component: DeliverySettingsComponent, canActivate: [adminAuthGuard], data: { permissions: ['STORE_SETTINGS_EDIT', 'MANAGE_DELIVERY'] } },
   { path: 'customers', component: CustomersComponent, canActivate: [adminAuthGuard] },
+  { path: 'pets', component: PetsComponent, canActivate: [adminAuthGuard] },
   { path: 'staff', component: StaffComponent, canActivate: [adminAuthGuard], data: { superAdminOnly: true } },
   { path: 'pricing', component: ProductsComponent, canActivate: [adminAuthGuard], data: { permissions: ['MANAGE_PRICING', 'PRODUCT_EDIT', 'MANAGE_PRODUCTS', 'PRODUCT_VIEW'] } },
   { path: '**', redirectTo: 'dashboard' }

@@ -875,12 +875,16 @@
 }
 
 .dept-view-header {
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 0.2rem;
   flex-wrap: wrap;
+
+  @media (max-width: 768px) {
+    display: flex;
+  }
 
   .btn-back-departments {
     display: inline-flex;

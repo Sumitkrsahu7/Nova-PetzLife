@@ -1,4 +1,5 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -47,13 +48,20 @@ export class InventoryComponent implements OnInit {
   currentPage = 0;
   pageSize = 10;
 
-  get availableBrands(): string[] {
-    return extractUniqueFilterOptions(this.inventoryList.map(i => i.brandName));
-  }
+  // Memoized derived state (recomputed only on data/filter/pagination changes)
+  availableBrands: string[] = [];
+  availableCategories: string[] = [];
+  displayedInventory: InventoryRecord[] = [];
+  paginatedInventory: InventoryRecord[] = [];
+  totalElements = 0;
 
-  get availableCategories(): string[] {
-    return extractUniqueFilterOptions(this.inventoryList.map(i => i.categoryName));
-  }
+  // Threshold modal state
+  showThresholdModal = false;
+  thresholdItem: InventoryRecord | null = null;
+  minThresholdInput: string | number = 5;
+  criticalThresholdInput: string | number = 2;
+  thresholdError = '';
+  isSavingThreshold = false;
 
   get hasActiveFilters(): boolean {
     return (
@@ -66,8 +74,13 @@ export class InventoryComponent implements OnInit {
     );
   }
 
-  get displayedInventory(): InventoryRecord[] {
-    return filterAndSortInventory(this.inventoryList, {
+  private recomputeFilterOptions(): void {
+    this.availableBrands = extractUniqueFilterOptions(this.inventoryList.map(i => i.brandName));
+    this.availableCategories = extractUniqueFilterOptions(this.inventoryList.map(i => i.categoryName));
+  }
+
+  private recomputeDisplayedInventory(): void {
+    this.displayedInventory = filterAndSortInventory(this.inventoryList, {
       statusFilter: this.statusFilter,
       healthFilter: this.healthFilter,
       selectedBrand: this.selectedBrand,
@@ -76,15 +89,24 @@ export class InventoryComponent implements OnInit {
       showLowStockOnly: this.showLowStockOnly,
       sortBy: this.sortBy
     });
+    this.totalElements = this.displayedInventory.length;
+    this.updatePaginatedSlice();
+  }
+
+  private updatePaginatedSlice(): void {
+    const start = this.currentPage * this.pageSize;
+    this.paginatedInventory = this.displayedInventory.slice(start, start + this.pageSize);
   }
 
   onFilterChange(): void {
     this.currentPage = 0;
+    this.recomputeDisplayedInventory();
   }
 
   clearSearch(): void {
     this.searchQuery = '';
     this.currentPage = 0;
+    this.recomputeDisplayedInventory();
   }
 
   clearFilters(): void {
@@ -95,24 +117,26 @@ export class InventoryComponent implements OnInit {
     this.searchQuery = '';
     this.showLowStockOnly = false;
     this.currentPage = 0;
-  }
-
-  get paginatedInventory(): InventoryRecord[] {
-    const start = this.currentPage * this.pageSize;
-    return this.displayedInventory.slice(start, start + this.pageSize);
-  }
-
-  get totalElements(): number {
-    return this.displayedInventory.length;
+    this.recomputeDisplayedInventory();
   }
 
   onPageChange(page: number): void {
     this.currentPage = page;
+    this.updatePaginatedSlice();
   }
 
   onPageSizeChange(size: number): void {
     this.pageSize = size;
     this.currentPage = 0;
+    this.updatePaginatedSlice();
+  }
+
+  trackByInventoryId(_index: number, item: InventoryRecord): number {
+    return item.id;
+  }
+
+  trackByBatchId(_index: number, batch: any): number {
+    return batch.id;
   }
 
   // Adjust Modal
@@ -155,18 +179,29 @@ export class InventoryComponent implements OnInit {
     notes: ''
   };
 
+  private destroyRef = inject(DestroyRef);
   private pendingProductId: number | null = null;
+  private pendingAdjustAction = false;
 
   ngOnInit(): void {
-    this.route.queryParams.subscribe(params => {
-      const h = String(params['health'] || '').toUpperCase();
-      if (['LOW_STOCK', 'OUT_OF_STOCK', 'EXPIRING_SOON', 'EXPIRED', 'HEALTHY'].includes(h)) {
-        this.healthFilter = h as InventoryHealthFilter;
-      }
-      if (params['productId'] && /^\d+$/.test(String(params['productId']))) {
-        this.pendingProductId = Number(params['productId']);
-      }
-    });
+    this.route.queryParams
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(params => {
+        const h = String(params['health'] || '').toUpperCase();
+        if (['LOW_STOCK', 'OUT_OF_STOCK', 'EXPIRING_SOON', 'EXPIRED', 'HEALTHY'].includes(h)) {
+          this.healthFilter = h as InventoryHealthFilter;
+        }
+        if (params['productId'] && /^\d+$/.test(String(params['productId']))) {
+          this.pendingProductId = Number(params['productId']);
+        }
+        if (params['action'] === 'adjust') {
+          this.pendingAdjustAction = true;
+          this.tryOpenPendingAdjustModal();
+        }
+        if (this.inventoryList.length > 0) {
+          this.recomputeDisplayedInventory();
+        }
+      });
     this.fetchInventory();
   }
 
@@ -214,7 +249,9 @@ export class InventoryComponent implements OnInit {
             }
             this.pendingProductId = null;
           }
-          this.checkAdjustActionParam();
+          this.recomputeFilterOptions();
+          this.recomputeDisplayedInventory();
+          this.tryOpenPendingAdjustModal();
         } else {
           this.fallbackFetchLowStock();
         }
@@ -256,24 +293,29 @@ export class InventoryComponent implements OnInit {
             }
             this.pendingProductId = null;
           }
-          this.checkAdjustActionParam();
+          this.recomputeFilterOptions();
+          this.recomputeDisplayedInventory();
+          this.tryOpenPendingAdjustModal();
         } else {
           this.inventoryList = [];
+          this.recomputeFilterOptions();
+          this.recomputeDisplayedInventory();
         }
       },
       error: () => {
         this.isLoading = false;
         this.inventoryList = [];
+        this.recomputeFilterOptions();
+        this.recomputeDisplayedInventory();
       }
     });
   }
 
-  private checkAdjustActionParam(): void {
-    this.route.queryParams.subscribe(params => {
-      if (params['action'] === 'adjust' && this.canAdjustInventory && this.inventoryList.length > 0 && !this.showModal) {
-        this.openAdjustModal(this.inventoryList[0]);
-      }
-    });
+  private tryOpenPendingAdjustModal(): void {
+    if (this.pendingAdjustAction && this.canAdjustInventory && this.inventoryList.length > 0 && !this.showModal) {
+      this.pendingAdjustAction = false;
+      this.openAdjustModal(this.inventoryList[0]);
+    }
   }
 
   openAdjustModal(item: InventoryRecord): void {
@@ -479,5 +521,55 @@ export class InventoryComponent implements OnInit {
         this.batchError = err?.error?.message || 'Failed to remove batch.';
       }
     });
+  }
+
+  openThresholdModal(item: InventoryRecord): void {
+    this.thresholdItem = item;
+    this.minThresholdInput = String(item.minThreshold ?? 5);
+    this.criticalThresholdInput = String(item.criticalThreshold ?? 2);
+    this.thresholdError = '';
+    this.showThresholdModal = true;
+  }
+
+  saveThresholds(): void {
+    if (!this.thresholdItem || this.isSavingThreshold) return;
+    const rawMin = String(this.minThresholdInput ?? '').trim();
+    const rawCrit = String(this.criticalThresholdInput ?? '').trim();
+    if (!rawMin || !rawCrit) {
+      this.thresholdError = 'Both low-stock and critical-stock thresholds are required.';
+      return;
+    }
+    if (!/^\d+$/.test(rawMin) || !/^\d+$/.test(rawCrit)) {
+      this.thresholdError = 'Thresholds must be whole numbers of 0 or more.';
+      return;
+    }
+    const minT = Number(rawMin);
+    const critT = Number(rawCrit);
+
+    this.thresholdError = '';
+    this.isSavingThreshold = true;
+    this.http
+      .post<any>(`${environment.apiUrl}/admin/inventory/adjust`, {
+        inventoryId: this.thresholdItem.id,
+        productId: this.thresholdItem.productId,
+        minThreshold: minT,
+        criticalThreshold: Math.min(minT, critT),
+        reason: 'Threshold update from Inventory Control'
+      })
+      .subscribe({
+        next: res => {
+          this.isSavingThreshold = false;
+          if (res?.success) {
+            this.showThresholdModal = false;
+            this.fetchInventory();
+          } else {
+            this.thresholdError = res?.message || 'Failed to update thresholds.';
+          }
+        },
+        error: err => {
+          this.isSavingThreshold = false;
+          this.thresholdError = err?.error?.message || 'Failed to update thresholds.';
+        }
+      });
   }
 }

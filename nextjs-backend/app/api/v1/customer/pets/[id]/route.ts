@@ -55,6 +55,8 @@ export async function GET(
         lifeStage: row.life_stage,
         dietaryPreferences: row.dietary_preferences,
         foodSensitivities: row.food_sensitivities,
+        adminFeedback: row.admin_feedback,
+        adminFeedbackUpdatedAt: row.admin_feedback_updated_at,
         createdAt: row.created_at,
       },
       "Pet profile fetched"
@@ -125,6 +127,8 @@ export async function PUT(
         lifeStage: updated!.life_stage,
         dietaryPreferences: updated!.dietary_preferences,
         foodSensitivities: updated!.food_sensitivities,
+        adminFeedback: updated!.admin_feedback,
+        adminFeedbackUpdatedAt: updated!.admin_feedback_updated_at,
         createdAt: updated!.created_at,
       },
       "Pet profile updated"

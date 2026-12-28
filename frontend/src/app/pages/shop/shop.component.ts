@@ -56,6 +56,10 @@ export class ShopComponent implements OnInit, OnDestroy {
   isLoadingSimilar: boolean = false;
   cartMessage: string = '';
 
+  trackByProductId(_index: number, product: ProductCardData): number {
+    return product.id;
+  }
+
   // View state: true = inside a department view; false = 4 cards hub
   isDepartmentSelected: boolean = false;
   activeDepartmentId: string | null = null;

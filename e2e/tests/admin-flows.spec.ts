@@ -153,8 +153,40 @@ async function mockAdminApi(page: Page, options: { role?: string; permissions?: 
         },
       });
     }
+    if (url.includes('/admin/inventory/adjust') && method === 'POST') {
+      const body = route.request().postDataJSON() || {};
+      return route.fulfill({
+        json: {
+          success: true,
+          data: {
+            id: body.inventoryId || 1,
+            minThreshold: body.minThreshold,
+            criticalThreshold: body.criticalThreshold,
+          },
+        },
+      });
+    }
     if (url.includes('/admin/inventory')) {
-      return route.fulfill({ json: { success: true, data: { content: [], totalElements: 0 } } });
+      return route.fulfill({
+        json: {
+          success: true,
+          data: [
+            {
+              id: 501,
+              productId: 101,
+              productName: 'Mock Batch Product',
+              sku: 'MOCK-B-501',
+              availableStock: 12,
+              reservedStock: 2,
+              minThreshold: 5,
+              criticalThreshold: 2,
+              expiryTrackingEnabled: true,
+              status: 'IN_STOCK',
+              isActive: true,
+            },
+          ],
+        },
+      });
     }
     if (url.includes('/admin/orders')) {
       return route.fulfill({ json: { success: true, data: { content: [], totalElements: 0 } } });
@@ -240,5 +272,59 @@ test.describe('Admin Portal Browser E2E & Responsive Audit', () => {
       expect(modalBox.width).toBeLessThanOrEqual(375);
     }
     await page.screenshot({ path: 'test-results/screenshots/admin-edit-modal-375px.png', fullPage: false });
+  });
+
+  test('Inventory Thresholds modal enforces critical <= min clamping and hides button for view-only staff', async ({ page, browser }) => {
+    let lastPayload: any = null;
+    await mockAdminApi(page);
+    await page.route('**/api/v1/admin/inventory/adjust', async (route) => {
+      lastPayload = route.request().postDataJSON();
+      await route.fulfill({
+        json: {
+          success: true,
+          data: { id: 501, minThreshold: lastPayload.minThreshold, criticalThreshold: lastPayload.criticalThreshold },
+        },
+      });
+    });
+
+    await page.goto(`${ADMIN_BASE}/login`);
+    await page.locator('#identifier').fill('admin@novapetzlife.com');
+    await page.locator('#password').fill('TestAdmin@123');
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto(`${ADMIN_BASE}/inventory`);
+    const threshBtn = page.locator('table.data-table tbody tr').first().locator('button', { hasText: 'Thresholds' });
+    await expect(threshBtn).toBeVisible();
+    await threshBtn.click();
+
+    await page.locator('#minThresholdInput').fill('8');
+    await page.locator('#criticalThresholdInput').fill('15');
+    await page.locator('.modal-card button[type="submit"]').click();
+    await expect(page.locator('#thresholdModalTitle')).toHaveCount(0);
+
+    expect(lastPayload).not.toBeNull();
+    expect(lastPayload.minThreshold).toBe(8);
+    expect(lastPayload.criticalThreshold).toBe(8); // clamped to minThreshold
+    expect(lastPayload.direction).toBeUndefined();
+    expect(lastPayload.newStock).toBeUndefined();
+
+    // View-only staff without INVENTORY_EDIT cannot see Thresholds button
+    const staffCtx = await browser.newContext();
+    const staffPage = await staffCtx.newPage();
+    try {
+      await mockAdminApi(staffPage, { role: 'ROLE_STAFF_ADMIN', permissions: ['INVENTORY_VIEW'] });
+      await staffPage.goto(`${ADMIN_BASE}/login`);
+      await staffPage.locator('#identifier').fill('staff@novapetzlife.com');
+      await staffPage.locator('#password').fill('TestStaff@123');
+      await staffPage.locator('button[type="submit"]').click();
+      await expect(staffPage).toHaveURL(/\/dashboard/);
+
+      await staffPage.goto(`${ADMIN_BASE}/inventory`);
+      await expect(staffPage.locator('table.data-table tbody tr').first().locator('button', { hasText: 'Thresholds' })).toHaveCount(0);
+      await expect(staffPage.locator('table.data-table')).toContainText('View Only');
+    } finally {
+      await staffCtx.close();
+    }
   });
 });

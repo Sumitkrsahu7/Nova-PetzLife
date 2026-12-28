@@ -102,7 +102,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let p of paginatedProducts">
+          <tr *ngFor="let p of paginatedProducts; trackBy: trackByProductId">
             <td><code>{{ p.sku }}</code></td>
             <td>
               <strong>{{ p.name }}</strong>
@@ -214,7 +214,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let p of paginatedArchivedProducts">
+          <tr *ngFor="let p of paginatedArchivedProducts; trackBy: trackByProductId">
             <td>
               <img
                 *ngIf="p.primaryImageUrl"
@@ -440,7 +440,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let p of paginatedPricingProducts">
+          <tr *ngFor="let p of paginatedPricingProducts; trackBy: trackByProductId">
             <td><code>{{ p.sku }}</code></td>
             <td><strong>{{ p.name }}</strong></td>
             <td>₹{{ p.basePrice }}</td>
@@ -702,7 +702,7 @@
                     </tr>
                   </thead>
                   <tbody>
-                    <tr *ngFor="let vr of editVariants">
+                    <tr *ngFor="let vr of editVariants; trackBy: trackByVariantId">
                       <td class="col-options">
                         <strong>{{ vr.variantName || 'Variant' }}</strong>
                         <div class="variant-attr-tags" *ngIf="vr.attributes">
@@ -1426,7 +1426,7 @@
                     </tr>
                   </thead>
                   <tbody>
-                    <tr *ngFor="let vr of filteredAndSortedVariants; let vi = index">
+                    <tr *ngFor="let vr of filteredAndSortedVariants; let vi = index; trackBy: trackByVariantId">
                       <td>
                         <input type="checkbox" [(ngModel)]="vr.selected" (ngModelChange)="bulkConfirmPending = false" aria-label="Select variant" />
                       </td>

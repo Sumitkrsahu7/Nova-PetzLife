@@ -153,6 +153,11 @@ test.describe('Phase 3 Real-API & MySQL Integration E2E', () => {
     ]);
     await page.locator('.edit-tab-btn', { hasText: 'Product Gallery' }).click();
     await expect(page.locator('.gallery-info-bar')).toBeVisible();
+    if (!(await page.locator('.gallery-add-box').isVisible())) {
+      page.once('dialog', (d) => d.accept());
+      await page.locator('.gallery-card .btn-gallery-action.delete:not([disabled])').last().click();
+      await expect(page.locator('.gallery-add-box')).toBeVisible({ timeout: 10_000 });
+    }
     await expect(page.locator('.gallery-add-box')).toBeVisible();
 
     const fileInput = page.locator('.gallery-add-box input[type="file"]').first();
@@ -191,6 +196,13 @@ test.describe('Phase 3 Real-API & MySQL Integration E2E', () => {
     await page.locator('.edit-tab-btn', { hasText: 'Product Gallery' }).click();
     await expect(page.locator('.gallery-grid')).toBeVisible({ timeout: 10_000 });
     await expect(page.locator('.gallery-grid img').first()).toBeVisible({ timeout: 10_000 });
+
+    // Clean up the test-uploaded gallery image so repeated runs don't hit the 6-image limit
+    const delBtn = page.locator('.gallery-card .btn-gallery-action.delete:not([disabled])').last();
+    if (await delBtn.isVisible()) {
+      page.once('dialog', (d) => d.accept());
+      await delBtn.click();
+    }
 
     expect(pageErrors).toEqual([]);
   });
@@ -326,5 +338,184 @@ test.describe('Phase 3 Real-API & MySQL Integration E2E', () => {
       await adminCtx.close();
       await customerCtx.close();
     }
+  });
+
+  test('Admin Inventory Thresholds modal: batch-tracked update, zero thresholds, validation, and stock/batch preservation', async ({
+    page,
+    browser,
+  }) => {
+    const adminEmail = process.env.TEST_ADMIN_EMAIL || '';
+    const adminPassword = process.env.TEST_ADMIN_PASSWORD || '';
+    const custEmail = process.env.TEST_CUST_EMAIL || '';
+    const custPassword = process.env.TEST_CUST_PASSWORD || '';
+    test.skip(!adminEmail || !adminPassword, 'Phase 3 synthetic admin credentials not provided');
+
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    // 1. Login as Admin & navigate to /inventory
+    await page.goto(`${ADMIN_BASE}/login`);
+    await page.locator('#identifier').fill(adminEmail);
+    await page.locator('#password').fill(adminPassword);
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+
+    const [invListRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/v1/admin/inventory') && r.request().method() === 'GET' && r.status() === 200),
+      page.goto(`${ADMIN_BASE}/inventory`),
+    ]);
+    await expect(page.locator('table.data-table tbody tr').first()).toBeVisible({ timeout: 15_000 });
+
+    const adminAuth = invListRes.request().headers()['authorization'];
+    const adminHeaders: Record<string, string> = {
+      'X-Auth-Portal': 'ADMIN',
+      ...(adminAuth ? { Authorization: adminAuth } : {}),
+    };
+    const invJson = await invListRes.json();
+    const allItems = invJson.data || [];
+    expect(allItems.length).toBeGreaterThan(0);
+
+    let targetItem = allItems.find((i: any) => i.expiryTrackingEnabled) || allItems[0];
+    let createdTempBatchId: number | null = null;
+    if (!targetItem.expiryTrackingEnabled) {
+      const addBatchRes = await page.request.post(`${API_BASE}/admin/inventory/batches`, {
+        headers: adminHeaders,
+        data: {
+          productId: targetItem.productId,
+          variantId: targetItem.variantId ?? undefined,
+          batchNumber: `E2E-TH-${Date.now()}`,
+          expiryDate: '2028-12-31',
+          quantity: Math.max(1, Number(targetItem.availableStock || 5)),
+          notes: 'E2E threshold test batch',
+        },
+      });
+      if (addBatchRes.status() === 201 || addBatchRes.status() === 200) {
+        const bJson = await addBatchRes.json();
+        createdTempBatchId = Number(bJson.data?.id || 0) || null;
+        const refreshed = await (await page.request.get(`${API_BASE}/admin/inventory`, { headers: adminHeaders })).json();
+        targetItem = (refreshed.data || []).find((i: any) => i.id === targetItem.id) || targetItem;
+      }
+    }
+
+    const origMin = Number(targetItem.minThreshold ?? 5);
+    const origCrit = Number(targetItem.criticalThreshold ?? 2);
+    const batchesBeforeRes = await page.request.get(
+      `${API_BASE}/admin/inventory/batches?productId=${targetItem.productId}${targetItem.variantId ? `&variantId=${targetItem.variantId}` : ''}`,
+      { headers: adminHeaders }
+    );
+    const batchesBefore = (await batchesBeforeRes.json()).data || [];
+
+    // Filter table to targetItem SKU so it's the first row
+    await page.locator('input.search-input').fill(targetItem.sku);
+    const firstRow = page.locator('table.data-table tbody tr').first();
+    await expect(firstRow).toContainText(targetItem.sku);
+
+    const thresholdsBtn = firstRow.locator('button', { hasText: 'Thresholds' });
+    await expect(thresholdsBtn).toBeVisible();
+
+    // 2. Open and close modal, verify existing values
+    await thresholdsBtn.click();
+    await expect(page.locator('#thresholdModalTitle')).toBeVisible();
+    await expect(page.locator('#minThresholdInput')).toHaveValue(String(origMin));
+    await expect(page.locator('#criticalThresholdInput')).toHaveValue(String(origCrit));
+    await page.locator('.modal-card button', { hasText: 'Cancel' }).click();
+    await expect(page.locator('#thresholdModalTitle')).toHaveCount(0);
+
+    // 3. Invalid inputs: empty, negative, decimal
+    await thresholdsBtn.click();
+    await page.locator('#minThresholdInput').fill('');
+    await page.locator('.modal-card button[type="submit"]').click();
+    await expect(page.locator('.modal-card .alert-danger')).toContainText('required');
+
+    await page.locator('#minThresholdInput').fill('-3');
+    await page.locator('.modal-card button[type="submit"]').click();
+    await expect(page.locator('.modal-card .alert-danger')).toContainText('whole numbers');
+
+    await page.locator('#minThresholdInput').fill('5.5');
+    await page.locator('.modal-card button[type="submit"]').click();
+    await expect(page.locator('.modal-card .alert-danger')).toContainText('whole numbers');
+
+    // 4. API failure keeps modal open and shows error
+    await page.route('**/api/v1/admin/inventory/adjust', (route) =>
+      route.fulfill({ status: 500, json: { success: false, message: 'Simulated threshold save failure' } })
+    );
+    await page.locator('#minThresholdInput').fill('11');
+    await page.locator('#criticalThresholdInput').fill('3');
+    await page.locator('.modal-card button[type="submit"]').click();
+    await expect(page.locator('.modal-card .alert-danger')).toContainText('Simulated threshold save failure');
+    await expect(page.locator('#thresholdModalTitle')).toBeVisible();
+    await page.unroute('**/api/v1/admin/inventory/adjust');
+
+    // 5. Valid threshold-only update on batch-tracked item
+    const [adjRes1] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/v1/admin/inventory/adjust') && r.request().method() === 'POST'),
+      page.locator('.modal-card button[type="submit"]').click(),
+    ]);
+    expect(adjRes1.status()).toBe(200);
+    await expect(page.locator('#thresholdModalTitle')).toHaveCount(0);
+    await expect(firstRow).toContainText('11 units');
+
+    // Verify stock and batches were NOT altered
+    const batchesAfterRes = await page.request.get(
+      `${API_BASE}/admin/inventory/batches?productId=${targetItem.productId}${targetItem.variantId ? `&variantId=${targetItem.variantId}` : ''}`,
+      { headers: adminHeaders }
+    );
+    const batchesAfter = (await batchesAfterRes.json()).data || [];
+    expect(batchesAfter.length).toBe(batchesBefore.length);
+    for (let idx = 0; idx < batchesBefore.length; idx++) {
+      expect(batchesAfter[idx].quantity).toBe(batchesBefore[idx].quantity);
+      expect(batchesAfter[idx].reservedQuantity).toBe(batchesBefore[idx].reservedQuantity);
+      expect(batchesAfter[idx].expiryDate).toBe(batchesBefore[idx].expiryDate);
+    }
+    const invAfterJson = await (await page.request.get(`${API_BASE}/admin/inventory`, { headers: adminHeaders })).json();
+    const updatedItem = (invAfterJson.data || []).find((i: any) => i.id === targetItem.id);
+    expect(updatedItem.availableStock).toBe(targetItem.availableStock);
+    expect(updatedItem.reservedStock).toBe(targetItem.reservedStock);
+
+    // 6. Zero thresholds (0 / 0)
+    await thresholdsBtn.click();
+    await page.locator('#minThresholdInput').fill('0');
+    await page.locator('#criticalThresholdInput').fill('0');
+    const [adjResZero] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/v1/admin/inventory/adjust') && r.request().method() === 'POST'),
+      page.locator('.modal-card button[type="submit"]').click(),
+    ]);
+    expect(adjResZero.status()).toBe(200);
+    await expect(firstRow).toContainText('0 units');
+
+    // Restore original thresholds & clean up temp batch if created
+    await thresholdsBtn.click();
+    await page.locator('#minThresholdInput').fill(String(origMin));
+    await page.locator('#criticalThresholdInput').fill(String(origCrit));
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/v1/admin/inventory/adjust') && r.request().method() === 'POST'),
+      page.locator('.modal-card button[type="submit"]').click(),
+    ]);
+    if (createdTempBatchId) {
+      await page.request.delete(`${API_BASE}/admin/inventory/batches/${createdTempBatchId}`, { headers: adminHeaders });
+    }
+
+    // 7. Unauthorized access (unauthenticated & customer token) rejected with 401/403
+    const anonCtx = await browser.newContext();
+    try {
+      const unauthRes = await anonCtx.request.post(`${API_BASE}/admin/inventory/adjust`, {
+        data: { inventoryId: targetItem.id, minThreshold: 9, criticalThreshold: 2 },
+      });
+      expect(unauthRes.status()).toBe(401);
+
+      if (custEmail && custPassword) {
+        await anonCtx.request.post(`${API_BASE}/auth/login`, {
+          data: { email: custEmail, password: custPassword, portal: 'CUSTOMER' },
+        });
+        const custRes = await anonCtx.request.post(`${API_BASE}/admin/inventory/adjust`, {
+          data: { inventoryId: targetItem.id, minThreshold: 9, criticalThreshold: 2 },
+        });
+        expect(custRes.status()).toBe(403);
+      }
+    } finally {
+      await anonCtx.close();
+    }
+
+    expect(pageErrors).toEqual([]);
   });
 });

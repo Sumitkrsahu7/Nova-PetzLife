@@ -10,15 +10,14 @@ export async function GET(request: NextRequest) {
     if (!q) return ok([], "No suggestions");
 
     const rows = await query<RowDataPacket[]>(
-      `SELECT p.id, p.name, p.slug, p.sku, p.description, p.pet_type, p.life_stage, p.product_type,
+      `SELECT p.id, p.name, p.slug, p.sku, p.description,
+              p.pet_type, p.life_stage, p.product_type,
               p.is_featured, p.base_price, p.discounted_price,
-              b.name AS brand_name, c.name AS category_name,
-              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) AS image_url
+              b.name AS brand_name, c.name AS category_name
        FROM products p
        LEFT JOIN brands b ON b.id = p.brand_id
        LEFT JOIN categories c ON c.id = p.category_id
-       WHERE p.is_active = 1 AND COALESCE(p.is_archived, 0) = 0`,
-      []
+       WHERE p.is_active = 1 AND COALESCE(p.is_archived, 0) = 0`
     );
 
     const ranked = rows
@@ -43,6 +42,25 @@ export async function GET(request: NextRequest) {
       .sort((a, b) => b.score - a.score)
       .slice(0, 8);
 
+    const imageByProduct = new Map<number, string>();
+    if (ranked.length > 0) {
+      const topIds = ranked.map(({ r }) => Number(r.id));
+      const placeholders = topIds.map(() => "?").join(",");
+      const imgRows = await query<RowDataPacket[]>(
+        `SELECT product_id, image_url
+         FROM product_images
+         WHERE product_id IN (${placeholders})
+         ORDER BY is_primary DESC, display_order ASC, id ASC`,
+        topIds
+      );
+      for (const img of imgRows) {
+        const pid = Number(img.product_id);
+        if (!imageByProduct.has(pid) && img.image_url) {
+          imageByProduct.set(pid, String(img.image_url));
+        }
+      }
+    }
+
     return ok(
       ranked.map(({ r }) => ({
         id: Number(r.id),
@@ -51,7 +69,7 @@ export async function GET(request: NextRequest) {
         brandName: r.brand_name,
         categoryName: r.category_name,
         price: Number(r.discounted_price ?? r.base_price),
-        imageUrl: r.image_url,
+        imageUrl: imageByProduct.get(Number(r.id)) ?? null,
       })),
       "Product suggestions fetched"
     );

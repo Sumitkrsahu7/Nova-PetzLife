@@ -114,7 +114,7 @@
 
   <div class="notif-list" *ngIf="!isLoading && notifications.length > 0">
     <div
-      *ngFor="let item of notifications"
+      *ngFor="let item of notifications; trackBy: trackByNotificationId"
       class="notif-card"
       [class.unread]="!item.isRead"
       [ngClass]="'sev-' + item.severity.toLowerCase()"

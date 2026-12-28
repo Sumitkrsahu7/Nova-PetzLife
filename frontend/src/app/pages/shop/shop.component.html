@@ -279,7 +279,7 @@
 
         <div class="bestsellers-grid" *ngIf="!isLoadingBestsellers && filteredBestsellers.length > 0">
           <app-product-card
-            *ngFor="let p of filteredBestsellers"
+            *ngFor="let p of filteredBestsellers; trackBy: trackByProductId"
             [product]="p"
             (addToCart)="handleAddToCart($event)"
           ></app-product-card>
@@ -408,7 +408,7 @@
       <!-- Department Product Cards Grid (Strictly 2 columns on mobile) -->
       <div *ngIf="!isLoading && products.length > 0" class="dept-products-grid">
         <app-product-card
-          *ngFor="let product of products"
+          *ngFor="let product of products; trackBy: trackByProductId"
           [product]="product"
           (addToCart)="handleAddToCart($event)"
         ></app-product-card>
@@ -439,7 +439,7 @@
 
             <div class="dept-products-grid">
               <app-product-card
-                *ngFor="let product of similarProducts"
+                *ngFor="let product of similarProducts; trackBy: trackByProductId"
                 [product]="product"
                 (addToCart)="handleAddToCart($event)"
               ></app-product-card>

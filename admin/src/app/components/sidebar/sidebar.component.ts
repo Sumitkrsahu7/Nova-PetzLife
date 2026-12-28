@@ -48,6 +48,7 @@ export class SidebarComponent implements OnInit {
         { label: 'Dashboard', icon: '📊', route: '/dashboard' },
         { label: 'Orders & Dispatch', icon: '📦', route: '/orders', badge: 'Active', badgeType: 'success', permission: 'ORDER_VIEW' },
         { label: 'Customers & Accounts', icon: '👥', route: '/customers' },
+        { label: 'Registered Pets', icon: '🐾', route: '/pets' },
         { label: 'Inventory & Stock', icon: '📋', route: '/inventory', permissions: ['INVENTORY_VIEW', 'INVENTORY_EDIT', 'MANAGE_INVENTORY'] },
         { label: 'Expiry & Stock Alerts', icon: '🔔', route: '/notifications' },
         { label: 'Returns & Refunds', icon: '🔄', route: '/returns', badge: 'Review', badgeType: 'warning', permission: 'ORDER_VIEW' },
