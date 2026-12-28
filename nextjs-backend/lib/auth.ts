@@ -224,8 +224,8 @@ export async function getUserByEmailWithRoles(
      LEFT JOIN user_roles ur ON ur.user_id = u.id
      LEFT JOIN roles r ON r.id = ur.role_id
      LEFT JOIN user_token_revocations utr ON utr.user_id = u.id
-     WHERE LOWER(u.email) = LOWER(?)`,
-    [email]
+     WHERE u.email = ?`,
+    [email.trim()]
   );
   return mapUserRowsWithPermissions(rows);
 }

@@ -53,7 +53,7 @@ import { Router } from '@angular/router';
         transform: translateX(-2px);
       }
     }
-    @media (max-width: 1024px) {
+    @media (max-width: 768px) {
       :host {
         display: block;
         margin-bottom: 0.85rem;

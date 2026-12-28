@@ -48,12 +48,13 @@ export async function POST(request: NextRequest) {
         customer_id: number;
         final_payable_amount: string | number;
         payment_status: string;
+        order_status: string;
         customer_name: string | null;
         customer_email: string | null;
         customer_phone: string | null;
       }
     >(
-      `SELECT o.id, o.order_number, o.customer_id, o.final_payable_amount, o.payment_status,
+      `SELECT o.id, o.order_number, o.customer_id, o.final_payable_amount, o.payment_status, o.order_status,
               CONCAT_WS(' ', c.first_name, c.last_name) AS customer_name,
               c.email AS customer_email,
               c.phone AS customer_phone
@@ -69,6 +70,9 @@ export async function POST(request: NextRequest) {
     }
     if (order.payment_status === "PAID") {
       return badRequest("Order is already paid");
+    }
+    if (order.order_status === "CANCELLED" || order.order_status === "REFUNDED") {
+      return badRequest("Cannot create payment for a cancelled order");
     }
 
     const amount = Number(order.final_payable_amount);

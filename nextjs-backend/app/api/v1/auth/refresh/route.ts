@@ -22,7 +22,7 @@ import {
   touchSessionOnRefresh,
 } from "@/lib/session-activity";
 import { execute, pool } from "@/lib/db";
-import type { RowDataPacket } from "mysql2/promise";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 interface RefreshRow extends RowDataPacket {
   id: number;
@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
       const absoluteExpiresAt = new Date(tokenRow.expires_at);
       const remainingMs = absoluteExpiresAt.getTime() - Date.now();
 
-      const [revRes] = await conn.execute<any>(
+      const [revRes] = await conn.execute<ResultSetHeader>(
         `UPDATE refresh_tokens
          SET revoked_at = NOW(), revoked_by_ip = ?, replaced_by_token_hash = ?
          WHERE id = ? AND revoked_at IS NULL`,

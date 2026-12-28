@@ -68,7 +68,7 @@
       </div>
 
       <div class="products-grid">
-        <app-product-card *ngFor="let p of displayedFeaturedProducts" [product]="p"
+        <app-product-card *ngFor="let p of displayedFeaturedProducts; trackBy: trackByProductId" [product]="p"
           (addToCart)="handleAddToCart($event)"></app-product-card>
       </div>
 

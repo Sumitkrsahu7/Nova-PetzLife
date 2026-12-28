@@ -90,8 +90,8 @@ export async function PUT(
     );
     if (res.affectedRows === 0) return notFound("Coupon not found");
     return ok({ id: Number(id), ...d, code: cleanCode }, "Coupon updated");
-  } catch (err: any) {
-    if (err?.code === "ER_DUP_ENTRY") {
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code === "ER_DUP_ENTRY") {
       return fail("Coupon code already exists. Please use a different code.", 409);
     }
     console.error("Admin coupons PUT error:", err);

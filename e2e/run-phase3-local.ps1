@@ -88,7 +88,7 @@ const mysql = require("mysql2/promise");
     }
 
     if ($MigState -ne "ALREADY_MIGRATED") {
-        Write-Host "[2/5] Applying Next.js migrations (V18..V20)..." -ForegroundColor Yellow
+        Write-Host "[2/5] Applying Next.js migrations (V18..V21)..." -ForegroundColor Yellow
         Remove-Item Env:\MIGRATIONS_DIR -ErrorAction SilentlyContinue
         npm run migrate
         $MigExit = $LASTEXITCODE
@@ -96,7 +96,7 @@ const mysql = require("mysql2/promise");
             throw "Next.js migrations failed with exit code $MigExit"
         }
     } else {
-        Write-Host "[2/5] Skipping migrations (V18..V20 already APPLIED in nextjs_schema_migrations)." -ForegroundColor Green
+        Write-Host "[2/5] Skipping migrations (V18..V21 already APPLIED in nextjs_schema_migrations)." -ForegroundColor Green
     }
 
     Write-Host "[2.5/5] Seeding synthetic Phase 3 test accounts & catalog items in nova_petzlife_test..." -ForegroundColor Yellow

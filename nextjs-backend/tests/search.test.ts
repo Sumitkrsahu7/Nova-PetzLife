@@ -37,4 +37,9 @@ test("scoreProductMatch ranks exact/multi-token matches higher and handles typos
   // Typo-tolerant search ("chiken" -> "chicken")
   const typoScore = scoreProductMatch(chickenDog, "chiken");
   assert.ok(typoScore > 0, `Expected positive typo score, got ${typoScore}`);
+
+  // Barcode scoring (admin search)
+  assert.ok(scoreProductMatch({ name: "Test Food", barcode: "890123456" }, "890123456") >= 3500);
+  assert.ok(scoreProductMatch({ name: "Test Food", barcode: "890123456" }, "890123") >= 3000);
 });
+

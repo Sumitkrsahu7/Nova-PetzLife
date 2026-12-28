@@ -45,22 +45,38 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return badRequest("Invalid inventory adjustment payload");
 
   const d = parsed.data;
+  const hasThresholdUpdate =
+    d.minThreshold !== undefined || d.criticalThreshold !== undefined;
+  const hasStockChangeInput =
+    d.direction !== undefined ||
+    d.newStock !== undefined ||
+    (d.quantity !== undefined && d.quantity !== null && d.quantity !== "") ||
+    (d.adjustment !== undefined && d.adjustment !== null && d.adjustment !== "") ||
+    (d.quantityAdjustment !== undefined &&
+      d.quantityAdjustment !== null &&
+      d.quantityAdjustment !== "");
 
-  // Compute signed delta cleanly and validate whole integers
+  if (!hasStockChangeInput && !hasThresholdUpdate) {
+    return badRequest("Please enter a non-zero whole number for stock adjustment.");
+  }
+
+  // Compute signed delta cleanly and validate whole integers when stock changes are requested
   let signedDelta: number | null = null;
-  if (d.direction) {
-    const qty = parseWholeNumber(d.quantity ?? d.adjustment ?? d.quantityAdjustment);
-    if (qty === null || qty <= 0) {
-      return badRequest("Please enter a valid whole number greater than 0.");
+  if (hasStockChangeInput) {
+    if (d.direction) {
+      const qty = parseWholeNumber(d.quantity ?? d.adjustment ?? d.quantityAdjustment);
+      if (qty === null || qty <= 0) {
+        return badRequest("Please enter a valid whole number greater than 0.");
+      }
+      signedDelta = d.direction === "DECREASE" ? -qty : qty;
+    } else if (d.newStock === undefined) {
+      const rawDelta = d.adjustment ?? d.quantityAdjustment ?? d.quantity;
+      const delta = parseWholeNumber(rawDelta);
+      if (delta === null || delta === 0) {
+        return badRequest("Please enter a non-zero whole number for stock adjustment.");
+      }
+      signedDelta = delta;
     }
-    signedDelta = d.direction === "DECREASE" ? -qty : qty;
-  } else if (d.newStock === undefined) {
-    const rawDelta = d.adjustment ?? d.quantityAdjustment ?? d.quantity;
-    const delta = parseWholeNumber(rawDelta);
-    if (delta === null || delta === 0) {
-      return badRequest("Please enter a non-zero whole number for stock adjustment.");
-    }
-    signedDelta = delta;
   }
 
   const conn = await pool.getConnection();
@@ -90,7 +106,9 @@ export async function POST(request: NextRequest) {
       return notFound("Inventory record not found");
     }
 
-    if (Number(row.expiry_tracking_enabled) === 1) {
+    const isThresholdOnly = hasThresholdUpdate && !hasStockChangeInput;
+
+    if (Number(row.expiry_tracking_enabled) === 1 && !isThresholdOnly) {
       await conn.rollback();
       return badRequest(
         "Batch/expiry tracking is enabled for this item. Please adjust stock via Batches & Expiry so batch quantities and expiry dates remain accurate."
@@ -101,42 +119,59 @@ export async function POST(request: NextRequest) {
     const reservedStock = Math.max(0, Number(row.reserved_stock || 0));
     let nextStock = currentStock;
 
-    if (d.newStock !== undefined) {
-      nextStock = d.newStock;
-      signedDelta = nextStock - currentStock;
-    } else if (signedDelta !== null) {
-      if (signedDelta < 0) {
-        if (currentStock <= 0) {
-          await conn.rollback();
-          return badRequest("Product is out of stock. No units are available to reduce.");
+    if (hasStockChangeInput) {
+      if (d.newStock !== undefined) {
+        nextStock = d.newStock;
+        signedDelta = nextStock - currentStock;
+      } else if (signedDelta !== null) {
+        if (signedDelta < 0) {
+          if (currentStock <= 0) {
+            await conn.rollback();
+            return badRequest("Product is out of stock. No units are available to reduce.");
+          }
+          if (Math.abs(signedDelta) > currentStock) {
+            await conn.rollback();
+            return badRequest(
+              "Insufficient stock. You cannot reduce more units than are currently available."
+            );
+          }
         }
-        if (Math.abs(signedDelta) > currentStock) {
-          await conn.rollback();
-          return badRequest(
-            "Insufficient stock. You cannot reduce more units than are currently available."
-          );
-        }
+        nextStock = currentStock + signedDelta;
       }
-      nextStock = currentStock + signedDelta;
     }
 
-    const nextThresh =
-      d.minThreshold !== undefined
-        ? d.minThreshold
-        : Number(row.min_stock_threshold || 5);
+    const prevThresh =
+      row.min_stock_threshold !== null && row.min_stock_threshold !== undefined
+        ? Number(row.min_stock_threshold)
+        : 5;
+    const prevCrit =
+      row.critical_stock_threshold !== null && row.critical_stock_threshold !== undefined
+        ? Number(row.critical_stock_threshold)
+        : 2;
+
+    const nextThresh = d.minThreshold !== undefined ? d.minThreshold : prevThresh;
     const nextCrit =
       d.criticalThreshold !== undefined
         ? Math.min(nextThresh, d.criticalThreshold)
-        : Math.min(nextThresh, Number(row.critical_stock_threshold ?? 2));
+        : Math.min(nextThresh, prevCrit);
 
-    await conn.execute(
-      "UPDATE inventory SET available_stock = ?, current_stock = ?, min_stock_threshold = ?, critical_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
-      [nextStock, nextStock + reservedStock, nextThresh, nextCrit, row.id]
-    );
+    if (isThresholdOnly) {
+      await conn.execute(
+        "UPDATE inventory SET min_stock_threshold = ?, critical_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
+        [nextThresh, nextCrit, row.id]
+      );
+    } else {
+      await conn.execute(
+        "UPDATE inventory SET available_stock = ?, current_stock = ?, min_stock_threshold = ?, critical_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
+        [nextStock, nextStock + reservedStock, nextThresh, nextCrit, row.id]
+      );
+    }
 
     const directionLabel = (signedDelta ?? 0) >= 0 ? "INCREASE" : "DECREASE";
     const absQty = Math.abs(signedDelta ?? 0);
-    const reasonText = d.reason?.trim() || "Manual inventory adjustment";
+    const reasonText =
+      d.reason?.trim() ||
+      (isThresholdOnly ? "Manual threshold update" : "Manual inventory adjustment");
 
     // Record adjustment in audit_logs using exact table columns
     const ip =
@@ -148,10 +183,18 @@ export async function POST(request: NextRequest) {
        VALUES ('INVENTORY', ?, ?, ?, ?, ?, ?, NOW())`,
       [
         Number(row.id),
-        `STOCK_${directionLabel}`,
+        isThresholdOnly ? "THRESHOLD_UPDATE" : `STOCK_${directionLabel}`,
         auth.user.email,
-        JSON.stringify({ availableStock: currentStock }),
-        JSON.stringify({ availableStock: nextStock, direction: directionLabel, quantity: absQty, reason: reasonText }),
+        JSON.stringify(
+          isThresholdOnly
+            ? { minThreshold: prevThresh, criticalThreshold: prevCrit }
+            : { availableStock: currentStock }
+        ),
+        JSON.stringify(
+          isThresholdOnly
+            ? { minThreshold: nextThresh, criticalThreshold: nextCrit, reason: reasonText }
+            : { availableStock: nextStock, direction: directionLabel, quantity: absQty, reason: reasonText }
+        ),
         ip,
       ]
     );
@@ -162,14 +205,15 @@ export async function POST(request: NextRequest) {
       {
         id: Number(row.id),
         productId: Number(row.product_id),
+        variantId: row.variant_id !== null && row.variant_id !== undefined ? Number(row.variant_id) : null,
         previousStock: currentStock,
         availableStock: nextStock,
-        direction: directionLabel,
+        direction: isThresholdOnly ? "NONE" : directionLabel,
         quantity: absQty,
         minThreshold: nextThresh,
         criticalThreshold: nextCrit,
       },
-      "Inventory adjusted"
+      isThresholdOnly ? "Inventory thresholds updated" : "Inventory adjusted"
     );
   } catch (err) {
     await conn.rollback().catch(() => {});

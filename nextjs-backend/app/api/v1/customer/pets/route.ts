@@ -47,6 +47,7 @@ export async function GET(request: NextRequest) {
       dietaryPreferences: p.dietary_preferences,
       foodSensitivities: p.food_sensitivities,
       adminFeedback: p.admin_feedback,
+      adminFeedbackUpdatedAt: p.admin_feedback_updated_at,
     }));
 
     return ok(data, "Pet profiles fetched");

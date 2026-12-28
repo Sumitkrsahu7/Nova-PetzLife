@@ -333,7 +333,7 @@ function allocatePaiseProportionally(
     return { idx: it.idx, max: it.paise, base, rem: exact - base };
   });
 
-  let allocated = parts.reduce((s, p) => s + p.base, 0);
+  const allocated = parts.reduce((s, p) => s + p.base, 0);
   let remaining = clampedTarget - allocated;
   parts.sort((a, b) => b.rem - a.rem || a.idx - b.idx);
 

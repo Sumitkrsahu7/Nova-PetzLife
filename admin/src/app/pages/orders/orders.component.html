@@ -51,7 +51,7 @@
         <tr *ngIf="orders.length === 0">
           <td colspan="8" class="empty-cell">No orders found in this category.</td>
         </tr>
-        <tr *ngFor="let order of orders">
+        <tr *ngFor="let order of orders; trackBy: trackByOrderId">
           <td>
             <strong class="order-link" (click)="viewOrder(order)">{{ order.orderNumber }}</strong>
             <span class="order-date">{{ order.createdAt | date:'short' }}</span>

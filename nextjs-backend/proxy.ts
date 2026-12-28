@@ -8,6 +8,7 @@ const DEFAULT_ORIGINS = [
   "https://nova-petzlife-admin.onrender.com",
   "https://nova-petzlife.onrender.com",
   "https://novapetzlife.com",
+  "https://www.novapetzlife.com",
   "https://admin.novapetzlife.com",
 ];
 
@@ -65,11 +66,11 @@ export function proxy(request: NextRequest) {
     const hasBearer = Boolean(
       request.headers.get("authorization")?.startsWith("Bearer ")
     );
-    if (hasAuthCookie && !hasBearer) {
+    if (hasAuthCookie) {
+      const originAllowed = !origin || Boolean(isAllowedOrigin);
       const hasCsrfHeader =
         request.headers.get("x-requested-with") === "XMLHttpRequest";
-      const originAllowed = !origin || Boolean(isAllowedOrigin);
-      if (!hasCsrfHeader || !originAllowed) {
+      if (!originAllowed || (!hasBearer && !hasCsrfHeader)) {
         return NextResponse.json(
           { status: "error", message: "CSRF validation failed" },
           { status: 403 }

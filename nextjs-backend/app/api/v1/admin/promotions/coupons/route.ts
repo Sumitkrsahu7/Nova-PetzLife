@@ -143,8 +143,8 @@ export async function POST(request: NextRequest) {
     );
 
     return created({ id: res.insertId, ...d, code: cleanCode, categoryName }, "Coupon created");
-  } catch (err: any) {
-    if (err?.code === "ER_DUP_ENTRY") {
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code === "ER_DUP_ENTRY") {
       return fail("Coupon code already exists. Please use a different code.", 409);
     }
     console.error("Admin coupons POST error:", err);

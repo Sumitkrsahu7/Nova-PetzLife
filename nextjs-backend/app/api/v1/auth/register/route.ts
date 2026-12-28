@@ -28,7 +28,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 const registerSchema = z.object({
   email: z.string().email().max(150).optional().or(z.literal("")).nullable(),
-  password: z.string().min(6).max(128),
+  password: z.string().min(6).max(72),
   firstName: z.string().min(1).max(100),
   lastName: z.string().max(100).optional().default(""),
   phone: z

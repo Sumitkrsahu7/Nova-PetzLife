@@ -140,7 +140,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let item of paginatedInventory">
+          <tr *ngFor="let item of paginatedInventory; trackBy: trackByInventoryId">
             <td class="col-product">
               <strong class="product-name">{{ item.productName }}</strong>
               <div class="sku-tag">{{ item.sku }} · {{ item.petType }}</div>
@@ -193,6 +193,9 @@
                 </button>
                 <button type="button" class="btn btn-action-outline" (click)="openBatchModal(item)">
                   <span>Batches / Expiry</span>
+                </button>
+                <button type="button" class="btn btn-action-outline" (click)="openThresholdModal(item)">
+                  <span>Thresholds</span>
                 </button>
               </div>
               <span *ngIf="!canAdjustInventory" class="view-only-label">View Only</span>
@@ -348,7 +351,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let b of itemBatches">
+            <tr *ngFor="let b of itemBatches; trackBy: trackByBatchId">
               <td><strong>{{ b.batchNumber }}</strong></td>
               <td>{{ b.mfgDate || '—' }}</td>
               <td>{{ b.expiryDate }}</td>
@@ -371,6 +374,41 @@
         <p *ngIf="!isLoadingBatches && itemBatches.length === 0" class="meta-text" style="margin-top: 0.75rem;">
           No batches recorded yet for this item.
         </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Thresholds Modal -->
+  <div *ngIf="showThresholdModal" class="modal-backdrop" (click)="showThresholdModal = false">
+    <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+      aria-labelledby="thresholdModalTitle">
+      <div class="modal-header">
+        <h2 id="thresholdModalTitle">Stock Thresholds: {{ thresholdItem?.productName }}</h2>
+        <button type="button" (click)="showThresholdModal = false" class="close-btn" title="Close modal"
+          aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div *ngIf="thresholdError" class="alert alert-danger" role="alert">{{ thresholdError }}</div>
+        <p class="curr-stock">Available Stock: <strong>{{ thresholdItem?.availableStock }} units</strong></p>
+        <form (ngSubmit)="saveThresholds()" novalidate>
+          <div class="form-group">
+            <label for="minThresholdInput">Low-Stock Threshold (units)</label>
+            <input id="minThresholdInput" type="text" inputmode="numeric" [(ngModel)]="minThresholdInput"
+              name="minThresholdInput" required />
+          </div>
+          <div class="form-group">
+            <label for="criticalThresholdInput">Critical-Stock Threshold (units)</label>
+            <input id="criticalThresholdInput" type="text" inputmode="numeric" [(ngModel)]="criticalThresholdInput"
+              name="criticalThresholdInput" required />
+            <small class="meta-text">Must be ≤ low-stock threshold (capped automatically if higher).</small>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary" [disabled]="isSavingThreshold">
+              {{ isSavingThreshold ? 'Saving...' : 'Save Thresholds' }}
+            </button>
+            <button type="button" (click)="showThresholdModal = false" class="btn btn-outline">Cancel</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

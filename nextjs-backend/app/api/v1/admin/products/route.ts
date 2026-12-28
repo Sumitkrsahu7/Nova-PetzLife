@@ -59,9 +59,26 @@ export async function GET(request: NextRequest) {
     }
 
     if (search) {
-      const candidateRows = await query<ProductRow[]>(
-        `SELECT p.*, b.name AS brand_name, b.slug AS brand_slug,
-                c.name AS category_name, c.slug AS category_slug
+      // Lightweight SQL eligibility filter + full JS scoring; hydrate only paged IDs
+      const candidateRows = await query<
+        Array<
+          RowDataPacket & {
+            id: number;
+            name: string;
+            description: string | null;
+            sku: string | null;
+            barcode: string | null;
+            pet_type: string | null;
+            life_stage: string | null;
+            product_type: string | null;
+            is_featured: number | boolean;
+            brand_name: string | null;
+            category_name: string | null;
+          }
+        >
+      >(
+        `SELECT p.id, p.name, p.description, p.sku, p.barcode, p.pet_type, p.life_stage, p.product_type, p.is_featured,
+                b.name AS brand_name, c.name AS category_name
          FROM products p
          LEFT JOIN categories c ON c.id = p.category_id
          LEFT JOIN brands b ON b.id = p.brand_id
@@ -70,12 +87,13 @@ export async function GET(request: NextRequest) {
       );
       const ranked = candidateRows
         .map((row) => ({
-          row,
+          id: Number(row.id),
           score: scoreProductMatch(
             {
               name: row.name,
               description: row.description,
               sku: row.sku,
+              barcode: row.barcode,
               brandName: row.brand_name,
               categoryName: row.category_name,
               petType: row.pet_type,
@@ -87,10 +105,27 @@ export async function GET(request: NextRequest) {
           ),
         }))
         .filter((x) => x.score > 0)
-        .sort((a, b) => b.score - a.score || Number(b.row.id) - Number(a.row.id));
+        .sort((a, b) => b.score - a.score || b.id - a.id);
 
       const totalElements = ranked.length;
-      const pagedRows = ranked.slice(page * size, page * size + size).map((x) => x.row);
+      const pagedIds = ranked.slice(page * size, page * size + size).map((x) => x.id);
+
+      let pagedRows: ProductRow[] = [];
+      if (pagedIds.length > 0) {
+        const placeholders = pagedIds.map(() => "?").join(",");
+        const fullRows = await query<ProductRow[]>(
+          `SELECT p.*, b.name AS brand_name, b.slug AS brand_slug,
+                  c.name AS category_name, c.slug AS category_slug
+           FROM products p
+           LEFT JOIN categories c ON c.id = p.category_id
+           LEFT JOIN brands b ON b.id = p.brand_id
+           WHERE p.id IN (${placeholders})`,
+          pagedIds
+        );
+        const byId = new Map(fullRows.map((r) => [Number(r.id), r]));
+        pagedRows = pagedIds.map((id) => byId.get(id)).filter((r): r is ProductRow => Boolean(r));
+      }
+
       const content = await hydrateProducts(pagedRows, { includeExactStock: true });
       return ok(
         { content, page, size, totalElements },

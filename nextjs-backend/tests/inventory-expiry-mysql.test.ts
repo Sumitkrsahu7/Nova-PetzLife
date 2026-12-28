@@ -631,6 +631,171 @@ test(
   }
 );
 
+test(
+  "Batch 4: threshold-only updates work on batch-tracked, zero-stock, and variant inventory without altering stock or batches",
+  { skip: !hasDb ? "DATABASE_URL not set" : false },
+  async () => {
+    const testPool = mysql.createPool(process.env.DATABASE_URL!);
+    const conn = await testPool.getConnection();
+    const [[dbRow]] = await conn.query<mysql.RowDataPacket[]>("SELECT DATABASE() AS db");
+    assert.equal(dbRow.db, "nova_petzlife_test", "Safety: must run only on nova_petzlife_test");
+
+    const tag = `b4_th_${Date.now()}`;
+    let adminUserId = 0;
+    let batchProdId = 0;
+    let zeroProdId = 0;
+    let variantProdId = 0;
+    let invBatchId = 0;
+
+    try {
+      const [[bRow]] = await conn.query<mysql.RowDataPacket[]>("SELECT id FROM brands LIMIT 1");
+      const [[cRow]] = await conn.query<mysql.RowDataPacket[]>("SELECT id FROM categories LIMIT 1");
+      const brandId = Number(bRow.id);
+      const catId = Number(cRow.id);
+
+      const adminEmail = `${tag}_admin@example.com`;
+      const [uRes] = await conn.execute<mysql.ResultSetHeader>(
+        "INSERT INTO users (email, password_hash, first_name, last_name, is_active) VALUES (?, 'test-hash', 'B4', 'Admin', 1)",
+        [adminEmail]
+      );
+      adminUserId = uRes.insertId;
+      const [[rRow]] = await conn.query<mysql.RowDataPacket[]>("SELECT id FROM roles WHERE name = 'ROLE_SUPER_ADMIN' LIMIT 1");
+      await conn.execute("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", [adminUserId, rRow.id]);
+      const adminToken = await signAccessToken(adminEmail, ["ROLE_SUPER_ADMIN"], undefined, 1);
+
+      // 1. Batch-tracked product with 2 active batches (one reserved) + 1 expired batch
+      const [p1] = await conn.execute<mysql.ResultSetHeader>(
+        "INSERT INTO products (brand_id, category_id, name, slug, sku, base_price, is_active, is_archived) VALUES (?, ?, ?, ?, ?, 100, 1, 0)",
+        [brandId, catId, `B4 Batch Prod ${tag}`, `b4-batch-${tag}`, `SKU-B4B-${tag}`]
+      );
+      batchProdId = p1.insertId;
+      const [i1] = await conn.execute<mysql.ResultSetHeader>(
+        "INSERT INTO inventory (product_id, current_stock, available_stock, reserved_stock, min_stock_threshold, critical_stock_threshold, expiry_tracking_enabled) VALUES (?, 15, 12, 3, 5, 2, 1)",
+        [batchProdId]
+      );
+      invBatchId = i1.insertId;
+      await conn.execute(
+        `INSERT INTO inventory_batches (product_id, batch_number, expiry_date, quantity, reserved_quantity)
+         VALUES (?, ?, '2028-06-01', 10, 3),
+                (?, ?, '2028-09-01', 5, 0),
+                (?, ?, '2024-01-01', 4, 0)`,
+        [batchProdId, `B1-${tag}`, batchProdId, `B2-${tag}`, batchProdId, `B3-EXP-${tag}`]
+      );
+
+      // 2. Zero available stock batch-tracked product
+      const [p2] = await conn.execute<mysql.ResultSetHeader>(
+        "INSERT INTO products (brand_id, category_id, name, slug, sku, base_price, is_active, is_archived) VALUES (?, ?, ?, ?, ?, 100, 1, 0)",
+        [brandId, catId, `B4 Zero Prod ${tag}`, `b4-zero-${tag}`, `SKU-B4Z-${tag}`]
+      );
+      zeroProdId = p2.insertId;
+      const [i2] = await conn.execute<mysql.ResultSetHeader>(
+        "INSERT INTO inventory (product_id, current_stock, available_stock, reserved_stock, min_stock_threshold, critical_stock_threshold, expiry_tracking_enabled) VALUES (?, 0, 0, 0, 5, 2, 1)",
+        [zeroProdId]
+      );
+
+      // 3. Multi-variant product (2 variants with independent inventory rows)
+      const [p3] = await conn.execute<mysql.ResultSetHeader>(
+        "INSERT INTO products (brand_id, category_id, name, slug, sku, base_price, is_active, is_archived, has_variants) VALUES (?, ?, ?, ?, ?, 100, 1, 0, 1)",
+        [brandId, catId, `B4 Var Prod ${tag}`, `b4-var-${tag}`, `SKU-B4V-${tag}`]
+      );
+      variantProdId = p3.insertId;
+      const [v1] = await conn.execute<mysql.ResultSetHeader>(
+        "INSERT INTO product_variants (product_id, sku, variant_name, attributes_json, combination_key, price, is_active) VALUES (?, ?, '1kg', '{\"size\":\"1kg\"}', 'size=1kg', 100, 1)",
+        [variantProdId, `SKU-B4V1-${tag}`]
+      );
+      const [v2] = await conn.execute<mysql.ResultSetHeader>(
+        "INSERT INTO product_variants (product_id, sku, variant_name, attributes_json, combination_key, price, is_active) VALUES (?, ?, '5kg', '{\"size\":\"5kg\"}', 'size=5kg', 400, 1)",
+        [variantProdId, `SKU-B4V2-${tag}`]
+      );
+      await conn.execute(
+        "INSERT INTO inventory (product_id, variant_id, current_stock, available_stock, reserved_stock, min_stock_threshold, critical_stock_threshold, expiry_tracking_enabled) VALUES (?, ?, 20, 20, 0, 5, 2, 1), (?, ?, 20, 20, 0, 5, 2, 1)",
+        [variantProdId, v1.insertId, variantProdId, v2.insertId]
+      );
+
+      const postAdjust = async (body: unknown) => {
+        const res = await adjustInventoryPost(
+          new NextRequest("http://localhost:8080/api/v1/admin/inventory/adjust", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", authorization: `Bearer ${adminToken}` },
+            body: JSON.stringify(body),
+          })
+        );
+        return { status: res.status, json: await res.json() };
+      };
+
+      // A. Threshold-only update on batch-tracked product succeeds without touching stock or batches
+      const thRes = await postAdjust({ inventoryId: invBatchId, minThreshold: 20, criticalThreshold: 6 });
+      assert.equal(thRes.status, 200);
+      assert.equal(thRes.json.data.minThreshold, 20);
+      assert.equal(thRes.json.data.criticalThreshold, 6);
+      assert.equal(thRes.json.data.availableStock, 12);
+
+      const [[invAfter]] = await conn.query<mysql.RowDataPacket[]>(
+        "SELECT available_stock, current_stock, reserved_stock, min_stock_threshold, critical_stock_threshold FROM inventory WHERE id = ?",
+        [invBatchId]
+      );
+      assert.equal(Number(invAfter.available_stock), 12);
+      assert.equal(Number(invAfter.current_stock), 15);
+      assert.equal(Number(invAfter.reserved_stock), 3);
+      assert.equal(Number(invAfter.min_stock_threshold), 20);
+      assert.equal(Number(invAfter.critical_stock_threshold), 6);
+
+      const [batchesAfter] = await conn.query<mysql.RowDataPacket[]>(
+        "SELECT batch_number, quantity, reserved_quantity, DATE_FORMAT(expiry_date, '%Y-%m-%d') AS exp FROM inventory_batches WHERE product_id = ? ORDER BY id ASC",
+        [batchProdId]
+      );
+      assert.equal(batchesAfter.length, 3);
+      assert.equal(Number(batchesAfter[0].quantity), 10);
+      assert.equal(Number(batchesAfter[0].reserved_quantity), 3);
+      assert.equal(batchesAfter[0].exp, "2028-06-01");
+      assert.equal(batchesAfter[2].exp, "2024-01-01");
+
+      // B. Stock change on batch-tracked product is still rejected
+      const stockRejected = await postAdjust({ inventoryId: invBatchId, newStock: 10, minThreshold: 20 });
+      assert.equal(stockRejected.status, 400);
+
+      // C. Zero-stock threshold-only update succeeds (including minThreshold = 0)
+      const zeroRes = await postAdjust({ inventoryId: i2.insertId, minThreshold: 0, criticalThreshold: 0 });
+      assert.equal(zeroRes.status, 200);
+      assert.equal(zeroRes.json.data.minThreshold, 0);
+      assert.equal(zeroRes.json.data.criticalThreshold, 0);
+
+      // D. Variant-level threshold update only updates the targeted variant
+      const varRes = await postAdjust({ variantId: v1.insertId, minThreshold: 15, criticalThreshold: 3 });
+      assert.equal(varRes.status, 200);
+      const [[v1Inv]] = await conn.query<mysql.RowDataPacket[]>("SELECT min_stock_threshold FROM inventory WHERE variant_id = ?", [v1.insertId]);
+      const [[v2Inv]] = await conn.query<mysql.RowDataPacket[]>("SELECT min_stock_threshold FROM inventory WHERE variant_id = ?", [v2.insertId]);
+      assert.equal(Number(v1Inv.min_stock_threshold), 15);
+      assert.equal(Number(v2Inv.min_stock_threshold), 5);
+
+      // E. Alert engine immediately uses the updated threshold (available=12 <= updated min=20)
+      await evaluateInventoryAlerts({ triggerSource: "MANUAL", triggeredBy: tag });
+      const [alerts] = await conn.query<mysql.RowDataPacket[]>(
+        "SELECT alert_type, message, status FROM admin_notifications WHERE product_id = ? AND status = 'ACTIVE'",
+        [batchProdId]
+      );
+      assert.ok(alerts.some((a) => a.alert_type === "LOW_STOCK" && String(a.message).includes("20")));
+    } finally {
+      if (invBatchId) await conn.execute("DELETE FROM audit_logs WHERE entity_name = 'INVENTORY' AND entity_id = ?", [invBatchId]).catch(() => {});
+      for (const pid of [batchProdId, zeroProdId, variantProdId]) {
+        if (!pid) continue;
+        await conn.execute("DELETE FROM admin_notifications WHERE product_id = ?", [pid]).catch(() => {});
+        await conn.execute("DELETE FROM inventory_batches WHERE product_id = ?", [pid]).catch(() => {});
+        await conn.execute("DELETE FROM inventory WHERE product_id = ?", [pid]).catch(() => {});
+        await conn.execute("DELETE FROM product_variants WHERE product_id = ?", [pid]).catch(() => {});
+        await conn.execute("DELETE FROM products WHERE id = ?", [pid]).catch(() => {});
+      }
+      await conn.execute("DELETE FROM inventory_alert_runs WHERE triggered_by = ?", [tag]).catch(() => {});
+      if (adminUserId) {
+        await conn.execute("DELETE FROM user_roles WHERE user_id = ?", [adminUserId]).catch(() => {});
+        await conn.execute("DELETE FROM users WHERE id = ?", [adminUserId]).catch(() => {});
+      }
+      conn.release();
+      await testPool.end();
+    }
+  }
+);
+
 test.after(async () => {
   await appPool.end().catch(() => {});
 });

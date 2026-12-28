@@ -448,7 +448,6 @@ export class ProductsComponent implements OnInit {
   ngOnInit(): void {
     this.fetchCatalogMeta();
     this.fetchProducts();
-    this.fetchArchivedProducts();
     this.fetchTaxConfigs();
 
     this.route.queryParams.subscribe(params => {
@@ -480,6 +479,14 @@ export class ProductsComponent implements OnInit {
     });
   }
 
+  trackByProductId(_index: number, p: ProductItem): number {
+    return p.id;
+  }
+
+  trackByVariantId(_index: number, vr: AdminVariantRow): string | number {
+    return vr.id ?? vr.sku;
+  }
+
   fetchProducts(): void {
     this.isLoading = true;
     this.catalogPage = 0;
@@ -490,6 +497,16 @@ export class ProductsComponent implements OnInit {
         this.isLoading = false;
         if (res?.success && res.data?.content) {
           this.products = res.data.content;
+          const total = Number(res.data.totalElements ?? this.products.length);
+          if (
+            total <= this.products.length &&
+            !this.archivedSearchQuery.trim() &&
+            this.archivedCategoryId === 'ALL'
+          ) {
+            this.archivedProducts = this.products.filter(p => Boolean(p.isArchived));
+          } else {
+            this.fetchArchivedProducts();
+          }
         }
       },
       error: () => {
@@ -538,7 +555,6 @@ export class ProductsComponent implements OnInit {
         this.removeSuccessMessage = msg;
         setTimeout(() => this.removeSuccessMessage = '', 6000);
         this.fetchProducts();
-        this.fetchArchivedProducts();
       },
       error: err => {
         this.isRemovingProduct = false;
@@ -559,7 +575,6 @@ export class ProductsComponent implements OnInit {
         this.removeSuccessMessage = `Product "${p.name}" restored to active catalog.`;
         setTimeout(() => this.removeSuccessMessage = '', 6000);
         this.fetchProducts();
-        this.fetchArchivedProducts();
       },
       error: err => {
         this.restoringProductId = null;
@@ -616,7 +631,6 @@ export class ProductsComponent implements OnInit {
         this.removeSuccessMessage = res?.message || `Product "${p.name}" restored to active catalog.`;
         setTimeout(() => this.removeSuccessMessage = '', 6000);
         this.fetchProducts();
-        this.fetchArchivedProducts();
       },
       error: err => {
         this.isRestoringProduct = false;

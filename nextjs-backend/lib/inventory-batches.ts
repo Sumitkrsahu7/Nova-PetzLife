@@ -374,8 +374,15 @@ export async function releaseOrderStockWithFefo(
   }
 
   // Also handle any legacy/non-batch order items that were reserved directly on `inventory`
+  const [allOrderAllocs] = await conn.query<
+    (RowDataPacket & { product_id: number; variant_id: number | null })[]
+  >(
+    "SELECT DISTINCT product_id, variant_id FROM order_item_batch_allocations WHERE order_id = ?",
+    [orderId]
+  );
+
   const allocatedBatchProducts = new Set(
-    allocs.map((a) => `${a.product_id}:${a.variant_id ?? "base"}`)
+    allOrderAllocs.map((a) => `${a.product_id}:${a.variant_id ?? "base"}`)
   );
 
   const [items] = await conn.query<RowDataPacket[]>(
@@ -454,8 +461,15 @@ export async function consumeOrderBatchReservations(
     }
   }
 
+  const [allOrderAllocs] = await conn.query<
+    (RowDataPacket & { product_id: number; variant_id: number | null })[]
+  >(
+    "SELECT DISTINCT product_id, variant_id FROM order_item_batch_allocations WHERE order_id = ?",
+    [orderId]
+  );
+
   const allocatedBatchProducts = new Set(
-    allocs.map((a) => `${a.product_id}:${a.variant_id ?? "base"}`)
+    allOrderAllocs.map((a) => `${a.product_id}:${a.variant_id ?? "base"}`)
   );
 
   const [items] = await conn.query<RowDataPacket[]>(
