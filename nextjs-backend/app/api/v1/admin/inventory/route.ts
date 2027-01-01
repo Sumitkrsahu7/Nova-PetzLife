@@ -9,6 +9,25 @@ import {
 } from "@/lib/inventory-batches";
 import type { RowDataPacket } from "mysql2/promise";
 
+let cachedInvCols: { hasCriticalThreshold: boolean; hasExpiryTracking: boolean } | null = null;
+
+async function getInventoryOptionalColumns() {
+  if (cachedInvCols) return cachedInvCols;
+  const colRows = await query<RowDataPacket[]>(
+    `SELECT COLUMN_NAME
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'inventory'
+       AND COLUMN_NAME IN ('critical_stock_threshold', 'expiry_tracking_enabled')`
+  );
+  const names = new Set(colRows.map((c) => String(c.COLUMN_NAME)));
+  cachedInvCols = {
+    hasCriticalThreshold: names.has("critical_stock_threshold"),
+    hasExpiryTracking: names.has("expiry_tracking_enabled"),
+  };
+  return cachedInvCols;
+}
+
 export async function GET(request: NextRequest) {
   const auth = await requireAdminPermission(request, [
     "INVENTORY_VIEW",
@@ -19,11 +38,19 @@ export async function GET(request: NextRequest) {
 
   try {
     const todayStr = new Date().toISOString().slice(0, 10);
+    const cols = await getInventoryOptionalColumns();
+    const critSelect = cols.hasCriticalThreshold
+      ? "COALESCE(i.critical_stock_threshold, 2) AS critical_stock_threshold"
+      : "2 AS critical_stock_threshold";
+    const expirySelect = cols.hasExpiryTracking
+      ? "COALESCE(i.expiry_tracking_enabled, 0) AS expiry_tracking_enabled"
+      : "0 AS expiry_tracking_enabled";
+
     const rows = await query<RowDataPacket[]>(
       `SELECT i.id, i.product_id, i.variant_id, i.available_stock, i.reserved_stock,
               i.min_stock_threshold,
-              COALESCE(i.critical_stock_threshold, 2) AS critical_stock_threshold,
-              COALESCE(i.expiry_tracking_enabled, 0) AS expiry_tracking_enabled,
+              ${critSelect},
+              ${expirySelect},
               p.name AS product_name, p.sku, p.pet_type, p.base_price, p.discounted_price,
               p.is_active, COALESCE(p.is_archived, 0) AS is_archived,
               pv.variant_name, pv.sku AS variant_sku, pv.price AS variant_price, pv.discounted_price AS variant_discounted_price,
