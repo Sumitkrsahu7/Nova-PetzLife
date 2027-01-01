@@ -6,17 +6,30 @@
       <h1>Inventory &amp; Stock Control</h1>
       <p>Real-time stock balance, reservations, and re-order thresholds at store</p>
     </div>
-    <button type="button" class="btn btn-primary" (click)="fetchInventory()" [disabled]="isLoading"
-      title="Reload live inventory data">
-      <svg class="btn-icon" [class.spin]="isLoading" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-        <path d="M3 3v5h5" />
-        <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-        <path d="M16 16h5v5" />
-      </svg>
-      <span>{{ isLoading ? 'Refreshing...' : 'Refresh Stock' }}</span>
-    </button>
+    <div class="header-actions-group">
+      <button type="button" class="btn btn-outline" (click)="openBulkModal('upload')"
+        title="Upload Excel or CSV to add stock in bulk">
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+        <span>Bulk Stock Update</span>
+      </button>
+
+      <button type="button" class="btn btn-primary" (click)="fetchInventory()" [disabled]="isLoading"
+        title="Reload live inventory data">
+        <svg class="btn-icon" [class.spin]="isLoading" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+          <path d="M16 16h5v5" />
+        </svg>
+        <span>{{ isLoading ? 'Refreshing...' : 'Refresh Stock' }}</span>
+      </button>
+    </div>
   </div>
 
   <div *ngIf="loadError" class="alert-banner" role="alert">
@@ -409,6 +422,261 @@
             <button type="button" (click)="showThresholdModal = false" class="btn btn-outline">Cancel</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bulk Stock Update Modal -->
+  <div *ngIf="showBulkModal" class="modal-backdrop" (click)="closeBulkModal()">
+    <div class="modal-card bulk-modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+      aria-labelledby="bulkModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="bulkModalTitle">Bulk Stock Update</h2>
+          <p class="meta-text" style="margin: 0.15rem 0 0;">
+            Add stock quantities for standard product SKUs and individual variant SKUs (.xlsx, .xls, .csv)
+          </p>
+        </div>
+        <button type="button" (click)="closeBulkModal()" class="close-btn" title="Close modal"
+          aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="bulk-tabs" role="tablist">
+        <button type="button" role="tab" [attr.aria-selected]="bulkActiveTab === 'upload'"
+          [class.active]="bulkActiveTab === 'upload'" (click)="switchBulkTab('upload')">
+          Upload File
+        </button>
+        <button type="button" role="tab" [attr.aria-selected]="bulkActiveTab === 'history'"
+          [class.active]="bulkActiveTab === 'history'" (click)="switchBulkTab('history')">
+          Upload History ({{ bulkHistoryTotal }})
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div *ngIf="bulkError" class="alert alert-danger" role="alert">{{ bulkError }}</div>
+
+        <!-- Upload Tab -->
+        <ng-container *ngIf="bulkActiveTab === 'upload'">
+          <ng-container *ngIf="!bulkResult">
+            <div class="bulk-meta-grid">
+              <div class="form-group">
+                <label for="bulkBatchName">Upload Batch / File Name</label>
+                <input id="bulkBatchName" type="text" [(ngModel)]="bulkFileName" name="bulkFileName"
+                  placeholder="Auto-filled from selected file" />
+              </div>
+              <div class="form-group">
+                <label for="bulkUploadDate">Upload Date</label>
+                <input id="bulkUploadDate" type="text" [value]="bulkUploadDate" readonly />
+              </div>
+            </div>
+
+            <div class="bulk-dropzone">
+              <label for="bulkFileInput" class="bulk-file-label">
+                <strong>Choose Excel / CSV file</strong>
+                <span class="meta-text">Supported: .xlsx, .xls, .csv · Max size: 5 MB · Max 2,000 non-empty rows</span>
+                <span *ngIf="bulkFile" class="bulk-selected-file">Selected: {{ bulkFile.name }} ({{ (bulkFile.size / 1024) | number:'1.0-1' }} KB)</span>
+              </label>
+              <input id="bulkFileInput" type="file" accept=".xlsx,.xls,.csv" (change)="onBulkFileSelected($event)" />
+            </div>
+
+            <div class="bulk-info-note">
+              <strong>Template columns:</strong> <code>SKU</code> and <code>Quantity to Add</code> (additive — increases existing available stock). Empty and whitespace-only rows are ignored automatically.
+            </div>
+
+            <div class="bulk-actions-bar">
+              <div class="bulk-template-btns">
+                <button type="button" class="btn btn-outline btn-xs" (click)="downloadBulkTemplate('xlsx')">
+                  Download .xlsx Template
+                </button>
+                <button type="button" class="btn btn-outline btn-xs" (click)="downloadBulkTemplate('csv')">
+                  Download .csv Template
+                </button>
+              </div>
+              <div class="bulk-submit-btns">
+                <button type="button" class="btn btn-primary" (click)="uploadBulkFile()"
+                  [disabled]="!bulkFile || isUploadingBulk">
+                  {{ isUploadingBulk ? 'Uploading & Updating...' : 'Upload & Update Stock' }}
+                </button>
+                <button type="button" class="btn btn-outline" (click)="closeBulkModal()"
+                  [disabled]="isUploadingBulk">Cancel</button>
+              </div>
+            </div>
+          </ng-container>
+
+          <!-- Completion Summary -->
+          <div *ngIf="bulkResult as res" class="bulk-result-card">
+            <div class="bulk-result-header" [class.has-errors]="res.errorRecords > 0">
+              <h3>Bulk Stock Update Completed</h3>
+              <span class="stock-pill"
+                [class.healthy]="res.status === 'SUCCESS'"
+                [class.low]="res.status === 'PARTIAL_SUCCESS'"
+                [class.out]="res.status === 'FAILED'">
+                {{ res.status }}
+              </span>
+            </div>
+
+            <div class="bulk-summary-grid">
+              <div class="summary-tile"><span>Upload ID</span><strong>#{{ res.uploadId }}</strong></div>
+              <div class="summary-tile"><span>File Name</span><strong>{{ res.fileName }}</strong></div>
+              <div class="summary-tile"><span>Upload Date</span><strong>{{ res.uploadedAt | date:'medium' }}</strong></div>
+              <div class="summary-tile"><span>Total Valid Rows</span><strong>{{ res.totalRecords }}</strong></div>
+              <div class="summary-tile"><span>Products Updated</span><strong>{{ res.updatedRecords }}</strong></div>
+              <div class="summary-tile"><span>Failed Records</span><strong>{{ res.errorRecords }}</strong></div>
+              <div class="summary-tile"><span>Additional Units Added</span><strong>{{ res.totalUnitsAdded | number }} units</strong></div>
+            </div>
+
+            <p *ngIf="res.skippedEmptyRows > 0" class="meta-text" style="margin-top: 0.65rem;">
+              {{ res.skippedEmptyRows }} empty/blank row(s) were automatically ignored.
+            </p>
+
+            <div class="bulk-actions-bar" style="margin-top: 1rem;">
+              <div class="bulk-template-btns" *ngIf="res.errorRecords > 0">
+                <button type="button" class="btn btn-outline btn-xs"
+                  (click)="downloadBulkErrorReport(res.uploadId, 'csv')">
+                  Download Error Report (CSV)
+                </button>
+                <button type="button" class="btn btn-outline btn-xs"
+                  (click)="downloadBulkErrorReport(res.uploadId, 'xlsx')">
+                  Download Error Report (Excel)
+                </button>
+              </div>
+              <div class="bulk-submit-btns">
+                <button type="button" class="btn btn-outline" (click)="startNewBulkUpload()">Upload Another File</button>
+                <button type="button" class="btn btn-primary" (click)="switchBulkTab('history')">View History</button>
+              </div>
+            </div>
+
+            <div *ngIf="res.errors?.length > 0" class="bulk-table-wrap">
+              <h4>Row Errors ({{ res.errors.length }})</h4>
+              <table class="data-table bulk-table">
+                <thead>
+                  <tr>
+                    <th>Row</th>
+                    <th>SKU</th>
+                    <th>Qty</th>
+                    <th>Code</th>
+                    <th>Message</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let err of res.errors">
+                    <td>{{ err.rowNumber }}</td>
+                    <td><code>{{ err.sku || '—' }}</code></td>
+                    <td>{{ err.uploadedQuantity || '—' }}</td>
+                    <td><span class="stock-pill out">{{ err.errorCode }}</span></td>
+                    <td>{{ err.errorMessage }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </ng-container>
+
+        <!-- History Tab -->
+        <ng-container *ngIf="bulkActiveTab === 'history'">
+          <ng-container *ngIf="!selectedBulkDetail">
+            <div *ngIf="isLoadingBulkHistory" class="meta-text">Loading upload history...</div>
+            <div *ngIf="!isLoadingBulkHistory && bulkHistory.length === 0" class="meta-text">
+              No bulk stock uploads recorded yet.
+            </div>
+            <div *ngIf="!isLoadingBulkHistory && bulkHistory.length > 0" class="bulk-table-wrap">
+              <table class="data-table bulk-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>File Name</th>
+                    <th>Date</th>
+                    <th>Total</th>
+                    <th>Updated</th>
+                    <th>Errors</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let h of bulkHistory">
+                    <td><strong>#{{ h.id }}</strong></td>
+                    <td>{{ h.fileName }}</td>
+                    <td>{{ h.uploadedAt | date:'short' }}</td>
+                    <td>{{ h.totalRecords }}</td>
+                    <td>{{ h.updatedRecords }}</td>
+                    <td>{{ h.errorRecords }}</td>
+                    <td>
+                      <span class="stock-pill"
+                        [class.healthy]="h.status === 'SUCCESS'"
+                        [class.low]="h.status === 'PARTIAL_SUCCESS'"
+                        [class.out]="h.status === 'FAILED'">
+                        {{ h.status }}
+                      </span>
+                    </td>
+                    <td class="bulk-row-actions">
+                      <button type="button" class="btn btn-outline btn-xs" (click)="viewBulkDetails(h.id)">
+                        View Details
+                      </button>
+                      <button *ngIf="h.errorRecords > 0" type="button" class="btn btn-outline btn-xs"
+                        (click)="downloadBulkErrorReport(h.id, 'csv')">
+                        CSV
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </ng-container>
+
+          <!-- Selected Upload Details -->
+          <div *ngIf="isLoadingBulkDetail" class="meta-text">Loading upload details...</div>
+          <div *ngIf="selectedBulkDetail as d" class="bulk-result-card">
+            <div class="bulk-result-header">
+              <h3>Upload #{{ d.id }} — {{ d.fileName }}</h3>
+              <button type="button" class="btn btn-outline btn-xs" (click)="selectedBulkDetail = null">
+                ← Back to History
+              </button>
+            </div>
+            <div class="bulk-summary-grid">
+              <div class="summary-tile"><span>Status</span><strong>{{ d.status }}</strong></div>
+              <div class="summary-tile"><span>Uploaded By</span><strong>{{ d.uploadedBy || 'Admin' }}</strong></div>
+              <div class="summary-tile"><span>Date</span><strong>{{ d.uploadedAt | date:'medium' }}</strong></div>
+              <div class="summary-tile"><span>Total Valid Rows</span><strong>{{ d.totalRecords }}</strong></div>
+              <div class="summary-tile"><span>Updated Rows</span><strong>{{ d.updatedRecords }}</strong></div>
+              <div class="summary-tile"><span>Error Rows</span><strong>{{ d.errorRecords }}</strong></div>
+              <div class="summary-tile"><span>Units Added</span><strong>{{ d.totalUnitsAdded | number }} units</strong></div>
+            </div>
+
+            <div *ngIf="d.errorRecords > 0" class="bulk-template-btns" style="margin-top: 0.9rem;">
+              <button type="button" class="btn btn-outline btn-xs" (click)="downloadBulkErrorReport(d.id, 'csv')">
+                Download Errors (CSV)
+              </button>
+              <button type="button" class="btn btn-outline btn-xs" (click)="downloadBulkErrorReport(d.id, 'xlsx')">
+                Download Errors (Excel)
+              </button>
+            </div>
+
+            <div *ngIf="d.errors?.length > 0" class="bulk-table-wrap">
+              <h4>Failed Rows ({{ d.errors.length }})</h4>
+              <table class="data-table bulk-table">
+                <thead>
+                  <tr>
+                    <th>Row</th>
+                    <th>SKU</th>
+                    <th>Qty</th>
+                    <th>Code</th>
+                    <th>Message</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let err of d.errors">
+                    <td>{{ err.rowNumber }}</td>
+                    <td><code>{{ err.sku || '—' }}</code></td>
+                    <td>{{ err.uploadedQuantity || '—' }}</td>
+                    <td><span class="stock-pill out">{{ err.errorCode }}</span></td>
+                    <td>{{ err.errorMessage }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </ng-container>
       </div>
     </div>
   </div>

@@ -63,6 +63,24 @@ export class InventoryComponent implements OnInit {
   thresholdError = '';
   isSavingThreshold = false;
 
+  // Bulk Stock Update Modal & History State
+  showBulkModal = false;
+  bulkActiveTab: 'upload' | 'history' = 'upload';
+  bulkFile: File | null = null;
+  bulkFileName = '';
+  bulkUploadDate = '';
+  bulkIdempotencyKey = '';
+  bulkError = '';
+  isUploadingBulk = false;
+  bulkResult: any = null;
+  bulkHistory: any[] = [];
+  bulkHistoryPage = 0;
+  bulkHistorySize = 10;
+  bulkHistoryTotal = 0;
+  isLoadingBulkHistory = false;
+  selectedBulkDetail: any = null;
+  isLoadingBulkDetail = false;
+
   get hasActiveFilters(): boolean {
     return (
       this.statusFilter !== 'ALL' ||
@@ -571,5 +589,191 @@ export class InventoryComponent implements OnInit {
           this.thresholdError = err?.error?.message || 'Failed to update thresholds.';
         }
       });
+  }
+
+  // =========================================================================
+  // Bulk Stock Update Modal & Upload History
+  // =========================================================================
+  openBulkModal(tab: 'upload' | 'history' = 'upload'): void {
+    this.bulkActiveTab = tab;
+    this.bulkError = '';
+    this.bulkResult = null;
+    this.selectedBulkDetail = null;
+    this.bulkFile = null;
+    this.bulkFileName = '';
+    this.bulkUploadDate = new Date().toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    this.bulkIdempotencyKey = this.generateIdempotencyKey();
+    this.showBulkModal = true;
+    this.fetchBulkHistory(0);
+  }
+
+  closeBulkModal(): void {
+    if (this.isUploadingBulk) return;
+    this.showBulkModal = false;
+    this.selectedBulkDetail = null;
+    this.bulkError = '';
+  }
+
+  switchBulkTab(tab: 'upload' | 'history'): void {
+    this.bulkActiveTab = tab;
+    this.bulkError = '';
+    this.selectedBulkDetail = null;
+    if (tab === 'history') {
+      this.fetchBulkHistory(this.bulkHistoryPage);
+    }
+  }
+
+  private generateIdempotencyKey(): string {
+    return `bulk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  onBulkFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] || null;
+    this.bulkError = '';
+    this.bulkResult = null;
+
+    if (!file) {
+      this.bulkFile = null;
+      this.bulkFileName = '';
+      return;
+    }
+
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.xlsx') && !lower.endsWith('.xls') && !lower.endsWith('.csv')) {
+      this.bulkError = 'Unsupported file format. Please choose an .xlsx, .xls, or .csv file.';
+      this.bulkFile = null;
+      this.bulkFileName = '';
+      input.value = '';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      this.bulkError = 'File exceeds the maximum allowed size of 5 MB.';
+      this.bulkFile = null;
+      this.bulkFileName = '';
+      input.value = '';
+      return;
+    }
+
+    this.bulkFile = file;
+    this.bulkFileName = file.name;
+    this.bulkIdempotencyKey = this.generateIdempotencyKey();
+  }
+
+  startNewBulkUpload(): void {
+    this.bulkFile = null;
+    this.bulkFileName = '';
+    this.bulkResult = null;
+    this.bulkError = '';
+    this.bulkIdempotencyKey = this.generateIdempotencyKey();
+  }
+
+  uploadBulkFile(): void {
+    if (!this.bulkFile || this.isUploadingBulk) return;
+    this.bulkError = '';
+    this.isUploadingBulk = true;
+
+    const formData = new FormData();
+    formData.append('file', this.bulkFile);
+    formData.append('fileName', (this.bulkFileName || this.bulkFile.name).trim());
+    formData.append('idempotencyKey', this.bulkIdempotencyKey || this.generateIdempotencyKey());
+
+    this.http.post<any>(`${environment.apiUrl}/admin/inventory/bulk-upload`, formData).subscribe({
+      next: res => {
+        this.isUploadingBulk = false;
+        if (res?.success && res.data) {
+          this.bulkResult = res.data;
+          this.fetchInventory();
+          this.fetchBulkHistory(0);
+        } else {
+          this.bulkError = res?.message || 'Bulk stock update failed.';
+        }
+      },
+      error: err => {
+        this.isUploadingBulk = false;
+        this.bulkError = err?.error?.message || 'Bulk stock update failed. Please check the file and try again.';
+        this.bulkIdempotencyKey = this.generateIdempotencyKey();
+      }
+    });
+  }
+
+  downloadBulkTemplate(format: 'xlsx' | 'csv' = 'xlsx'): void {
+    this.bulkError = '';
+    this.http
+      .get(`${environment.apiUrl}/admin/inventory/bulk-upload/template?format=${format}`, {
+        responseType: 'blob'
+      })
+      .subscribe({
+        next: blob => this.triggerBlobDownload(blob, `bulk_stock_update_template.${format}`),
+        error: () => {
+          this.bulkError = 'Failed to download sample template.';
+        }
+      });
+  }
+
+  fetchBulkHistory(page = 0): void {
+    this.isLoadingBulkHistory = true;
+    this.bulkHistoryPage = page;
+    this.http
+      .get<any>(`${environment.apiUrl}/admin/inventory/bulk-uploads?page=${page}&size=${this.bulkHistorySize}`)
+      .subscribe({
+        next: res => {
+          this.isLoadingBulkHistory = false;
+          if (res?.success && res.data) {
+            this.bulkHistory = res.data.content || [];
+            this.bulkHistoryTotal = Number(res.data.totalElements || 0);
+          }
+        },
+        error: () => {
+          this.isLoadingBulkHistory = false;
+        }
+      });
+  }
+
+  viewBulkDetails(uploadId: number): void {
+    this.isLoadingBulkDetail = true;
+    this.selectedBulkDetail = null;
+    this.bulkError = '';
+    this.http.get<any>(`${environment.apiUrl}/admin/inventory/bulk-uploads/${uploadId}`).subscribe({
+      next: res => {
+        this.isLoadingBulkDetail = false;
+        if (res?.success && res.data) {
+          this.selectedBulkDetail = res.data;
+        }
+      },
+      error: err => {
+        this.isLoadingBulkDetail = false;
+        this.bulkError = err?.error?.message || 'Failed to load upload details.';
+      }
+    });
+  }
+
+  downloadBulkErrorReport(uploadId: number, format: 'csv' | 'xlsx' = 'csv'): void {
+    this.http
+      .get(`${environment.apiUrl}/admin/inventory/bulk-uploads/${uploadId}/errors/export?format=${format}`, {
+        responseType: 'blob'
+      })
+      .subscribe({
+        next: blob => this.triggerBlobDownload(blob, `bulk_stock_errors_${uploadId}.${format}`),
+        error: () => {
+          this.bulkError = 'Failed to download error report.';
+        }
+      });
+  }
+
+  private triggerBlobDownload(blob: Blob, filename: string): void {
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
   }
 }
