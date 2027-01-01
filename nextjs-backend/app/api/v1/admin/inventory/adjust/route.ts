@@ -81,21 +81,38 @@ export async function POST(request: NextRequest) {
 
   const conn = await pool.getConnection();
   try {
+    const [colRows] = await conn.query<RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'inventory'
+         AND COLUMN_NAME IN ('critical_stock_threshold', 'expiry_tracking_enabled')`
+    );
+    const colNames = new Set(colRows.map((c) => String(c.COLUMN_NAME)));
+    const hasCriticalThreshold = colNames.has("critical_stock_threshold");
+    const hasExpiryTracking = colNames.has("expiry_tracking_enabled");
+    const critSelect = hasCriticalThreshold
+      ? "COALESCE(critical_stock_threshold, 2) AS critical_stock_threshold"
+      : "2 AS critical_stock_threshold";
+    const expirySelect = hasExpiryTracking
+      ? "COALESCE(expiry_tracking_enabled, 0) AS expiry_tracking_enabled"
+      : "0 AS expiry_tracking_enabled";
+
     await conn.beginTransaction();
 
     const [rows] = d.inventoryId
       ? await conn.query<RowDataPacket[]>(
-          "SELECT id, product_id, variant_id, available_stock, reserved_stock, min_stock_threshold, COALESCE(critical_stock_threshold, 2) AS critical_stock_threshold, COALESCE(expiry_tracking_enabled, 0) AS expiry_tracking_enabled FROM inventory WHERE id = ? LIMIT 1 FOR UPDATE",
+          `SELECT id, product_id, variant_id, available_stock, reserved_stock, min_stock_threshold, ${critSelect}, ${expirySelect} FROM inventory WHERE id = ? LIMIT 1 FOR UPDATE`,
           [d.inventoryId]
         )
       : d.variantId
         ? await conn.query<RowDataPacket[]>(
-            "SELECT id, product_id, variant_id, available_stock, reserved_stock, min_stock_threshold, COALESCE(critical_stock_threshold, 2) AS critical_stock_threshold, COALESCE(expiry_tracking_enabled, 0) AS expiry_tracking_enabled FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE",
+            `SELECT id, product_id, variant_id, available_stock, reserved_stock, min_stock_threshold, ${critSelect}, ${expirySelect} FROM inventory WHERE variant_id = ? LIMIT 1 FOR UPDATE`,
             [d.variantId]
           )
         : d.productId
           ? await conn.query<RowDataPacket[]>(
-              "SELECT id, product_id, variant_id, available_stock, reserved_stock, min_stock_threshold, COALESCE(critical_stock_threshold, 2) AS critical_stock_threshold, COALESCE(expiry_tracking_enabled, 0) AS expiry_tracking_enabled FROM inventory WHERE product_id = ? AND variant_id IS NULL LIMIT 1 FOR UPDATE",
+              `SELECT id, product_id, variant_id, available_stock, reserved_stock, min_stock_threshold, ${critSelect}, ${expirySelect} FROM inventory WHERE product_id = ? AND variant_id IS NULL LIMIT 1 FOR UPDATE`,
               [d.productId]
             )
           : [[] as RowDataPacket[]];
@@ -156,15 +173,29 @@ export async function POST(request: NextRequest) {
         : Math.min(nextThresh, prevCrit);
 
     if (isThresholdOnly) {
-      await conn.execute(
-        "UPDATE inventory SET min_stock_threshold = ?, critical_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
-        [nextThresh, nextCrit, row.id]
-      );
+      if (hasCriticalThreshold) {
+        await conn.execute(
+          "UPDATE inventory SET min_stock_threshold = ?, critical_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
+          [nextThresh, nextCrit, row.id]
+        );
+      } else {
+        await conn.execute(
+          "UPDATE inventory SET min_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
+          [nextThresh, row.id]
+        );
+      }
     } else {
-      await conn.execute(
-        "UPDATE inventory SET available_stock = ?, current_stock = ?, min_stock_threshold = ?, critical_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
-        [nextStock, nextStock + reservedStock, nextThresh, nextCrit, row.id]
-      );
+      if (hasCriticalThreshold) {
+        await conn.execute(
+          "UPDATE inventory SET available_stock = ?, current_stock = ?, min_stock_threshold = ?, critical_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
+          [nextStock, nextStock + reservedStock, nextThresh, nextCrit, row.id]
+        );
+      } else {
+        await conn.execute(
+          "UPDATE inventory SET available_stock = ?, current_stock = ?, min_stock_threshold = ?, updated_at = NOW() WHERE id = ?",
+          [nextStock, nextStock + reservedStock, nextThresh, row.id]
+        );
+      }
     }
 
     const directionLabel = (signedDelta ?? 0) >= 0 ? "INCREASE" : "DECREASE";

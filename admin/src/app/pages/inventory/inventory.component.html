@@ -479,10 +479,6 @@
               <input id="bulkFileInput" type="file" accept=".xlsx,.xls,.csv" (change)="onBulkFileSelected($event)" />
             </div>
 
-            <div class="bulk-info-note">
-              <strong>Template columns:</strong> <code>SKU</code> and <code>Quantity to Add</code> (additive — increases existing available stock). Empty and whitespace-only rows are ignored automatically.
-            </div>
-
             <div class="bulk-actions-bar">
               <div class="bulk-template-btns">
                 <button type="button" class="btn btn-outline btn-xs" (click)="downloadBulkTemplate('xlsx')">

@@ -229,7 +229,7 @@ export class InventoryComponent implements OnInit {
     this.http.get<any>(`${environment.apiUrl}/admin/inventory`).subscribe({
       next: res => {
         this.isLoading = false;
-        if (res?.success && res.data && res.data.length > 0) {
+        if (res?.success && Array.isArray(res.data)) {
           this.inventoryList = res.data.map((item: any) => ({
             id: item.id,
             productId: item.productId,
@@ -285,7 +285,7 @@ export class InventoryComponent implements OnInit {
     this.http.get<any>(`${environment.apiUrl}/admin/analytics/low-stock`).subscribe({
       next: res => {
         this.isLoading = false;
-        if (res?.success && res.data && res.data.length > 0) {
+        if (res?.success && Array.isArray(res.data)) {
           this.inventoryList = res.data.map((item: any) => ({
             id: item.inventoryId || item.id,
             productId: item.productId,
